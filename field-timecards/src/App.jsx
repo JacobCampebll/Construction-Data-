@@ -1,0 +1,78 @@
+import { NavLink, Route, Routes, Navigate } from 'react-router-dom';
+import { configured } from './lib/supabase.js';
+import { SessionProvider, useSession } from './lib/session.jsx';
+import SignIn from './pages/SignIn.jsx';
+import MyCards from './pages/MyCards.jsx';
+import NewCard from './pages/NewCard.jsx';
+import CardEdit from './pages/CardEdit.jsx';
+import CardList from './pages/CardList.jsx';
+import Reports from './pages/Reports.jsx';
+import Payroll from './pages/Payroll.jsx';
+import Admin from './pages/Admin.jsx';
+import Activity from './pages/Activity.jsx';
+
+export default function App() {
+  if (!configured) {
+    return (
+      <div className="signin"><div className="signin-card">
+        <h1>Field Time Cards</h1>
+        <p className="error">This build has no database settings. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY and rebuild.</p>
+      </div></div>
+    );
+  }
+  return (
+    <SessionProvider>
+      <Shell />
+    </SessionProvider>
+  );
+}
+
+function Shell() {
+  const { session, profile, error, isOffice, isAdmin, signOut } = useSession();
+  if (session === undefined || (session && profile === undefined)) return <div className="loading">Loading…</div>;
+  if (!session) return <SignIn />;
+  if (!profile) {
+    return (
+      <div className="signin"><div className="signin-card">
+        <h1>No access yet</h1>
+        <p>You are signed in as <b>{session.user.email}</b>, but this account has not been set up for field time cards.</p>
+        <p className="muted">Ask the office to add you.</p>
+        {error && <p className="error">{error}</p>}
+        <button className="btn" onClick={signOut}>Sign out</button>
+      </div></div>
+    );
+  }
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <NavLink to="/" className="brand"><img src="/icon.svg" alt="" width="28" height="28" /> <span>Field Time</span></NavLink>
+        <nav>
+          <NavLink to="/" end>My cards</NavLink>
+          {isOffice && <NavLink to="/cards">All cards</NavLink>}
+          <NavLink to="/reports">Reports</NavLink>
+          {isOffice && <NavLink to="/payroll">Payroll</NavLink>}
+          {isOffice && <NavLink to="/activity">Activity</NavLink>}
+          {isAdmin && <NavLink to="/admin">Setup</NavLink>}
+        </nav>
+        <div className="who">
+          <span title={profile.email}>{profile.display_name}</span>
+          <button className="btn small ghost" onClick={signOut}>Sign out</button>
+        </div>
+      </header>
+      <main>
+        <Routes>
+          <Route path="/" element={<MyCards />} />
+          <Route path="/new" element={<NewCard />} />
+          <Route path="/card/:id" element={<CardEdit />} />
+          <Route path="/cards" element={isOffice ? <CardList /> : <Navigate to="/" />} />
+          <Route path="/reports/*" element={<Reports />} />
+          <Route path="/payroll" element={isOffice ? <Payroll /> : <Navigate to="/" />} />
+          <Route path="/activity" element={isOffice ? <Activity /> : <Navigate to="/" />} />
+          <Route path="/admin/*" element={isAdmin ? <Admin /> : <Navigate to="/" />} />
+          <Route path="*" element={<Navigate to="/" />} />
+        </Routes>
+      </main>
+    </div>
+  );
+}
