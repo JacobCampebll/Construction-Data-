@@ -29,6 +29,7 @@ const TABLES = {
       { k: 'code', label: 'Code', req: true },
       { k: 'description', label: 'Description', req: true },
       { k: 'accounting_code', label: 'Accounting code' },
+      { k: 'workers_comp_id', label: 'Workers comp class', type: 'ref', ref: 'workers_comp', refKey: 'code', csv: 'workers_comp' },
       { k: 'active', label: 'Active', type: 'bool' },
     ],
   },
@@ -38,7 +39,6 @@ const TABLES = {
       { k: 'equipment_no', label: 'Equipment #', req: true },
       { k: 'description', label: 'Description', req: true },
       { k: 'category', label: 'Category' },
-      { k: 'hourly_rate', label: 'Hourly rate', type: 'num' },
       { k: 'default_operator_id', label: 'Default operator', type: 'ref', ref: 'employee', refKey: 'employee_no', csv: 'default_operator' },
       { k: 'active', label: 'Active', type: 'bool' },
     ],
@@ -87,9 +87,97 @@ const TABLES = {
   },
 };
 
+// Rate tables: office can read, admin can change. Dollar amounts never reach foremen.
+export const RATE_TABLES = {
+  pay_class_rate: {
+    label: 'Wages by pay class', key: 'pay_class_id,effective_from', order: 'effective_from',
+    help: 'Hourly wage for each pay class. Add a new row with a later start date when wages change; older cards keep the older rate.',
+    fields: [
+      { k: 'pay_class_id', label: 'Pay class', type: 'ref', ref: 'pay_class', refKey: 'code', csv: 'pay_class', req: true },
+      { k: 'effective_from', label: 'Starts', type: 'date' },
+      { k: 'hourly_rate', label: 'Hourly wage', type: 'num', req: true },
+      { k: 'note', label: 'Note' },
+    ],
+  },
+  employee_rate: {
+    label: 'Employee wages', key: 'employee_id,effective_from', order: 'effective_from',
+    help: 'Use only for people paid differently from their pay class. Overrides the pay class wage from the start date.',
+    fields: [
+      { k: 'employee_id', label: 'Employee', type: 'ref', ref: 'employee', refKey: 'employee_no', csv: 'employee_no', req: true },
+      { k: 'effective_from', label: 'Starts', type: 'date' },
+      { k: 'hourly_rate', label: 'Hourly wage', type: 'num', req: true },
+      { k: 'note', label: 'Note' },
+    ],
+  },
+  equipment_rate: {
+    label: 'Equipment rates', key: 'equipment_id', order: 'created_at',
+    help: 'One hourly rate per piece of equipment. Used for equipment cost, and for T&M when the rate sheet has no rate for the unit.',
+    fields: [
+      { k: 'equipment_id', label: 'Equipment', type: 'ref', ref: 'equipment', refKey: 'equipment_no', csv: 'equipment_no', req: true },
+      { k: 'hourly_rate', label: 'Hourly rate', type: 'num', req: true },
+      { k: 'note', label: 'Note' },
+    ],
+  },
+  workers_comp: {
+    label: 'Workers comp', key: 'code', order: 'code',
+    help: 'Class codes and their rate per $100 of wages. Set the class on each pay class (Setup → Pay classes).',
+    fields: [
+      { k: 'code', label: 'Class code', req: true },
+      { k: 'description', label: 'Description', req: true },
+      { k: 'rate_per_100', label: 'Rate per $100', type: 'num', req: true },
+      { k: 'active', label: 'Active', type: 'bool' },
+    ],
+  },
+  cost_adjustment: {
+    label: 'Cost adjustments', key: 'name', order: 'sort',
+    help: 'Added on top of wages or equipment cost: a percent (payroll taxes, insurance) or an amount per hour (small tools, fuel).',
+    fields: [
+      { k: 'name', label: 'Name', req: true },
+      { k: 'applies_to', label: 'Applies to', type: 'choice', options: [['labor', 'Labor'], ['equipment', 'Equipment']], req: true },
+      { k: 'method', label: 'How', type: 'choice', options: [['percent', 'Percent of cost'], ['per_hour', 'Dollars per hour']], req: true },
+      { k: 'amount', label: 'Amount', type: 'num', req: true },
+      { k: 'sort', label: 'Sort', type: 'num' },
+      { k: 'active', label: 'Active', type: 'bool' },
+    ],
+  },
+  tm_rate_sheet: {
+    label: 'T&M rate sheets', key: 'name', order: 'name',
+    help: 'A change order is priced with its own sheet, or the default sheet. Markups are added on the change order summary.',
+    fields: [
+      { k: 'name', label: 'Name', req: true },
+      { k: 'labor_markup_pct', label: 'Labor markup %', type: 'num' },
+      { k: 'equipment_markup_pct', label: 'Equipment markup %', type: 'num' },
+      { k: 'material_markup_pct', label: 'Material markup %', type: 'num' },
+      { k: 'sub_markup_pct', label: 'Sub markup %', type: 'num' },
+      { k: 'is_default', label: 'Default sheet', type: 'bool' },
+      { k: 'note', label: 'Note' },
+      { k: 'active', label: 'Active', type: 'bool' },
+    ],
+  },
+  tm_labor_rate: {
+    label: 'T&M labor rates', key: 'sheet_id,pay_class_id', order: 'created_at',
+    help: 'Billing rate per hour for each pay class on a rate sheet.',
+    fields: [
+      { k: 'sheet_id', label: 'Rate sheet', type: 'ref', ref: 'tm_rate_sheet', refKey: 'name', csv: 'rate_sheet', req: true },
+      { k: 'pay_class_id', label: 'Pay class', type: 'ref', ref: 'pay_class', refKey: 'code', csv: 'pay_class', req: true },
+      { k: 'hourly_rate', label: 'Rate per hour', type: 'num', req: true },
+    ],
+  },
+  tm_equipment_rate: {
+    label: 'T&M equipment rates', key: 'sheet_id,equipment_id', order: 'created_at',
+    help: 'Billing rate per hour for a unit on a rate sheet. Units without one use their equipment rate.',
+    fields: [
+      { k: 'sheet_id', label: 'Rate sheet', type: 'ref', ref: 'tm_rate_sheet', refKey: 'name', csv: 'rate_sheet', req: true },
+      { k: 'equipment_id', label: 'Equipment', type: 'ref', ref: 'equipment', refKey: 'equipment_no', csv: 'equipment_no', req: true },
+      { k: 'hourly_rate', label: 'Rate per hour', type: 'num', req: true },
+    ],
+  },
+};
+
 const SECTIONS = [
   ['users', 'Users'], ['jobs', 'Jobs'], ['schedjobs', 'Schedule jobs'], ['tags', 'Tags'],
   ...Object.entries(TABLES).map(([k, t]) => [k, t.label]),
+  ['rates', 'Rates'],
   ['signoff', 'Sign-off questions'], ['settings', 'Settings'],
 ];
 
@@ -106,9 +194,24 @@ export default function Admin() {
       {sec === 'schedjobs' && <ScheduleJobs />}
       {sec === 'tags' && <Tags />}
       {TABLES[sec] && <TableAdmin key={sec} name={sec} cfg={TABLES[sec]} />}
+      {sec === 'rates' && <Rates />}
       {sec === 'signoff' && <Signoff />}
       {sec === 'settings' && <Settings />}
     </div>
+  );
+}
+
+function Rates() {
+  const [t, setT] = useState(new URLSearchParams(window.location.search).get('rate') || 'pay_class_rate');
+  return (
+    <section className="stack">
+      <p className="muted small">Rates are seen only by office and admin users. Foremen never see a dollar amount.</p>
+      <div className="chips-row">
+        {Object.entries(RATE_TABLES).map(([k, c]) => <button key={k} className={`chip ${t === k ? 'on' : ''}`} onClick={() => setT(k)}>{c.label}</button>)}
+      </div>
+      <p className="small">{RATE_TABLES[t].help}</p>
+      <TableAdmin key={t} name={t} cfg={RATE_TABLES[t]} />
+    </section>
   );
 }
 
@@ -121,6 +224,7 @@ function display(f, row, refs) {
   const v = row[f.k];
   if (f.type === 'bool') return v ? 'Yes' : '';
   if (f.type === 'ref') return refs[f.ref]?.byId[v] || '';
+  if (f.type === 'choice') return (f.options.find((o) => o[0] === v) || [, v ?? ''])[1];
   return v ?? '';
 }
 
@@ -209,6 +313,7 @@ function EditRow({ name, cfg, row, refs, onClose, onSaved }) {
       else if (f.type === 'bool') x = Boolean(x);
       else if (typeof x === 'string') x = x.trim() || null;
       if (f.req && (x == null || x === '')) { setErr(`${f.label} is required.`); return; }
+      if (f.type === 'date' && x == null) continue; // keep the database default
       out[f.k] = x;
     }
     const res = isNew ? await db.from(name).insert({ ...out, source: 'manual' }) : await db.from(name).update(out).eq('id', row.id);
@@ -233,6 +338,17 @@ function EditRow({ name, cfg, row, refs, onClose, onSaved }) {
                 <option value="">—</option>
                 {(refs[f.ref]?.list || []).map((r) => <option key={r.id} value={r.id}>{r[f.refKey]}</option>)}
               </select>
+            </label>
+          ) : f.type === 'choice' ? (
+            <label key={f.k}>{f.label}{f.req ? ' *' : ''}
+              <select value={v[f.k] || ''} onChange={(e) => setV({ ...v, [f.k]: e.target.value || null })}>
+                <option value="">—</option>
+                {f.options.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select>
+            </label>
+          ) : f.type === 'date' ? (
+            <label key={f.k}>{f.label}{f.req ? ' *' : ''}
+              <input type="date" value={v[f.k] ?? ''} onChange={(e) => setV({ ...v, [f.k]: e.target.value })} />
             </label>
           ) : (
             <label key={f.k}>{f.label}{f.req ? ' *' : ''}
@@ -293,6 +409,7 @@ function ImportCsv({ name, cfg, onClose, onDone }) {
         if (x === '') { if (c.req) problems.push(`${c.label} missing`); continue; }
         if (c.type === 'num') { x = Number(x.replace(/[$,]/g, '')); if (Number.isNaN(x)) { problems.push(`${c.label} not a number`); continue; } }
         else if (c.type === 'bool') { if (truthy(x)) x = true; else if (falsy(x)) x = false; else { problems.push(`${c.label} not yes/no`); continue; } }
+        else if (c.type === 'choice') { const o = c.options.find(([k, l]) => norm(k) === norm(x) || norm(l) === norm(x)); if (!o) { problems.push(`${c.label} "${x}" not one of ${c.options.map((p) => p[0]).join(', ')}`); continue; } x = o[0]; }
         else if (c.type === 'ref') { const id = refs[c.ref]?.byKey[norm(x)]; if (!id) { problems.push(`${c.label} "${x}" not found`); continue; } x = id; }
         out[c.k] = x;
       }

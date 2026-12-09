@@ -15,7 +15,7 @@ import HistoryTab from './card/HistoryTab.jsx';
 
 async function loadRefs(job) {
   const q = (p) => p.then(must);
-  const [employees, payClasses, equipment, costCodes, hourCodes, materials, vendors, questions] = await Promise.all([
+  const [employees, payClasses, equipment, costCodes, hourCodes, materials, vendors, questions, changeOrders] = await Promise.all([
     q(db.from('employee').select('id,employee_no,first_name,last_name,pay_class_id,active').order('last_name').order('first_name')),
     q(db.from('pay_class').select('id,code,description').eq('active', true).order('code')),
     q(db.from('equipment').select('id,equipment_no,description,default_operator_id,active').order('equipment_no')),
@@ -24,8 +24,9 @@ async function loadRefs(job) {
     q(db.from('material').select('id,code,description,unit,cost_type,default_vendor_id').eq('active', true).order('description')),
     q(db.from('vendor').select('id,vendor_no,name').eq('active', true).order('name')),
     q(db.from('signoff_question').select('id,prompt,sort').eq('active', true).order('sort')),
+    q(db.from('change_order').select('id,co_number,title,status').eq('job_number', job).order('co_number')),
   ]);
-  return { employees, payClasses, equipment, costCodes, hourCodes, materials, vendors, questions };
+  return { employees, payClasses, equipment, costCodes, hourCodes, materials, vendors, questions, changeOrders };
 }
 
 const TABS = [

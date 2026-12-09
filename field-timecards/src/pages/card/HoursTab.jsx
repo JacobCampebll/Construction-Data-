@@ -113,7 +113,8 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
               <tr>
                 <th className="sticky">Crew</th>
                 {cols.map((c) => (
-                  <th key={c.id} className={c.hour_code_id ? 'hourcode' : ''} title={c.description || ''}>
+                  <th key={c.id} className={c.hour_code_id ? 'hourcode' : c.change_order_id ? 'co-col' : ''} title={c.description || ''}>
+                    {c.change_order_id && <div className="co-badge">{coLabel(refs, c.change_order_id)}</div>}
                     <div className="col-code">{c.code}</div>
                     <div className="col-desc">{c.description}</div>
                     {editable && <button className="x" title="Remove column" onClick={() => confirm(`Remove ${c.code} and its hours from this card?`) && run(db.from('card_cost_code').delete().eq('id', c.id))}>×</button>}
@@ -199,8 +200,16 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
   );
 }
 
+// "CO 3" label for a change order id.
+export function coLabel(refs, id) {
+  const co = (refs.changeOrders || []).find((x) => x.id === id);
+  return co ? `CO ${co.co_number}` : 'CO';
+}
+
 function AddColumn({ full, refs, onClose, onAdded }) {
-  const have = new Set(full.cols.map((c) => c.code));
+  const openCos = (refs.changeOrders || []).filter((c) => c.status === 'open');
+  const [coId, setCoId] = useState('');
+  const have = new Set(full.cols.filter((c) => (c.change_order_id || '') === coId).map((c) => c.code));
   const [free, setFree] = useState({ code: '', description: '', unit: '' });
   const [err, setErr] = useState('');
   const [q, setQ] = useState('');
@@ -208,7 +217,7 @@ function AddColumn({ full, refs, onClose, onAdded }) {
 
   async function add(row) {
     setErr('');
-    const { error } = await db.from('card_cost_code').insert({ card_id: full.card.id, sort, ...row });
+    const { error } = await db.from('card_cost_code').insert({ card_id: full.card.id, sort, change_order_id: coId || null, ...row });
     if (error) setErr(friendly(error)); else { await onAdded(); onClose(); }
   }
   const s = q.trim().toLowerCase();
@@ -216,6 +225,15 @@ function AddColumn({ full, refs, onClose, onAdded }) {
 
   return (
     <Modal title="Add a column" onClose={onClose}>
+      {openCos.length > 0 && (
+        <label>Charge to
+          <select value={coId} onChange={(e) => setCoId(e.target.value)}>
+            <option value="">Base contract</option>
+            {openCos.map((c) => <option key={c.id} value={c.id}>Change order {c.co_number}: {c.title}</option>)}
+          </select>
+          {coId && <span className="small muted">Hours in this column are extra work on the change order. The same cost code can be on the card twice: once for base work, once for the change order.</span>}
+        </label>
+      )}
       <h3>Job cost codes</h3>
       {refs.costCodes.length === 0 ? (
         <p className="muted small">No cost codes are loaded for job {full.card.job_number} yet. Type one in below, or an admin can import them under Setup.</p>
@@ -230,12 +248,14 @@ function AddColumn({ full, refs, onClose, onAdded }) {
           </ul>
         </>
       )}
-      <h3>Hour codes</h3>
-      <div className="chips">
-        {refs.hourCodes.filter((h) => !have.has(h.code)).map((h) => (
-          <button key={h.id} className="chip" onClick={() => add({ hour_code_id: h.id, code: h.code, description: h.description })}>{h.description}</button>
-        ))}
-      </div>
+      {!coId && (<>
+        <h3>Hour codes</h3>
+        <div className="chips">
+          {refs.hourCodes.filter((h) => !have.has(h.code)).map((h) => (
+            <button key={h.id} className="chip" onClick={() => add({ hour_code_id: h.id, code: h.code, description: h.description })}>{h.description}</button>
+          ))}
+        </div>
+      </>)}
       <h3>Other cost code</h3>
       <div className="grid3">
         <input placeholder="Code" value={free.code} onChange={(e) => setFree({ ...free, code: e.target.value })} />
