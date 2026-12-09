@@ -5,6 +5,7 @@ import { useSession } from '../lib/session.jsx';
 import { niceDate } from '../lib/dates.js';
 import { toCsv, download } from '../lib/csv.js';
 import { Modal, ErrorNote, useLoad } from '../components/ui.jsx';
+import ScheduleJobs from './admin/ScheduleJobs.jsx';
 
 // Setup tables. key = natural key used for CSV upsert. ref = lookup by another table's key.
 const TABLES = {
@@ -86,13 +87,13 @@ const TABLES = {
 };
 
 const SECTIONS = [
-  ['users', 'Users'], ['jobs', 'Jobs'],
+  ['users', 'Users'], ['jobs', 'Jobs'], ['schedjobs', 'Schedule jobs'],
   ...Object.entries(TABLES).map(([k, t]) => [k, t.label]),
   ['signoff', 'Sign-off questions'], ['settings', 'Settings'],
 ];
 
 export default function Admin() {
-  const [sec, setSec] = useState('users');
+  const [sec, setSec] = useState(new URLSearchParams(window.location.search).get('tab') || 'users');
   return (
     <div className="page">
       <div className="page-head"><h1>Setup</h1></div>
@@ -101,6 +102,7 @@ export default function Admin() {
       </div>
       {sec === 'users' && <Users />}
       {sec === 'jobs' && <Jobs />}
+      {sec === 'schedjobs' && <ScheduleJobs />}
       {TABLES[sec] && <TableAdmin key={sec} name={sec} cfg={TABLES[sec]} />}
       {sec === 'signoff' && <Signoff />}
       {sec === 'settings' && <Settings />}
@@ -371,14 +373,15 @@ function ImportCsv({ name, cfg, onClose, onDone }) {
 function Users() {
   const [edit, setEdit] = useState(null);
   const data = useLoad(async () => {
-    const [users, emps, sched] = await Promise.all([
+    const [users, emps, sched, crew] = await Promise.all([
       db.from('app_user').select('*').order('display_name').then(must),
       db.from('employee').select('id,employee_no,first_name,last_name').eq('active', true).order('last_name').limit(5000).then(must),
       db.from('v_schedule').select('foreman_name,foreman_viewpoint_key').not('foreman_viewpoint_key', 'is', null).gte('work_date', '2026-01-01').limit(5000).then(must),
+      db.from('v_foremen').select('foreman_key,foreman_name,email').order('foreman_name').then(must),
     ]);
     const fm = {};
     for (const s of sched) fm[s.foreman_viewpoint_key] = s.foreman_name;
-    return { users, emps, foremen: Object.entries(fm).map(([k, n]) => ({ key: k, name: n })).sort((a, b) => a.name.localeCompare(b.name)) };
+    return { users, emps, crew, foremen: Object.entries(fm).map(([k, n]) => ({ key: k, name: n })).sort((a, b) => a.name.localeCompare(b.name)) };
   }, []);
 
   return (
@@ -413,10 +416,11 @@ function EditUser({ user, lists, onClose, onSaved }) {
   const [v, setV] = useState({
     email: user.email || '', display_name: user.display_name || '', role: user.role || 'foreman',
     employee_id: user.employee_id || '', foreman_viewpoint_key: user.foreman_viewpoint_key || '', active: user.active ?? true,
+    crew_name: user.crew_name || '',
   });
   const [err, setErr] = useState('');
   async function save() {
-    const row = { ...v, email: v.email.trim().toLowerCase(), display_name: v.display_name.trim(), employee_id: v.employee_id || null, foreman_viewpoint_key: v.foreman_viewpoint_key || null };
+    const row = { ...v, email: v.email.trim().toLowerCase(), display_name: v.display_name.trim(), employee_id: v.employee_id || null, foreman_viewpoint_key: v.foreman_viewpoint_key || null, crew_name: v.crew_name || null };
     if (!row.email || !row.display_name) { setErr('Email and name are required.'); return; }
     const res = isNew ? await db.from('app_user').insert(row) : await db.from('app_user').update(row).eq('email', user.email);
     if (res.error) setErr(friendly(res.error)); else onSaved();
@@ -429,6 +433,15 @@ function EditUser({ user, lists, onClose, onSaved }) {
         <label>Role
           <select value={v.role} onChange={(e) => setV({ ...v, role: e.target.value })}>
             <option value="foreman">Foreman</option><option value="office">Office</option><option value="admin">Admin</option>
+          </select>
+        </label>
+        <label>Crew schedule name (links scheduled days and cards the office kept for them)
+          <select value={v.crew_name} onChange={(e) => {
+            const f = lists.crew.find((x) => x.foreman_key === e.target.value);
+            setV({ ...v, crew_name: e.target.value, display_name: v.display_name || f?.foreman_name || '' });
+          }}>
+            <option value="">—</option>
+            {lists.crew.map((f) => <option key={f.foreman_key} value={f.foreman_key}>{f.foreman_name}{f.email && f.email !== user.email ? ` (linked to ${f.email})` : ''}</option>)}
           </select>
         </label>
         <label>Schedule foreman (matches the Viewpoint crew schedule)

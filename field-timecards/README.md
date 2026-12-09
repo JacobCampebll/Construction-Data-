@@ -35,6 +35,11 @@ Migrations are in `supabase/migrations/`, in order:
 | --- | --- |
 | `v_jobs` | `fabric_job` (customer `10000`, Allen's own jobs), `mmr_job`, `schedule_entry` |
 | `v_schedule` | `schedule_entry` |
+| `v_crew_schedule` | `crew_schedule`, latest report for each work date |
+| `v_foremen` | `crew_schedule` foremen, linked to `app_user` logins (office only) |
+| `v_mmr_jobs` | `mmr_job`, latest report row per job |
+| `v_crew_job_suggest`, `v_crew_schedule_jobs` | `crew_schedule` job names matched to `mmr_job` numbers (confirmed in Setup → Schedule jobs, table `crew_job_link`) |
+| `v_schedule_status` | `crew_schedule` foremen by day with the cards entered; 0 cards = scheduled but no card (office only) |
 | `v_plant_tickets` | `fabric_ticket` + `fabric_product`, `fabric_site`, `fabric_hauler` |
 | `v_aggregate_tickets` | `haydon_ticket` (tied to a job by CID on `mmr_job`), `nugent_ticket` |
 | `v_phase_budget` | `mmr_phase`, latest report per job |
@@ -42,6 +47,10 @@ Migrations are in `supabase/migrations/`, in order:
 **Report views:** `v_hours_detail` and `v_cost_code_progress`. These use the caller's own access.
 
 **Reference tables (stubs until the data feed lands):** `employee`, `pay_class`, `equipment`, `vendor`, `material`, `cost_code`, `hour_code`. Each has `source` (`manual`, `csv`, `viewpoint`, `heavyjob`, `heavybid`, `hcss_api`, `test`) and `external_id`, unique per source. A later sync should upsert on the natural key (`employee_no`, `code`, `job_number + code`, …) and set `source` and `external_id`. Rows the app created are not touched.
+
+### Foremen without a login
+
+Foreman pick lists come from the crew schedule. The office can start a card for any scheduled foreman, even one who has no login yet; that card has no `foreman_email` and only the office sees it. When an admin later adds the foreman under Setup → Users (with `crew_name` set to the name as the crew schedule spells it, if it differs), the cards kept under that name move to their login automatically.
 
 ## One-time setup
 

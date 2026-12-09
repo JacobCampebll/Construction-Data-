@@ -4,6 +4,7 @@ import { db, must, rpc, friendly } from '../lib/supabase.js';
 import { useSession } from '../lib/session.jsx';
 import { today, niceDate, addDays } from '../lib/dates.js';
 import { JobPicker, ErrorNote, Status } from '../components/ui.jsx';
+import { loadForemen, whereForeman } from '../lib/foremen.js';
 
 export default function NewCard() {
   const { profile, isOffice } = useSession();
@@ -12,10 +13,12 @@ export default function NewCard() {
   const [job, setJob] = useState(null);
   const [date, setDate] = useState(params.get('date') || today());
   const [shift, setShift] = useState(1);
-  const [foreman, setForeman] = useState(profile.email);
+  // '' = me; otherwise a foreman_key from the crew schedule
+  const [foreman, setForeman] = useState(params.get('foreman') || '');
   const [foremen, setForemen] = useState([]);
   const [recent, setRecent] = useState([]);
   const [copyFrom, setCopyFrom] = useState('');
+  const [planned, setPlanned] = useState([]);
   const [withHours, setWithHours] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -23,18 +26,36 @@ export default function NewCard() {
   useEffect(() => {
     const j = params.get('job');
     if (j) db.from('v_jobs').select('job_number,job_name').eq('job_number', j).maybeSingle().then(({ data }) => data && setJob(data));
-    if (isOffice) db.from('app_user').select('email,display_name').eq('active', true).order('display_name').then(({ data }) => setForemen(data || []));
+    if (isOffice) loadForemen().then(setForemen, (e) => setErr(friendly(e)));
   }, []);
 
+  const picked = foremen.find((f) => f.foreman_key === foreman) || null;
+  const owner = picked
+    ? { email: picked.email || null, name: picked.foreman_name }
+    : { email: profile.email, name: profile.display_name };
+
   useEffect(() => {
-    db.from('time_card').select('id,job_number,job_name,work_date,shift,status')
-      .eq('foreman_email', foreman).lt('work_date', addDays(date, 1)).gte('work_date', addDays(date, -60))
+    let q = db.from('time_card').select('id,job_number,job_name,work_date,shift,status');
+    q = picked ? whereForeman(q, picked) : q.eq('foreman_email', profile.email);
+    q.lt('work_date', addDays(date, 1)).gte('work_date', addDays(date, -60))
       .order('work_date', { ascending: false }).limit(15)
       .then(({ data }) => {
         setRecent(data || []);
         setCopyFrom((data || [])[0]?.id || '');
       });
-  }, [foreman, date]);
+  }, [foreman, date, foremen.length]);
+
+  // what the crew schedule has this foreman on for the chosen date, with MMR job numbers when known
+  const schedKey = picked ? picked.foreman_key : profile.display_name.trim().toUpperCase();
+  useEffect(() => {
+    db.from('v_crew_schedule_jobs').select('crew_job_text,job_number,job_name,match_state,line_no,ord')
+      .eq('work_date', date).eq('foreman_key', schedKey).order('line_no').order('ord')
+      .then(({ data }) => {
+        setPlanned(data || []);
+        const known = (data || []).filter((p) => p.job_number);
+        if (!params.get('job') && known.length === 1) setJob({ job_number: known[0].job_number, job_name: known[0].job_name });
+      });
+  }, [schedKey, date]);
 
   async function create(mode) {
     setErr('');
@@ -49,14 +70,13 @@ export default function NewCard() {
           p_shift: Number(shift), p_include_hours: withHours,
         });
       } else {
-        const name = foreman === profile.email ? profile.display_name : foremen.find((f) => f.email === foreman)?.display_name;
         const card = must(await db.from('time_card').insert({
           job_number: job.job_number, job_name: job.job_name, work_date: date, shift: Number(shift),
-          foreman_email: foreman, foreman_name: name || foreman,
+          foreman_email: owner.email, foreman_name: owner.name,
         }).select('id').single());
         id = card.id;
         // put the foreman on their own crew if they are linked to an employee
-        if (foreman === profile.email && profile.employee_id) {
+        if (!picked && profile.employee_id) {
           const { data: emp } = await db.from('employee').select('id,pay_class_id').eq('id', profile.employee_id).maybeSingle();
           if (emp) await db.from('card_employee').insert({ card_id: id, employee_id: emp.id, pay_class_id: emp.pay_class_id });
         }
@@ -84,9 +104,31 @@ export default function NewCard() {
         {isOffice && (
           <label>Foreman
             <select value={foreman} onChange={(e) => setForeman(e.target.value)}>
-              {foremen.map((f) => <option key={f.email} value={f.email}>{f.display_name}</option>)}
+              <option value="">Me ({profile.display_name})</option>
+              {foremen.map((f) => <option key={f.foreman_key} value={f.foreman_key}>{f.foreman_name}{f.superintendent_code ? ` (${f.superintendent_code})` : ''}{f.email ? '' : ' · no login'}</option>)}
             </select>
           </label>
+        )}
+        {planned.length > 0 && (
+          <div className="stack tight">
+            <span className="small muted">On the crew schedule for {niceDate(date)}:</span>
+            <div className="actions">
+              {planned.map((p, i) => p.job_number ? (
+                <button key={i} type="button" className={`btn small ${job?.job_number === p.job_number ? 'primary' : ''}`}
+                  onClick={() => setJob({ job_number: p.job_number, job_name: p.job_name })}>
+                  {p.job_number} · {p.job_name || p.crew_job_text}
+                </button>
+              ) : (
+                <span key={i} className="tag" title={p.match_state === 'not_a_job' ? '' : 'No job number matched yet'}>{p.crew_job_text}</span>
+              ))}
+            </div>
+          </div>
+        )}
+        {picked && (
+          <p className="small muted">
+            {planned.length === 0 && `${picked.foreman_name} is not on the crew schedule for ${niceDate(date)}. `}
+            {!picked.email && 'This foreman has no login yet, so the office keeps the card.'}
+          </p>
         )}
         <button className="btn primary block" disabled={busy} onClick={() => create('blank')}>Start a blank card</button>
       </section>
