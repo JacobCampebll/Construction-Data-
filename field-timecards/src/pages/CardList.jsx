@@ -6,6 +6,7 @@ import { today, addDays, weekStartOf, niceDate } from '../lib/dates.js';
 import { hrs, toCsv, download } from '../lib/csv.js';
 import { Status, JobPicker, ErrorNote, STATUS_LABEL } from '../components/ui.jsx';
 import { loadForemen, whereForeman } from '../lib/foremen.js';
+import { Spinner } from '../components/hj/Feedback.jsx';
 
 const ALL = ['draft', 'submitted', 'approved', 'sent_to_payroll'];
 
@@ -110,7 +111,7 @@ export default function CardList() {
         <span className="muted small">{rows ? `${rows.length} cards · ${hrs(rows.reduce((s, r) => s + labor(r), 0)) || 0} labor hours` : ''}</span>
       </div>
 
-      {rows === null ? <p className="muted">Loading…</p> : rows.length === 0 ? <p className="muted">No cards match.</p> : (
+      {rows === null ? <Spinner /> : rows.length === 0 ? <p className="muted">No cards match.</p> : (
         <div className="grid-scroll">
           <table className="data">
             <thead>

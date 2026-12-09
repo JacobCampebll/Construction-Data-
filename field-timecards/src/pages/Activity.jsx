@@ -6,6 +6,7 @@ import { describe, changes, TABLE_LABEL } from '../lib/audit.js';
 import { toCsv, download } from '../lib/csv.js';
 import { JobPicker, ErrorNote } from '../components/ui.jsx';
 import { lookupCards, cardLabel, CardRef } from '../lib/cardLinks.jsx';
+import { Spinner } from '../components/hj/Feedback.jsx';
 
 const PAGE = 200;
 const AREAS = [
@@ -91,7 +92,7 @@ export default function Activity() {
           <button className="btn small" disabled={!rows?.length} onClick={csv}>CSV</button>
         </div>
         <ErrorNote error={err} />
-        {rows === null ? <p className="muted">Loading…</p> : rows.length === 0 ? <p className="muted">No activity for these filters.</p> : (
+        {rows === null ? <Spinner /> : rows.length === 0 ? <p className="muted">No activity for these filters.</p> : (
           <div className="grid-scroll">
             <table className="data history">
               <thead><tr><th>When</th><th>Who</th><th>What</th><th>Card</th><th>Change</th></tr></thead>

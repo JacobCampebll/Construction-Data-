@@ -3,6 +3,7 @@ import { db, must } from '../lib/supabase.js';
 import { useSession } from '../lib/session.jsx';
 import { today, addDays, niceDate } from '../lib/dates.js';
 import { Status, useLoad, ErrorNote } from '../components/ui.jsx';
+import { Spinner } from '../components/hj/Feedback.jsx';
 
 export default function MyCards() {
   const { profile } = useSession();
@@ -65,7 +66,7 @@ export default function MyCards() {
       <section className="panel">
         <h2>Last 45 days</h2>
         <ErrorNote error={cards.error || sched.error} />
-        {cards.loading ? <p className="muted">Loading…</p> : mine.length === 0 ? <p className="muted">No cards yet. Start one with “New card”.</p> : <CardRows rows={mine} />}
+        {cards.loading ? <Spinner /> : mine.length === 0 ? <p className="muted">No cards yet. Start one with “New card”.</p> : <CardRows rows={mine} />}
       </section>
     </div>
   );

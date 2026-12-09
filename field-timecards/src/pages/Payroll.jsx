@@ -3,6 +3,7 @@ import { db, must, rpc, friendly } from '../lib/supabase.js';
 import { niceDate, niceTime } from '../lib/dates.js';
 import { hrs, download } from '../lib/csv.js';
 import { Modal, ErrorNote } from '../components/ui.jsx';
+import { Spinner } from '../components/hj/Feedback.jsx';
 
 export default function Payroll() {
   const [from, setFrom] = useState('');
@@ -58,7 +59,7 @@ export default function Payroll() {
           {(from || to) && <button className="btn small ghost" onClick={() => { setFrom(''); setTo(''); }}>All dates</button>}
         </div>
         <ErrorNote error={err} />
-        {preview === null ? <p className="muted">Loading…</p> : preview.length === 0 ? <p className="muted">Nothing waiting for payroll.</p> : (
+        {preview === null ? <Spinner /> : preview.length === 0 ? <p className="muted">Nothing waiting for payroll.</p> : (
           <>
             <div className="actions">
               <button className="btn primary" onClick={() => setConfirm(true)}>Create batch ({cards} cards, {hrs(total)} hrs)</button>

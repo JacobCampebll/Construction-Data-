@@ -6,6 +6,7 @@ import { STATUS_TEXT } from '../lib/status.js';
 import { toCsv, download } from '../lib/csv.js';
 import { changeOrderPdf, showPdf } from '../lib/pdf.js';
 import { JobPicker, ErrorNote, Modal, PdfReady, useLoad } from '../components/ui.jsx';
+import { Spinner } from '../components/hj/Feedback.jsx';
 
 export const LINE_TYPES = [['labor', 'Labor'], ['equipment', 'Equipment'], ['material', 'Materials'], ['sub', 'Subcontractors'], ['other', 'Other']];
 const MARKUP = { labor: 'labor_markup_pct', equipment: 'equipment_markup_pct', material: 'material_markup_pct', sub: 'sub_markup_pct' };
@@ -67,7 +68,7 @@ function ChangeOrderList() {
         </div>
         <p className="small muted">Foremen charge time card columns, materials and subs to an open change order. Amounts below are before markup.</p>
         <ErrorNote error={data.error} />
-        {data.loading ? <p className="muted">Loading…</p> : (data.data || []).length === 0 ? <p className="muted">No change orders{status ? ` that are ${CO_STATUS[status].toLowerCase()}` : ''}.</p> : (
+        {data.loading ? <Spinner /> : (data.data || []).length === 0 ? <p className="muted">No change orders{status ? ` that are ${CO_STATUS[status].toLowerCase()}` : ''}.</p> : (
           <div className="grid-scroll">
             <table className="data">
               <thead><tr><th>Job</th><th>CO</th><th>Title</th><th>Status</th><th className="num">Lines</th><th className="num">Amount</th><th /></tr></thead>
@@ -168,7 +169,7 @@ function ChangeOrder({ id }) {
   const totals = useMemo(() => coTotals(lines, d?.sheet), [lines, d]);
 
   if (data.error) return <div className="page"><ErrorNote error={data.error} /><Link to="/change-orders">Back</Link></div>;
-  if (!d) return <div className="loading">Loading…</div>;
+  if (!d) return <div className="loading"><Spinner /></div>;
   const { co, sheet } = d;
   const priceFor = (l) => d.prices.find((p) => p.source_id === l.source_id && p.source_table === (l.line_type === 'material' ? 'card_material' : 'card_sub'));
 

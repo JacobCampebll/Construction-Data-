@@ -1,0 +1,142 @@
+import { useEffect, useState } from 'react';
+import Icon from './Icon.jsx';
+import { today as todayFn, addDays, weekStartOf, parse, fmt } from '../../lib/dates.js';
+
+export const DATE_PRESETS = [
+  ['today', 'Today'],
+  ['last7', 'Last 7 Days'],
+  ['thisPayWeek', 'This Pay Week'],
+  ['lastPayWeek', 'Last Pay Week'],
+  ['thisMonth', 'This Month'],
+  ['lastMonth', 'Last Month'],
+  ['custom', 'Custom'],
+];
+
+// Date range for a preset. Returns null for 'custom'.
+export function presetRange(preset, today = todayFn(), weekStart = 1) {
+  const monthStart = (d) => `${d.slice(0, 8)}01`;
+  const monthEnd = (d) => { const x = parse(monthStart(d)); x.setUTCMonth(x.getUTCMonth() + 1); x.setUTCDate(0); return fmt(x); };
+  switch (preset) {
+    case 'today': return { from: today, to: today };
+    case 'last7': return { from: addDays(today, -6), to: today };
+    case 'thisPayWeek': { const s = weekStartOf(today, weekStart); return { from: s, to: addDays(s, 6) }; }
+    case 'lastPayWeek': { const s = addDays(weekStartOf(today, weekStart), -7); return { from: s, to: addDays(s, 6) }; }
+    case 'thisMonth': return { from: monthStart(today), to: monthEnd(today) };
+    case 'lastMonth': { const prev = addDays(monthStart(today), -1); return { from: monthStart(prev), to: monthEnd(prev) }; }
+    default: return null;
+  }
+}
+
+export const RADIO_ALL_CUSTOM = [['all', 'All'], ['custom', 'Custom']];
+export const RADIO_ACTIVE_TAGS_CUSTOM = [['active', 'Active'], ['tags', 'By Job Tags'], ['custom', 'Custom']];
+
+/*
+ * Slide-out filter panel anchored to an orange funnel handle on the right edge.
+ *
+ * sections: [{ key, label, icon, type, ... }]
+ *   type 'date'   -> preset select + from/to.  value[key] = { preset, from, to }
+ *   type 'radio'  -> options [[v, label]].     value[key] = v  (or { mode, ... } via renderCustom)
+ *                    renderCustom(draft, setField) shown when the 'custom' option is picked.
+ *   type 'checks' -> options [[v, label]].     value[key] = [v, ...]
+ *   type 'custom' -> render(draft, setField)
+ * value: applied filter values. onApply(next) fires on the Apply button.
+ * variant: 'default' | 'report' (orange outline for reports).
+ */
+export default function FilterPanel({
+  sections = [], value = {}, onApply, open: openProp, onOpenChange, defaultOpen = false,
+  title = 'Filters', variant = 'default', weekStart = 1, today,
+}) {
+  const [openState, setOpenState] = useState(defaultOpen);
+  const open = openProp ?? openState;
+  const setOpen = (v) => { if (openProp == null) setOpenState(v); onOpenChange?.(v); };
+  const [draft, setDraft] = useState(value);
+  useEffect(() => { if (open) setDraft(value); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setField = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
+
+  function apply() {
+    onApply?.(draft);
+    setOpen(false);
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className={`hj-filter-handle ${open ? 'is-open' : ''}`}
+        aria-label={open ? 'Close filters' : 'Open filters'}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="funnel" size={16} />
+      </button>
+      <aside className={`hj-filter-panel ${variant === 'report' ? 'report' : ''} ${open ? 'is-open' : ''}`} aria-label={title} aria-hidden={!open}>
+        <div className="hj-filter-head">
+          <span><Icon name="funnel" size={13} /> {title}</span>
+          <button type="button" className="hj-filter-close" aria-label="Close" onClick={() => setOpen(false)}><Icon name="close" size={14} /></button>
+        </div>
+        <div className="hj-filter-body">
+          {sections.map((s) => (
+            <section key={s.key} className="hj-filter-section">
+              <div className="hj-section-bar">{s.icon && <Icon name={s.icon} size={12} />}{s.label}</div>
+              <div className="hj-filter-fields">
+                <SectionBody section={s} draft={draft} setField={setField} weekStart={weekStart} today={today} />
+              </div>
+            </section>
+          ))}
+        </div>
+        <div className="hj-filter-foot">
+          <button type="button" className="btn hj-btn primary block" onClick={apply}><Icon name="check" size={13} /> Apply</button>
+        </div>
+      </aside>
+    </>
+  );
+}
+
+function SectionBody({ section: s, draft, setField, weekStart, today }) {
+  const v = draft[s.key];
+  if (s.type === 'date') {
+    const d = v || { preset: 'thisPayWeek', ...presetRange('thisPayWeek', today, weekStart) };
+    const pick = (preset) => setField(s.key, { preset, ...(presetRange(preset, today, weekStart) || { from: d.from, to: d.to }) });
+    return (
+      <>
+        <select aria-label={`${s.label} range`} value={d.preset} onChange={(e) => pick(e.target.value)}>
+          {(s.presets || DATE_PRESETS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </select>
+        <div className="hj-date-pair">
+          <label>From<input type="date" value={d.from || ''} onChange={(e) => setField(s.key, { ...d, preset: 'custom', from: e.target.value })} /></label>
+          <label>To<input type="date" value={d.to || ''} onChange={(e) => setField(s.key, { ...d, preset: 'custom', to: e.target.value })} /></label>
+        </div>
+      </>
+    );
+  }
+  if (s.type === 'radio') {
+    const opts = s.options || RADIO_ALL_CUSTOM;
+    const cur = v ?? opts[0][0];
+    return (
+      <>
+        <div className="hj-radio-group" role="radiogroup" aria-label={s.label}>
+          {opts.map(([k, l]) => (
+            <label key={k} className="hj-radio">
+              <input type="radio" name={`hj-${s.key}`} value={k} checked={cur === k} onChange={() => setField(s.key, k)} />{l}
+            </label>
+          ))}
+        </div>
+        {cur === 'custom' && s.renderCustom && <div className="hj-filter-custom">{s.renderCustom(draft, setField)}</div>}
+      </>
+    );
+  }
+  if (s.type === 'checks') {
+    const cur = new Set(v || []);
+    return (
+      <div className="hj-check-group">
+        {(s.options || []).map(([k, l]) => (
+          <label key={k} className="hj-radio">
+            <input type="checkbox" checked={cur.has(k)} onChange={() => { const n = new Set(cur); n.has(k) ? n.delete(k) : n.add(k); setField(s.key, [...n]); }} />{l}
+          </label>
+        ))}
+      </div>
+    );
+  }
+  if (s.type === 'custom' && s.render) return s.render(draft, setField);
+  return null;
+}

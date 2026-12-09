@@ -8,6 +8,7 @@ import { rollUp, buildCostFile, checkFormat, DEFAULT_COST_FORMAT } from '../lib/
 import { fetchAll } from './reports/kit.jsx';
 import { JobPicker, ErrorNote, useLoad } from '../components/ui.jsx';
 import { money } from './ChangeOrders.jsx';
+import { Spinner } from '../components/hj/Feedback.jsx';
 
 const n2 = (v) => (v ? Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 }) : '');
 
@@ -70,7 +71,7 @@ export default function CostExport() {
           The file is a download only; it is not sent to any other system. {isAdmin ? <>Columns and order are set in <Link to="/admin?tab=settings">Setup → Settings</Link>.</> : 'An admin sets the columns in Setup → Settings.'}
         </p>
         <ErrorNote error={data.error || err} />
-        {data.loading ? <p className="muted">Loading…</p> : groups.length === 0 ? <p className="muted">No card costs in these dates.</p> : (
+        {data.loading ? <Spinner /> : groups.length === 0 ? <p className="muted">No card costs in these dates.</p> : (
           <>
             <div className="stats">
               <div className="stat"><b>{groups.length}</b><span>Rows in the file</span></div>

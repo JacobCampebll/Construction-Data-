@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import Papa from 'papaparse';
 import { COST_FIELDS, DEFAULT_COST_FORMAT, checkFormat } from '../lib/costExport.js';
 import { db, must, friendly } from '../lib/supabase.js';
@@ -9,6 +10,8 @@ import { Modal, ErrorNote, useLoad } from '../components/ui.jsx';
 import ScheduleJobs from './admin/ScheduleJobs.jsx';
 import Tags from './admin/Tags.jsx';
 import ListSync from './admin/ListSync.jsx';
+import SetupList from '../components/hj/SetupList.jsx';
+import { LinkButton } from '../components/hj/Buttons.jsx';
 
 // Setup tables. key = natural key used for CSV upsert. ref = lookup by another table's key.
 const TABLES = {
@@ -213,12 +216,18 @@ const SECTIONS = [
 ];
 
 export default function Admin() {
-  const [sec, setSec] = useState(new URLSearchParams(window.location.search).get('tab') || 'users');
+  // The section lives in the URL so the sidebar Setup tree can link straight to it.
+  const [params, setParams] = useSearchParams();
+  const sec = params.get('tab') || 'users';
+  const section = params.get('section');
+  const title = sec === 'settings'
+    ? (section === 'export' ? 'Export to Accounting' : section === 'prefs' ? 'Preferences' : 'Settings')
+    : (SECTIONS.find(([k]) => k === sec)?.[1] || 'Setup');
   return (
     <div className="page">
-      <div className="page-head"><h1>Setup</h1></div>
-      <div className="tabs wrap">
-        {SECTIONS.map(([k, l]) => <button key={k} className={sec === k ? 'on' : ''} onClick={() => setSec(k)}>{l}</button>)}
+      <div className="page-head"><h1>{title}</h1></div>
+      <div className="tabs wrap setup-tabs">
+        {SECTIONS.map(([k, l]) => <button key={k} className={sec === k ? 'on' : ''} onClick={() => setParams({ tab: k })}>{l}</button>)}
       </div>
       {sec === 'users' && <Users />}
       {sec === 'jobs' && <Jobs />}
@@ -228,7 +237,7 @@ export default function Admin() {
       {sec === 'rates' && <Rates />}
       {sec === 'listsync' && <ListSync />}
       {sec === 'signoff' && <Signoff />}
-      {sec === 'settings' && <Settings />}
+      {sec === 'settings' && <Settings section={section} />}
     </div>
   );
 }
@@ -273,8 +282,9 @@ async function loadRefMaps(cfg) {
   return out;
 }
 
+const singular = (label) => (/equipment$/i.test(label) ? label : label.replace(/sses$/, 'ss').replace(/ies$/, 'y').replace(/([^s])s$/, '$1'));
+
 export function TableAdmin({ name, cfg, readOnly = false }) {
-  const [q, setQ] = useState('');
   const [job, setJob] = useState('');
   const [edit, setEdit] = useState(null);
   const [importing, setImporting] = useState(false);
@@ -285,48 +295,45 @@ export function TableAdmin({ name, cfg, readOnly = false }) {
     return { rows, refs };
   }, [name, job]);
 
-  const s = norm(q);
-  const rows = (data.data?.rows || []).filter((r) => !s || cfg.fields.some((f) => norm(r[f.k]).includes(s)));
+  const refs = data.data?.refs || {};
+  const columns = useMemo(() => [
+    ...cfg.fields.map((f) => ({ key: f.k, label: f.label, num: f.type === 'num', get: (r) => display(f, r, refs) })),
+    {
+      key: 'source', label: 'Source', get: (r) => r.source,
+      render: (r) => <span className={`tag ${r.source === 'test' ? 'warn' : ''}`} title={r.synced_at ? `Last synced ${new Date(r.synced_at).toLocaleString()}` : undefined}>{r.source}</span>,
+    },
+  ], [cfg, refs]);
 
   function template() {
     download(`${name}_template.csv`, toCsv([], [...cfg.fields.map((f) => ({ label: f.csv || f.k })), { label: 'external_id' }]));
   }
 
+  const noun = singular(cfg.label);
   return (
-    <section className="panel stack">
-      <div className="filter-row">
-        <input className="grow" placeholder={`Search ${cfg.label.toLowerCase()}`} value={q} onChange={(e) => setQ(e.target.value)} />
-        {cfg.byJob && <input placeholder="Job number" value={job} onChange={(e) => setJob(e.target.value)} style={{ maxWidth: 140 }} />}
-        {!readOnly && <>
-          <button className="btn small" onClick={() => setEdit({})}>+ Add</button>
-          <button className="btn small primary" onClick={() => setImporting(true)}>Import CSV</button>
-          <button className="btn small ghost" onClick={template}>CSV template</button>
-        </>}
-        {readOnly && <span className="small muted">View only. An admin changes these in Setup → Rates.</span>}
-      </div>
-      <p className="muted small">Rows marked <span className="tag">test</span> are fake sample data. Rows filled by the Viewpoint list sync show <span className="tag">viewpoint</span>; point at the tag to see when it was last synced.</p>
-      <ErrorNote error={data.error} />
-      {data.loading ? <p className="muted">Loading…</p> : (
-        <div className="grid-scroll">
-          <table className="data">
-            <thead><tr>{cfg.fields.map((f) => <th key={f.k}>{f.label}</th>)}<th>Source</th><th /></tr></thead>
-            <tbody>
-              {rows.slice(0, 500).map((r) => (
-                <tr key={r.id} className={r.active === false ? 'dim' : ''}>
-                  {cfg.fields.map((f) => <td key={f.k} className={f.type === 'num' ? 'num' : ''}>{String(display(f, r, data.data.refs))}</td>)}
-                  <td><span className={`tag ${r.source === 'test' ? 'warn' : ''}`} title={r.synced_at ? `Last synced ${new Date(r.synced_at).toLocaleString()}` : undefined}>{r.source}</span></td>
-                  <td>{!readOnly && <button className="btn small" onClick={() => setEdit(r)}>Edit</button>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {rows.length > 500 && <p className="muted small">Showing 500 of {rows.length}. Search to narrow.</p>}
-          {rows.length === 0 && <p className="muted">Nothing here yet.</p>}
-        </div>
-      )}
-      {edit && <EditRow name={name} cfg={cfg} row={edit} refs={data.data?.refs || {}} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); data.reload(); }} />}
+    <SetupList
+      noun={noun}
+      plural={cfg.label}
+      onAdd={readOnly ? undefined : () => setEdit({})}
+      onImport={readOnly ? undefined : () => setImporting(true)}
+      actions={!readOnly && <LinkButton icon="download" onClick={template}>CSV template</LinkButton>}
+      activeFilter={cfg.fields.some((f) => f.k === 'active')}
+      columns={columns}
+      rows={data.data?.rows || []}
+      loading={data.loading}
+      error={data.error}
+      onDetails={readOnly ? undefined : (r) => setEdit(r)}
+      rowClassName={(r) => (r.active === false ? 'dim' : '')}
+      exportName={name}
+      paging={{ pageSize: 50, sizes: [25, 50, 100, 500] }}
+      toolbar={cfg.byJob && <input className="hj-inline-input" placeholder="Job number" aria-label="Job number" value={job} onChange={(e) => setJob(e.target.value)} />}
+      notes={<>
+        {readOnly && <p className="small muted">View only. An admin changes these in Setup → Rates.</p>}
+        <p className="muted small">Rows marked <span className="tag">test</span> are fake sample data. Rows filled by the Viewpoint list sync show <span className="tag">viewpoint</span>; point at the tag to see when it was last synced.</p>
+      </>}
+    >
+      {edit && <EditRow name={name} cfg={cfg} row={edit} refs={refs} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); data.reload(); }} />}
       {importing && <ImportCsv name={name} cfg={cfg} onClose={() => setImporting(false)} onDone={data.reload} />}
-    </section>
+    </SetupList>
   );
 }
 
@@ -685,7 +692,9 @@ function Signoff() {
 const FIELDS_HELP = 'employee_no, employee_name, pay_class, job_number, cost_code, hour_code, accounting_code, work_date, shift, hours';
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-function Settings() {
+function Settings({ section }) {
+  const showPrefs = section !== 'export';
+  const showExport = section !== 'prefs';
   const { reload } = useSession();
   const data = useLoad(async () => Object.fromEntries(must(await db.from('setting').select('*')).map((r) => [r.key, r.value])), []);
   const [fmt, setFmt] = useState('');
@@ -724,6 +733,7 @@ function Settings() {
   const s = data.data;
   return (
     <section className="panel stack">
+      {showPrefs && <>
       <label className="check"><input type="checkbox" checked={s.clear_approval_on_edit !== false} onChange={(e) => put('clear_approval_on_edit', e.target.checked)} /> Editing hours on an approved card sends it back to Submitted</label>
       <label className="check"><input type="checkbox" checked={s.require_signoff !== false} onChange={(e) => put('require_signoff', e.target.checked)} /> Require every sign-off answer before a card can be submitted</label>
       <label>Pay week starts on
@@ -731,6 +741,8 @@ function Settings() {
           {DAYS.map((d, i) => <option key={i} value={i}>{d}</option>)}
         </select>
       </label>
+      </>}
+      {showExport && <>
       <h2>Payroll file layout</h2>
       <p className="muted small">JSON. Set <code>delimiter</code>, <code>header</code> (true/false), <code>date_format</code> (e.g. MM/DD/YYYY or YYYY-MM-DD), <code>extension</code>, and <code>columns</code> in order. Each column has a <code>header</code> and either a <code>field</code> ({FIELDS_HELP}) or a fixed <code>value</code>. Match this to the Viewpoint timecard import once payroll confirms the layout.</p>
       <textarea className="mono" rows={18} value={fmt} onChange={(e) => setFmt(e.target.value)} />
@@ -739,6 +751,7 @@ function Settings() {
       <p className="muted small">JSON, same idea as the payroll layout, for Cost export. <code>group_by</code> is <code>job_cost_code</code> or <code>job_cost_code_day</code>. Each column has a <code>header</code> and either a <code>field</code> ({COST_FIELDS.join(', ')}) or a fixed <code>value</code>. Dates use <code>date_format</code>.</p>
       <textarea className="mono" rows={18} value={costFmt} onChange={(e) => setCostFmt(e.target.value)} />
       <div className="actions"><button className="btn primary" onClick={saveCostFmt}>Save cost layout</button></div>
+      </>}
       <ErrorNote error={err} />
       {ok && <p className="ok">{ok}</p>}
     </section>
