@@ -101,3 +101,66 @@
 .ea-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .2rem .8rem; }
 .ea-pick label { display: flex; align-items: center; gap: .4rem; min-height: var(--tap); }
 .ea-save { display: flex; gap: .6rem; align-items: center; justify-content: flex-end; margin-top: .6rem; }
+
+/* ---------- General Diary Notes ---------- */
+.diary-panel { margin-bottom: .8rem; }
+.diary-head { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
+.diary-head h2 { margin: 0; }
+.diary-head a { margin-left: auto; }
+.diary-list { list-style: none; margin: .4rem 0 0; padding: 0; }
+.diary-list li { padding: .45rem 0; border-top: 1px solid var(--line); }
+.diary-list li:first-child { border-top: 0; }
+.diary-text { margin: .2rem 0 0; white-space: pre-wrap; }
+.diary-bar { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; margin-bottom: .5rem; }
+.diary-bar label { display: flex; flex-direction: column; font-size: var(--fs-grid); gap: .15rem; }
+.diary-bar .grow { flex: 1 1 12rem; }
+.diary-cell { display: block; white-space: pre-wrap; max-width: 40rem; }
+
+/* ---------- Daily Digest person feed ---------- */
+.dg-person h2 { margin: 0 0 .2rem; }
+
+/* ---------- Quantities phase grouping ---------- */
+.qt-group-bar { display: flex; flex-wrap: wrap; gap: .8rem; align-items: flex-end; margin-bottom: .5rem; }
+.qt-group-bar label { display: flex; flex-direction: column; font-size: var(--fs-grid); gap: .15rem; }
+.qt-group-codes { display: inline-block; max-width: 22rem; white-space: normal; }
+
+/* ---------- Live Allen data ---------- */
+.live-bar { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; margin: .5rem 0; }
+.live-bar label { display: flex; flex-direction: column; font-size: var(--fs-grid); gap: .15rem; }
+.live-bar .grow { flex: 1 1 16rem; max-width: 30rem; }
+.live-src { margin-bottom: .8rem; }
+.live-src-head { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.live-src-head h2 { margin: 0; }
+.live-src-from { margin: .15rem 0 .5rem; }
+.live-access-open { background: #e6f4ea; }
+.live-access-allen_staff { background: #fff4e0; }
+.live-access-blocked { background: #fde8e8; }
+.live-note { padding: .55rem .7rem; border-radius: var(--radius-sm); background: var(--section-bar); margin: 0; }
+.live-note.blocked { background: #fde8e8; }
+.live-stats { margin: .4rem 0 .6rem; }
+.live-days { columns: 2 14rem; margin: 0 0 .6rem; padding-left: 1rem; font-size: var(--fs-grid); }
+.hj-tabs a { text-decoration: none; }
+
+/* ---------- Field Links / Integrations ---------- */
+.fl-grid, .ig-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: .8rem; }
+.fl-card h2, .ig-card h3 { margin: 0 0 .3rem; }
+.fl-actions, .ig-csv-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.fl-unit { width: 7rem; }
+.fl-card input[type=url] { width: 100%; }
+.ig-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; }
+.ig-card p { margin: .25rem 0; }
+.ig-status.ig-csv { background: #e6f4ea; }
+.ig-status.ig-in_database { background: #e8f0fb; }
+.ig-status.ig-needs_answer { background: #fff4e0; }
+.ig-csv { margin: .5rem 0; padding-top: .4rem; border-top: 1px solid var(--line); }
+.ig-csv-result { font-size: var(--fs-grid); padding: .4rem .55rem; border-radius: var(--radius-sm); margin-top: .3rem; }
+.ig-csv-result.ok { background: #e6f4ea; }
+.ig-csv-result.bad { background: #fde8e8; }
+.ig-note { display: flex; flex-direction: column; gap: .15rem; margin-top: .4rem; }
+.ig-note textarea { width: 100%; }
+
+@media (max-width: 767px) {
+  .diary-head a { margin-left: 0; }
+  .live-bar .grow, .diary-bar .grow { max-width: none; flex-basis: 100%; }
+  .fl-grid, .ig-grid { grid-template-columns: 1fr; }
+}

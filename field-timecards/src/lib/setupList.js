@@ -28,6 +28,7 @@ export const SETUP_TREE = [
   { leaf: ['export', 'Export to Accounting', 'download'] },
   { leaf: ['preferences', 'Preferences', 'options'] },
   { leaf: ['list-sync', 'List Sync', 'refresh'] },
+  { leaf: ['integrations', 'Integrations', 'globe'] },
   { leaf: ['users', 'Users', 'user'] },
   { leaf: ['schedule-jobs', 'Schedule Jobs', 'calendar'] },
   { leaf: ['cost-codes', 'Cost Codes', 'code'] },

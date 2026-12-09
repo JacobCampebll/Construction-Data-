@@ -43,6 +43,16 @@ export function buildNav({ isOffice = false, isAdmin = false } = {}) {
     {
       key: 'tools', label: 'Tools', icon: 'tools', role: 'all', children: [
         { key: 'files', label: 'Photos & Docs', to: '/files', role: 'all' },
+        { key: 'diary-notes', label: 'Diary Notes', to: '/diary-notes', role: 'all' },
+        {
+          key: 'live', label: 'Live Allen Data', role: 'all', children: [
+            { key: 'live-ils', label: 'Live ILS', to: '/live/ils', role: 'all' },
+            { key: 'live-qc', label: 'Live QC Data', to: '/live/qc', role: 'all' },
+            { key: 'live-po', label: 'Purchase Orders', to: '/live/po', role: 'all' },
+            { key: 'live-weather', label: 'Plant Weather', to: '/live/weather', role: 'all' },
+          ],
+        },
+        { key: 'field-links', label: 'Field Links', to: '/field-links', role: 'all' },
         { key: 'payroll', label: 'Payroll', to: '/payroll', role: 'office' },
         { key: 'cost-export', label: 'Cost Export', to: '/cost-export', role: 'office' },
         { key: 'activity', label: 'Activity', to: '/activity', role: 'office' },
@@ -129,6 +139,7 @@ export function mobileLinks(tree) {
   return tree.flatMap((n) => {
     if (!n.children) return [n];
     if (GROUP_LINK[n.key]) return [{ key: n.key, label: n.label, to: GROUP_LINK[n.key], prefix: true }];
-    return n.children.filter((c) => !c.children);
+    // A group inside a section (Tools → Live Allen Data) is one link to its first page.
+    return n.children.map((c) => (c.children ? { key: c.key, label: c.label, to: c.children[0].to } : c));
   });
 }
