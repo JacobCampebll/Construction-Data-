@@ -2,15 +2,39 @@ import { useState } from 'react';
 import { db, must, friendly } from '../../lib/supabase.js';
 import { useLoad, ErrorNote, JobPicker } from '../../components/ui.jsx';
 import { Spinner } from '../../components/hj/Feedback.jsx';
+import { AddButton, LinkButton } from '../../components/hj/Buttons.jsx';
+import { toCsv, download } from '../../lib/csv.js';
 
-// Tags group cost codes and jobs for the "By tag" report.
+const APPLIES = { job: 'Job Tags', cost_code: 'Cost Code Tags', any: 'Job and Cost Code Tags' };
+
+// Group a tag by the text before ": " in its name ("Paving: Night work" -> Paving),
+// otherwise by what it is used on. No extra table: the group lives in the name.
+export function tagGroup(t) {
+  const m = /^([^:]{1,40}):\s+\S/.exec(t.name || '');
+  return m ? m[1].trim() : APPLIES[t.applies_to] || 'Tags';
+}
+export const tagLabel = (t) => (/^[^:]{1,40}:\s+\S/.test(t.name || '') ? t.name.slice(t.name.indexOf(':') + 1).trim() : t.name);
+
+export function groupTags(tags = []) {
+  const m = new Map();
+  for (const t of tags) {
+    const g = tagGroup(t);
+    if (!m.has(g)) m.set(g, []);
+    m.get(g).push(t);
+  }
+  return [...m.entries()].sort(([a], [b]) => a.localeCompare(b));
+}
+
+// Transaction Tags: tags in collapsible groups. Tags group cost codes and jobs for the tag reports.
 export default function Tags() {
   const [err, setErr] = useState('');
   const [pick, setPick] = useState('');
   const [name, setName] = useState('');
   const [applies, setApplies] = useState('any');
+  const [closed, setClosed] = useState(new Set());
   const tags = useLoad(async () => must(await db.from('tag').select('*').order('name')), []);
   const tag = (tags.data || []).find((t) => t.id === pick);
+  const groups = groupTags(tags.data || []);
 
   async function run(fn) {
     setErr('');
@@ -21,12 +45,36 @@ export default function Tags() {
     const t = must(await db.from('tag').insert({ name: name.trim(), applies_to: applies }).select().single());
     setName(''); await tags.reload(); setPick(t.id);
   });
+  function addGroup() {
+    const g = window.prompt('Group name (tags in it are named "Group: Tag")');
+    if (g && g.trim()) { setName(`${g.trim().replace(/:/g, '')}: `); document.getElementById('hj-new-tag')?.focus(); }
+  }
+  async function downloadAll() {
+    await run(async () => {
+      const [jobs, codes] = await Promise.all([
+        db.from('job_tag').select('tag_id,job_number').then(must),
+        db.from('cost_code_tag').select('tag_id, cost_code:cost_code_id(job_number,code)').then(must),
+      ]);
+      const rows = (tags.data || []).map((t) => ({
+        group: tagGroup(t), tag: tagLabel(t), name: t.name, used_on: APPLIES[t.applies_to], description: t.description || '', active: t.active ? 'Yes' : 'No',
+        jobs: jobs.filter((j) => j.tag_id === t.id).map((j) => j.job_number).join(' '),
+        cost_codes: codes.filter((c) => c.tag_id === t.id).map((c) => `${c.cost_code?.job_number}/${c.cost_code?.code}`).join(' '),
+      }));
+      download('transaction_tags.csv', toCsv(rows, ['group', 'tag', 'name', 'used_on', 'description', 'active', 'jobs', 'cost_codes'].map((k) => ({ label: k, key: k }))));
+    });
+  }
 
   return (
-    <section className="panel stack">
-      <p className="muted small">Tags group work across jobs, for example Paving, Milling, Extra work (on cost codes) or District 7, Private (on jobs). The By tag report adds up everything carrying a tag.</p>
+    <section className="stack hj-tags-page">
+      <div className="hj-setup-head">
+        <div className="hj-setup-actions">
+          <AddButton onClick={addGroup}>Add Group</AddButton>
+          <LinkButton icon="download" onClick={downloadAll}>DOWNLOAD ALL</LinkButton>
+        </div>
+      </div>
+      <p className="muted small">Tags group work across jobs, for example Paving, Milling, Extra work (on cost codes) or District 7, Private (on jobs). Name a tag “Group: Tag” to put it in a group. The Costs By Tag and Quantities By Tag reports add up everything carrying a tag.</p>
       <div className="filter-row">
-        <label className="grow">New tag<input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Paving" onKeyDown={(e) => e.key === 'Enter' && add()} /></label>
+        <label className="grow">New tag<input id="hj-new-tag" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Paving or Paving: Night work" onKeyDown={(e) => e.key === 'Enter' && add()} /></label>
         <label>Used on
           <select value={applies} onChange={(e) => setApplies(e.target.value)}>
             <option value="any">Cost codes and jobs</option><option value="cost_code">Cost codes</option><option value="job">Jobs</option>
@@ -35,12 +83,33 @@ export default function Tags() {
         <button className="btn primary" onClick={add}>Add tag</button>
       </div>
       <ErrorNote error={err || tags.error} />
-      {tags.loading ? <Spinner /> : (
-        <div className="chips-row">
-          {(tags.data || []).map((t) => (
-            <button key={t.id} className={`chip ${pick === t.id ? 'on' : ''} ${t.active ? '' : 'dim'}`} onClick={() => setPick(t.id)}>{t.name}</button>
-          ))}
-          {!tags.data?.length && <span className="muted">No tags yet.</span>}
+      {tags.loading ? <Spinner /> : !groups.length ? <p className="muted">No tags yet.</p> : (
+        <div className="hj-tag-groups">
+          {groups.map(([g, list]) => {
+            const open = !closed.has(g);
+            return (
+              <section key={g} className="hj-tag-group">
+                <button type="button" className="hj-tag-group-bar" aria-expanded={open} onClick={() => setClosed((s) => { const n = new Set(s); n.has(g) ? n.delete(g) : n.add(g); return n; })}>
+                  <span aria-hidden="true">{open ? '▾' : '▸'}</span> {g} <span className="muted">({list.length})</span>
+                </button>
+                {open && (
+                  <table className="data hj-tag-table">
+                    <thead><tr><th>Tag</th><th>Used On</th><th>Description</th><th>Active</th></tr></thead>
+                    <tbody>
+                      {list.map((t) => (
+                        <tr key={t.id} className={`${pick === t.id ? 'selected' : ''} ${t.active ? '' : 'dim'}`}>
+                          <td><button type="button" className="hj-link-btn" onClick={() => setPick(t.id)}>{tagLabel(t)}</button></td>
+                          <td>{APPLIES[t.applies_to]}</td>
+                          <td>{t.description || '—'}</td>
+                          <td>{t.active ? 'Yes' : 'No'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </section>
+            );
+          })}
         </div>
       )}
       {tag && <TagEditor key={tag.id} tag={tag} onChanged={tags.reload} onDeleted={() => { setPick(''); tags.reload(); }} setErr={setErr} />}

@@ -68,7 +68,7 @@ export default function CostExport() {
         </div>
         <p className="small muted">
           Office only. Job cost by {fmt.group_by === 'job_cost_code_day' ? 'job, cost code and day' : 'job and cost code'} from {withSubmitted ? 'submitted and ' : ''}approved cards: quantities, labor and equipment hours and cost (wages or equipment rate, workers comp and adjustments), and material and sub cost.
-          The file is a download only; it is not sent to any other system. {isAdmin ? <>Columns and order are set in <Link to="/admin?tab=settings">Setup → Settings</Link>.</> : 'An admin sets the columns in Setup → Settings.'}
+          The file is a download only; it is not sent to any other system. {isAdmin ? <>Columns and order are set in <Link to="/setup/export">Setup → Export to Accounting</Link>.</> : 'An admin sets the columns in Setup → Export to Accounting.'}
         </p>
         <ErrorNote error={data.error || err} />
         {data.loading ? <Spinner /> : groups.length === 0 ? <p className="muted">No card costs in these dates.</p> : (
@@ -81,7 +81,7 @@ export default function CostExport() {
               <div className="stat"><b>{money(sum('sub_cost'))}</b><span>Subs</span></div>
               <div className="stat"><b>{money(sum('total_cost'))}</b><span>Total cost</span></div>
             </div>
-            {noRate.length > 0 && <p className="small bad-text">{noRate.length} labor or equipment entr{noRate.length === 1 ? 'y has' : 'ies have'} no rate, so {noRate.length === 1 ? 'it is' : 'they are'} counted at $0. {isAdmin ? <Link to="/admin?tab=rates">Add rates</Link> : 'An admin adds rates in Setup → Rates.'}</p>}
+            {noRate.length > 0 && <p className="small bad-text">{noRate.length} labor or equipment entr{noRate.length === 1 ? 'y has' : 'ies have'} no rate, so {noRate.length === 1 ? 'it is' : 'they are'} counted at $0. {isAdmin ? <Link to="/setup/employee-rates">Add rates</Link> : 'An admin adds rates in Setup → Rates.'}</p>}
             <div className="grid-scroll">
               <table className="data report">
                 <thead><tr><th>Job</th><th>Cost code</th>{fmt.group_by === 'job_cost_code_day' && <th>Date</th>}<th className="num">Qty</th><th>Unit</th><th className="num">Labor h</th><th className="num">Labor $</th><th className="num">Equip h</th><th className="num">Equip $</th><th className="num">Material $</th><th className="num">Sub $</th><th className="num">Total $</th><th /></tr></thead>

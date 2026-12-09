@@ -10,7 +10,7 @@ import { toCsv, download } from '../../lib/csv.js';
  *   render  -> cell content (defaults to the value)
  *   hidden  -> starts hidden in the column chooser
  *   band    -> grouped header label; neighbours with the same band share one cell
- *   total   -> 'sum' or (rows) => value, shown when totals are on
+ *   total   -> 'sum' or (rows) => value, shown when totals are on (fmt(total) formats it)
  * paging: false | { pageSize, sizes } adds DataTables-style length select, search and pager.
  */
 
@@ -89,7 +89,7 @@ export default function DataGrid({
   filterRow = true, columnChooser = true, clearFilters = true,
   totals = false, totalsToggle = false, exportName, exportLabel = 'Export to Excel',
   paging = false, emptyText = 'Nothing to display', toolbar, toolbarRight, hideToolbar = false,
-  initialSort, className = '',
+  initialSort, className = '', chooserLabel = 'Show/Hide Columns',
 }) {
   const [sort, setSort] = useState(initialSort || null);
   const [filters, setFilters] = useState({});
@@ -147,7 +147,7 @@ export default function DataGrid({
           {columnChooser && (
             <div className="hj-chooser" ref={chooserRef}>
               <button type="button" className="hj-link-btn" aria-expanded={chooser} onClick={() => setChooser((x) => !x)}>
-                <Icon name="columns" size={12} />Show/Hide Columns
+                <Icon name="columns" size={12} />{chooserLabel}
               </button>
               {chooser && (
                 <div className="hj-chooser-menu" role="menu">
@@ -269,7 +269,7 @@ export default function DataGrid({
               <tr className="hj-totals">
                 {lead > 0 && <td />}
                 {visible.map((c, i) => (
-                  <td key={c.key} className={c.num ? 'num' : ''}>{c.key in sums ? fmtTotal(sums[c.key]) : i === 0 ? 'Totals' : ''}</td>
+                  <td key={c.key} className={c.num ? 'num' : ''}>{c.key in sums ? (c.fmt ? c.fmt(sums[c.key]) : fmtTotal(sums[c.key])) : i === 0 ? 'Totals' : ''}</td>
                 ))}
               </tr>
             </tfoot>

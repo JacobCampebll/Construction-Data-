@@ -144,6 +144,6 @@ export function defaultListFilter(scope, today = todayFn()) {
 
 // Link to Reports → Production analysis for one job and date.
 export function productionLink(card) {
-  const p = new URLSearchParams({ r: 'production', job: card.job_number, from: card.work_date, to: card.work_date });
-  return `/reports?${p}`;
+  const p = new URLSearchParams({ job: card.job_number, from: card.work_date, to: card.work_date });
+  return `/reports/production-analysis?${p}`;
 }

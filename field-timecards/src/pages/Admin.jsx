@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
+import { legacySetupPath } from '../lib/setupList.js';
 import Papa from 'papaparse';
 import { COST_FIELDS, DEFAULT_COST_FORMAT, checkFormat } from '../lib/costExport.js';
 import { db, must, friendly } from '../lib/supabase.js';
@@ -7,16 +8,27 @@ import { useSession } from '../lib/session.jsx';
 import { niceDate } from '../lib/dates.js';
 import { toCsv, download } from '../lib/csv.js';
 import { Modal, ErrorNote, useLoad } from '../components/ui.jsx';
-import ScheduleJobs from './admin/ScheduleJobs.jsx';
-import Tags from './admin/Tags.jsx';
-import ListSync from './admin/ListSync.jsx';
 import SetupList from '../components/hj/SetupList.jsx';
+import FilterStrip from '../components/hj/FilterStrip.jsx';
 import { LinkButton } from '../components/hj/Buttons.jsx';
 
 // Setup tables. key = natural key used for CSV upsert. ref = lookup by another table's key.
-const TABLES = {
+/*
+ * grid: the columns shown first, in HeavyJob order ({ k, label?, get?(row, refs), band? }).
+ * Every other field stays available under Choose Columns.
+ */
+const dash = (v) => (v == null || v === '' ? '—' : v);
+export const TABLES = {
   employee: {
     label: 'Employees', key: 'employee_no', order: 'last_name',
+    grid: [
+      { k: 'employee_no', label: 'Code' },
+      { k: 'full_name', label: 'Full Name', get: (r) => `${r.first_name || ''} ${r.last_name || ''}`.trim() },
+      { k: 'first_name', label: 'First Name' },
+      { k: 'last_name', label: 'Last Name' },
+      { k: 'pay_class_id', label: 'Pay Class' },
+      { k: 'accounting_code', label: 'Accounting Code', get: (r) => r.external_id || '' },
+    ],
     fields: [
       { k: 'employee_no', label: 'Employee #', req: true },
       { k: 'first_name', label: 'First name', req: true },
@@ -31,6 +43,12 @@ const TABLES = {
   },
   pay_class: {
     label: 'Pay classes', key: 'code', order: 'code',
+    grid: [
+      { k: 'code', label: 'Code' },
+      { k: 'description', label: 'Description' },
+      { k: 'accounting_code', label: 'Accounting Code', band: 'Accounting' },
+      { k: 'workers_comp_id', label: "Workers' Comp" },
+    ],
     fields: [
       { k: 'code', label: 'Code', req: true },
       { k: 'description', label: 'Description', req: true },
@@ -49,16 +67,28 @@ const TABLES = {
   },
   equipment: {
     label: 'Equipment', key: 'equipment_no', order: 'equipment_no',
+    grid: [
+      { k: 'equipment_no', label: 'Code' },
+      { k: 'description', label: 'Description' },
+      { k: 'category', label: 'Equipment Type' },
+      { k: 'accounting_code', label: 'Accounting Code', get: (r) => r.external_id || '' },
+    ],
     fields: [
       { k: 'equipment_no', label: 'Equipment #', req: true },
       { k: 'description', label: 'Description', req: true },
-      { k: 'category', label: 'Category' },
+      { k: 'category', label: 'Equipment type' },
       { k: 'default_operator_id', label: 'Default operator', type: 'ref', ref: 'employee', refKey: 'employee_no', csv: 'default_operator' },
       { k: 'active', label: 'Active', type: 'bool' },
     ],
   },
   vendor: {
-    label: 'Vendors', key: 'vendor_no', order: 'name',
+    label: 'Vendors', key: 'vendor_no', order: 'name', pageSize: 10,
+    grid: [
+      { k: 'name', label: 'Name' },
+      { k: 'description', label: 'Description', get: (r) => dash(r.description) },
+      { k: 'address', label: 'Address', get: (r) => dash(r.address) },
+      { k: 'phone', label: 'Phone', get: (r) => dash(r.phone) },
+    ],
     fields: [
       { k: 'vendor_no', label: 'Vendor #', req: true },
       { k: 'name', label: 'Name', req: true },
@@ -90,7 +120,7 @@ const TABLES = {
     ],
   },
   hour_code: {
-    label: 'Hour codes', key: 'code', order: 'sort',
+    label: 'Non-work hour codes', key: 'code', order: 'sort',
     fields: [
       { k: 'code', label: 'Code', req: true },
       { k: 'description', label: 'Description', req: true },
@@ -134,6 +164,12 @@ export const RATE_TABLES = {
   },
   workers_comp: {
     label: 'Workers comp', key: 'code', order: 'code',
+    grid: [
+      { k: 'code', label: 'Code' },
+      { k: 'description', label: 'Description' },
+      { k: 'rate_per_100', label: 'Rate', get: (r) => (r.rate_per_100 == null ? '' : `${Number(r.rate_per_100).toLocaleString('en-US', { maximumFractionDigits: 4 })}%`) },
+      { k: 'method', label: 'Method of Calculation', get: () => 'Base Wages' },
+    ],
     help: 'Class codes and their rate per $100 of wages. Set the class on each pay class (Setup → Pay classes).',
     fields: [
       { k: 'code', label: 'Class code', req: true },
@@ -144,6 +180,12 @@ export const RATE_TABLES = {
   },
   cost_adjustment: {
     label: 'Cost adjustments', key: 'name', order: 'sort',
+    grid: [
+      { k: 'name', label: 'Code' },
+      { k: 'description', label: 'Description', get: (r) => (r.method === 'percent' ? `${Number(r.amount)}% of ${r.applies_to} cost` : `$${Number(r.amount).toFixed(2)} per ${r.applies_to} hour`) },
+      { k: 'type', label: 'Type', get: (r) => (r.applies_to === 'equipment' ? 'Equipment' : 'Labor') },
+      { k: 'assigned_cost_code', label: 'Assigned Cost Code', get: () => '—' },
+    ],
     help: 'Added on top of wages or equipment cost: a percent (payroll taxes, insurance) or an amount per hour (small tools, fuel).',
     fields: [
       { k: 'name', label: 'Name', req: true },
@@ -208,48 +250,26 @@ export const RATE_TABLES = {
   },
 };
 
-const SECTIONS = [
-  ['users', 'Users'], ['jobs', 'Jobs'], ['schedjobs', 'Schedule jobs'], ['tags', 'Tags'],
-  ...Object.entries(TABLES).map(([k, t]) => [k, t.label]),
-  ['rates', 'Rates'], ['listsync', 'List sync'],
-  ['signoff', 'Sign-off questions'], ['settings', 'Settings'],
-];
-
+// Old /admin?tab=… links go to the Setup page that replaced each tab.
 export default function Admin() {
-  // The section lives in the URL so the sidebar Setup tree can link straight to it.
-  const [params, setParams] = useSearchParams();
-  const sec = params.get('tab') || 'users';
-  const section = params.get('section');
-  const title = sec === 'settings'
-    ? (section === 'export' ? 'Export to Accounting' : section === 'prefs' ? 'Preferences' : 'Settings')
-    : (SECTIONS.find(([k]) => k === sec)?.[1] || 'Setup');
-  return (
-    <div className="page">
-      <div className="page-head"><h1>{title}</h1></div>
-      <div className="tabs wrap setup-tabs">
-        {SECTIONS.map(([k, l]) => <button key={k} className={sec === k ? 'on' : ''} onClick={() => setParams({ tab: k })}>{l}</button>)}
-      </div>
-      {sec === 'users' && <Users />}
-      {sec === 'jobs' && <Jobs />}
-      {sec === 'schedjobs' && <ScheduleJobs />}
-      {sec === 'tags' && <Tags />}
-      {TABLES[sec] && <TableAdmin key={sec} name={sec} cfg={TABLES[sec]} />}
-      {sec === 'rates' && <Rates />}
-      {sec === 'listsync' && <ListSync />}
-      {sec === 'signoff' && <Signoff />}
-      {sec === 'settings' && <Settings section={section} />}
-    </div>
-  );
+  const loc = useLocation();
+  return <Navigate to={legacySetupPath(loc.search)} replace />;
 }
 
-function Rates() {
-  const [t, setT] = useState(new URLSearchParams(window.location.search).get('rate') || 'pay_class_rate');
+// A Setup page made of one or more rate tables, picked with tabs.
+export function RatePage({ tables }) {
+  const [t, setT] = useState(() => {
+    const want = new URLSearchParams(window.location.search).get('rate');
+    return tables.includes(want) ? want : tables[0];
+  });
   return (
     <section className="stack">
       <p className="muted small">Rates are seen only by office and admin users. Foremen never see a dollar amount.</p>
-      <div className="chips-row">
-        {Object.entries(RATE_TABLES).map(([k, c]) => <button key={k} className={`chip ${t === k ? 'on' : ''}`} onClick={() => setT(k)}>{c.label}</button>)}
-      </div>
+      {tables.length > 1 && (
+        <div className="hj-tabs" role="tablist">
+          {tables.map((k) => <button key={k} role="tab" aria-selected={t === k} className={t === k ? 'on' : ''} onClick={() => setT(k)}>{RATE_TABLES[k].label}</button>)}
+        </div>
+      )}
       <p className="small">{RATE_TABLES[t].help}</p>
       <TableAdmin key={t} name={t} cfg={RATE_TABLES[t]} />
     </section>
@@ -269,7 +289,7 @@ function display(f, row, refs) {
   return v ?? '';
 }
 
-async function loadRefMaps(cfg) {
+export async function loadRefMaps(cfg) {
   const out = {};
   for (const f of cfg.fields.filter((x) => x.type === 'ref')) {
     const rows = must(await db.from(f.ref).select(`id,${f.refKey}`).limit(10000));
@@ -282,9 +302,25 @@ async function loadRefMaps(cfg) {
   return out;
 }
 
+// Columns for a setup table: cfg.grid first (HeavyJob order), then every other field hidden.
+export function gridColumns(cfg, refs = {}) {
+  const fieldCols = cfg.fields.map((f) => ({ key: f.k, label: f.label, num: f.type === 'num', get: (r) => display(f, r, refs) }));
+  const source = {
+    key: 'source', label: 'Source', get: (r) => r.source,
+    render: (r) => <span className={`tag ${r.source === 'test' ? 'warn' : ''}`} title={r.synced_at ? `Last synced ${new Date(r.synced_at).toLocaleString()}` : undefined}>{r.source}</span>,
+  };
+  if (!cfg.grid) return [...fieldCols, source];
+  const shown = cfg.grid.map((g) => {
+    const base = fieldCols.find((c) => c.key === g.k) || { key: g.k };
+    return { ...base, key: g.k, label: g.label || base.label, band: g.band, get: g.get ? (r) => g.get(r, refs) : base.get };
+  });
+  const rest = [...fieldCols, source].filter((c) => !cfg.grid.some((g) => g.k === c.key)).map((c) => ({ ...c, hidden: true }));
+  return [...shown, ...rest];
+}
+
 const singular = (label) => (/equipment$/i.test(label) ? label : label.replace(/sses$/, 'ss').replace(/ies$/, 'y').replace(/([^s])s$/, '$1'));
 
-export function TableAdmin({ name, cfg, readOnly = false }) {
+export function TableAdmin({ name, cfg, readOnly = false, head }) {
   const [job, setJob] = useState('');
   const [edit, setEdit] = useState(null);
   const [importing, setImporting] = useState(false);
@@ -296,13 +332,7 @@ export function TableAdmin({ name, cfg, readOnly = false }) {
   }, [name, job]);
 
   const refs = data.data?.refs || {};
-  const columns = useMemo(() => [
-    ...cfg.fields.map((f) => ({ key: f.k, label: f.label, num: f.type === 'num', get: (r) => display(f, r, refs) })),
-    {
-      key: 'source', label: 'Source', get: (r) => r.source,
-      render: (r) => <span className={`tag ${r.source === 'test' ? 'warn' : ''}`} title={r.synced_at ? `Last synced ${new Date(r.synced_at).toLocaleString()}` : undefined}>{r.source}</span>,
-    },
-  ], [cfg, refs]);
+  const columns = useMemo(() => gridColumns(cfg, refs), [cfg, refs]);
 
   function template() {
     download(`${name}_template.csv`, toCsv([], [...cfg.fields.map((f) => ({ label: f.csv || f.k })), { label: 'external_id' }]));
@@ -324,7 +354,8 @@ export function TableAdmin({ name, cfg, readOnly = false }) {
       onDetails={readOnly ? undefined : (r) => setEdit(r)}
       rowClassName={(r) => (r.active === false ? 'dim' : '')}
       exportName={name}
-      paging={{ pageSize: 50, sizes: [25, 50, 100, 500] }}
+      paging={cfg.pageSize ? { pageSize: cfg.pageSize, sizes: [10, 25, 50, 100] } : { pageSize: 50, sizes: [25, 50, 100, 500] }}
+      head={head}
       toolbar={cfg.byJob && <input className="hj-inline-input" placeholder="Job number" aria-label="Job number" value={job} onChange={(e) => setJob(e.target.value)} />}
       notes={<>
         {readOnly && <p className="small muted">View only. An admin changes these in Setup → Rates.</p>}
@@ -337,7 +368,7 @@ export function TableAdmin({ name, cfg, readOnly = false }) {
   );
 }
 
-function EditRow({ name, cfg, row, refs, onClose, onSaved }) {
+export function EditRow({ name, cfg, row, refs, onClose, onSaved }) {
   const isNew = !row.id;
   const [v, setV] = useState(() => {
     const o = {};
@@ -411,7 +442,7 @@ function EditRow({ name, cfg, row, refs, onClose, onSaved }) {
   );
 }
 
-function ImportCsv({ name, cfg, onClose, onDone }) {
+export function ImportCsv({ name, cfg, onClose, onDone }) {
   const cols = [...cfg.fields.map((f) => ({ ...f, src: f.csv || f.k })), { k: 'external_id', label: 'External id', src: 'external_id' }];
   const [parsed, setParsed] = useState(null);
   const [map, setMap] = useState({});
@@ -532,7 +563,7 @@ function ImportCsv({ name, cfg, onClose, onDone }) {
 }
 
 // ---------------------------------------------------------------------------
-function Users() {
+export function Users() {
   const [edit, setEdit] = useState(null);
   const data = useLoad(async () => {
     const [users, emps, sched, crew] = await Promise.all([
@@ -629,43 +660,68 @@ function EditUser({ user, lists, onClose, onSaved }) {
   );
 }
 
-function Jobs() {
-  const [q, setQ] = useState('');
-  const [rows, setRows] = useState([]);
+// Jobs are read only here: they come from ILS, the Monday Morning Report and the crew schedule.
+export function Jobs() {
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') || '');
+  const [status, setStatus] = useState('active');
+  const [tag, setTag] = useState('');
+  const [rows, setRows] = useState(null);
+  const [err, setErr] = useState('');
+  const tags = useLoad(async () => must(await db.from('tag').select('id,name').eq('active', true).in('applies_to', ['any', 'job']).order('name')), []);
   useEffect(() => {
     const t = setTimeout(async () => {
-      let qq = db.from('v_jobs').select('*').order('job_number', { ascending: false }).limit(200);
-      const s = q.trim().replace(/[%,()]/g, ' ');
-      if (s) qq = qq.or(`job_number.ilike.${s}%,job_name.ilike.%${s}%`);
-      else qq = qq.or('on_monday_report.eq.true,last_scheduled.not.is.null,is_test.eq.true');
-      const { data } = await qq;
-      setRows(data || []);
+      setErr('');
+      try {
+        const tagged = tag ? must(await db.from('job_tag').select('job_number').eq('tag_id', tag)).map((r) => r.job_number) : null;
+        let qq = db.from('v_jobs').select('*').order('job_number', { ascending: false }).limit(tagged ? 2000 : 200);
+        const s = q.trim().replace(/[%,()]/g, ' ');
+        if (s) qq = qq.or(`job_number.ilike.${s}%,job_name.ilike.%${s}%`);
+        else if (status === 'active') qq = qq.or('on_monday_report.eq.true,last_scheduled.not.is.null,is_test.eq.true');
+        if (tagged) qq = qq.in('job_number', tagged.length ? tagged : ['(none)']);
+        setRows(must(await qq));
+      } catch (e) { setErr(friendly(e)); setRows([]); }
     }, 200);
     return () => clearTimeout(t);
-  }, [q]);
+  }, [q, status, tag]);
+  const tagName = (tags.data || []).find((t) => t.id === tag)?.name;
+  const columns = [
+    { key: 'job_number', label: 'Job', render: (j) => <b>{j.job_number}</b> },
+    { key: 'job_name', label: 'Name' },
+    { key: 'customer', label: 'Customer' },
+    { key: 'superintendent', label: 'Superintendent' },
+    { key: 'pm', label: 'PM' },
+    { key: 'last_scheduled', label: 'Last Scheduled', get: (j) => j.last_scheduled || '', render: (j) => (j.last_scheduled ? niceDate(j.last_scheduled) : '') },
+    { key: 'sources', label: 'Sources', get: (j) => [j.in_ils && 'ILS', j.on_monday_report && 'MMR', j.last_scheduled && 'Schedule', j.is_test && 'test'].filter(Boolean).join(' · ') },
+  ];
   return (
-    <section className="panel stack">
-      <p className="muted small">Jobs come from ILS (fabric_job), the Monday Morning Report and the crew schedule. They are read only here. With no search, active jobs are shown.</p>
-      <input placeholder="Search job number or name" value={q} onChange={(e) => setQ(e.target.value)} />
-      <div className="grid-scroll">
-        <table className="data">
-          <thead><tr><th>Job</th><th>Name</th><th>Customer</th><th>Superintendent</th><th>PM</th><th>Last scheduled</th><th>Sources</th></tr></thead>
-          <tbody>
-            {rows.map((j) => (
-              <tr key={j.job_number}>
-                <td><b>{j.job_number}</b></td><td>{j.job_name}</td><td>{j.customer}</td><td>{j.superintendent}</td><td>{j.pm}</td>
-                <td>{j.last_scheduled ? niceDate(j.last_scheduled) : ''}</td>
-                <td className="small">{[j.in_ils && 'ILS', j.on_monday_report && 'MMR', j.last_scheduled && 'Schedule', j.is_test && 'test'].filter(Boolean).join(' · ')}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <SetupList
+      noun="Job" plural="Jobs" activeFilter={false} columns={columns} rows={rows || []} loading={rows === null}
+      error={err || tags.error} rowKey="job_number" exportName="jobs"
+      head={(
+        <FilterStrip
+          className="hj-setup-strip"
+          cells={[
+            { key: 'status', label: 'JOB STATUS', value: (
+              <select aria-label="Job status" value={status} onChange={(e) => setStatus(e.target.value)}>
+                <option value="active">Active</option><option value="all">All</option>
+              </select>
+            ) },
+            { key: 'tags', label: 'JOB TAGS', value: (
+              <select aria-label="Job tags" value={tag} onChange={(e) => setTag(e.target.value)}>
+                <option value="">All</option>
+                {(tags.data || []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            ) },
+            { key: 'search', label: 'SEARCH', value: <input className="hj-strip-input" aria-label="Search jobs" placeholder="Job number or name" value={q} onChange={(e) => setQ(e.target.value)} /> },
+          ]}
+        />
+      )}
+      notes={<p className="muted small">Jobs come from ILS (fabric_job), the Monday Morning Report and the crew schedule, so they are read only here. Active = on the MMR or the crew schedule{tagName ? `; showing jobs tagged ${tagName}` : ''}.</p>}
+    />
   );
 }
 
-function Signoff() {
+export function Signoff() {
   const data = useLoad(async () => must(await db.from('signoff_question').select('*').order('sort')), []);
   const [err, setErr] = useState('');
   const [prompt, setPrompt] = useState('');
@@ -692,68 +748,94 @@ function Signoff() {
 const FIELDS_HELP = 'employee_no, employee_name, pay_class, job_number, cost_code, hour_code, accounting_code, work_date, shift, hours';
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-function Settings({ section }) {
-  const showPrefs = section !== 'export';
-  const showExport = section !== 'prefs';
+// Settings rows as { key: value }, with a saver.
+export function useSettings() {
   const { reload } = useSession();
   const data = useLoad(async () => Object.fromEntries(must(await db.from('setting').select('*')).map((r) => [r.key, r.value])), []);
-  const [fmt, setFmt] = useState('');
-  const [costFmt, setCostFmt] = useState('');
   const [err, setErr] = useState('');
   const [ok, setOk] = useState('');
+  async function put(key, value) {
+    setErr(''); setOk('');
+    const { error } = await db.from('setting').upsert({ key, value }, { onConflict: 'key' });
+    if (error) setErr(friendly(error)); else { setOk('Saved.'); data.reload(); reload(); }
+  }
+  return { s: data.data, error: data.error, err, setErr, ok, put };
+}
+
+function Saved({ st }) {
+  return <><ErrorNote error={st.err || st.error} />{st.ok && <p className="ok">{st.ok}</p>}</>;
+}
+
+// Preferences → Time Card Options
+export function TimeCardOptions() {
+  const st = useSettings();
+  if (!st.s) return <section className="panel"><ErrorNote error={st.error} /></section>;
+  const { s, put } = st;
+  return (
+    <section className="panel stack">
+      <label className="check"><input type="checkbox" checked={s.clear_approval_on_edit !== false} onChange={(e) => put('clear_approval_on_edit', e.target.checked)} /> Editing hours on an approved card sends it back to Submitted</label>
+      <label className="check"><input type="checkbox" checked={s.require_signoff !== false} onChange={(e) => put('require_signoff', e.target.checked)} /> Require every sign-off answer before a card can be submitted</label>
+      <Saved st={st} />
+    </section>
+  );
+}
+
+// Preferences → Payroll and Exports
+export function PayrollOptions() {
+  const st = useSettings();
+  if (!st.s) return <section className="panel"><ErrorNote error={st.error} /></section>;
+  const { s, put } = st;
+  return (
+    <section className="panel stack">
+      <label>Pay week starts on
+        <select value={Number(s.pay_week_start ?? 1)} onChange={(e) => put('pay_week_start', Number(e.target.value))}>
+          {DAYS.map((d, i) => <option key={i} value={i}>{d}</option>)}
+        </select>
+      </label>
+      <p className="small muted">The payroll file and cost export column layouts are set in <Link to="/setup/export">Setup → Export to Accounting</Link>.</p>
+      <Saved st={st} />
+    </section>
+  );
+}
+
+// Export to Accounting: payroll and cost export file layouts.
+export function ExportLayouts() {
+  const st = useSettings();
+  const [fmt, setFmt] = useState('');
+  const [costFmt, setCostFmt] = useState('');
   useEffect(() => {
-    if (!data.data) return;
-    setFmt(JSON.stringify(data.data.payroll_format, null, 2));
-    setCostFmt(JSON.stringify(data.data.cost_export_format || DEFAULT_COST_FORMAT, null, 2));
-  }, [data.data]);
+    if (!st.s) return;
+    setFmt(JSON.stringify(st.s.payroll_format, null, 2));
+    setCostFmt(JSON.stringify(st.s.cost_export_format || DEFAULT_COST_FORMAT, null, 2));
+  }, [st.s]);
   function saveCostFmt() {
     try {
       const v = JSON.parse(costFmt);
       const problem = checkFormat(v);
       if (problem) throw new Error(problem);
-      put('cost_export_format', v);
-    } catch (e) { setErr(`Cost export layout: ${e.message}`); }
-  }
-
-  async function put(key, value) {
-    setErr(''); setOk('');
-    const { error } = await db.from('setting').upsert({ key, value }, { onConflict: 'key' });
-    if (error) setErr(friendly(error)); else { setOk('Saved.'); data.reload(); reload(); }
+      st.put('cost_export_format', v);
+    } catch (e) { st.setErr(`Cost export layout: ${e.message}`); }
   }
   function saveFmt() {
     try {
       const v = JSON.parse(fmt);
       if (!Array.isArray(v.columns) || !v.columns.length) throw new Error('"columns" must be a list.');
       for (const c of v.columns) if (!c.header || (!c.field && !('value' in c))) throw new Error('Each column needs "header" and either "field" or "value".');
-      put('payroll_format', v);
-    } catch (e) { setErr(`Payroll format: ${e.message}`); }
+      st.put('payroll_format', v);
+    } catch (e) { st.setErr(`Payroll format: ${e.message}`); }
   }
-
-  if (!data.data) return <section className="panel"><ErrorNote error={data.error} /></section>;
-  const s = data.data;
+  if (!st.s) return <section className="panel"><ErrorNote error={st.error} /></section>;
   return (
     <section className="panel stack">
-      {showPrefs && <>
-      <label className="check"><input type="checkbox" checked={s.clear_approval_on_edit !== false} onChange={(e) => put('clear_approval_on_edit', e.target.checked)} /> Editing hours on an approved card sends it back to Submitted</label>
-      <label className="check"><input type="checkbox" checked={s.require_signoff !== false} onChange={(e) => put('require_signoff', e.target.checked)} /> Require every sign-off answer before a card can be submitted</label>
-      <label>Pay week starts on
-        <select value={Number(s.pay_week_start ?? 1)} onChange={(e) => put('pay_week_start', Number(e.target.value))}>
-          {DAYS.map((d, i) => <option key={i} value={i}>{d}</option>)}
-        </select>
-      </label>
-      </>}
-      {showExport && <>
       <h2>Payroll file layout</h2>
       <p className="muted small">JSON. Set <code>delimiter</code>, <code>header</code> (true/false), <code>date_format</code> (e.g. MM/DD/YYYY or YYYY-MM-DD), <code>extension</code>, and <code>columns</code> in order. Each column has a <code>header</code> and either a <code>field</code> ({FIELDS_HELP}) or a fixed <code>value</code>. Match this to the Viewpoint timecard import once payroll confirms the layout.</p>
-      <textarea className="mono" rows={18} value={fmt} onChange={(e) => setFmt(e.target.value)} />
+      <textarea className="mono" rows={18} value={fmt} onChange={(e) => setFmt(e.target.value)} aria-label="Payroll file layout" />
       <div className="actions"><button className="btn primary" onClick={saveFmt}>Save layout</button></div>
       <h2>Cost export layout</h2>
       <p className="muted small">JSON, same idea as the payroll layout, for Cost export. <code>group_by</code> is <code>job_cost_code</code> or <code>job_cost_code_day</code>. Each column has a <code>header</code> and either a <code>field</code> ({COST_FIELDS.join(', ')}) or a fixed <code>value</code>. Dates use <code>date_format</code>.</p>
-      <textarea className="mono" rows={18} value={costFmt} onChange={(e) => setCostFmt(e.target.value)} />
+      <textarea className="mono" rows={18} value={costFmt} onChange={(e) => setCostFmt(e.target.value)} aria-label="Cost export layout" />
       <div className="actions"><button className="btn primary" onClick={saveCostFmt}>Save cost layout</button></div>
-      </>}
-      <ErrorNote error={err} />
-      {ok && <p className="ok">{ok}</p>}
+      <Saved st={st} />
     </section>
   );
 }

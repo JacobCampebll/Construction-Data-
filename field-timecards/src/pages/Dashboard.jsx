@@ -18,7 +18,7 @@ export default function Dashboard() {
   const { isAdmin, weekStart } = useSession();
   const wk = weekStartOf(d, weekStart);
   // Office users cannot open Setup; they match schedule names on their own page.
-  const schedLink = (name) => `${isAdmin ? '/admin?tab=schedjobs' : '/schedule-jobs'}${name ? `${isAdmin ? '&' : '?'}q=${encodeURIComponent(name)}` : ''}`;
+  const schedLink = (name) => `${isAdmin ? '/setup/schedule-jobs' : '/schedule-jobs'}${name ? `?q=${encodeURIComponent(name)}` : ''}`;
 
   const sched = useLoad(async () => must(await db.from('v_schedule_status').select('*').gte('work_date', yest).lte('work_date', d)
     .order('work_date', { ascending: false }).order('foreman_name')), [d]);
@@ -65,8 +65,8 @@ export default function Dashboard() {
       <ErrorNote error={sched.error || open.error || week.error || unmatched.error || activity.error} />
 
       <div className="stats">
-        <Stat label="No card today" value={missingToday.length} bad={missingToday.length > 0} to="/reports?r=status" />
-        <Stat label="No card yesterday" value={missingYest.length} bad={missingYest.length > 0} to="/reports?r=status" />
+        <Stat label="No card today" value={missingToday.length} bad={missingToday.length > 0} to="/reports/schedule-vs-cards" />
+        <Stat label="No card yesterday" value={missingYest.length} bad={missingYest.length > 0} to="/reports/schedule-vs-cards" />
         <Stat label="Waiting for approval" value={submitted.length} to="/cards?status=submitted" />
         <Stat label="Rejected" value={rejected.length} bad={rejected.length > 0} to="/cards?status=rejected" />
         <Stat label="Drafts older than yesterday" value={oldDrafts.length} bad={oldDrafts.length > 0} to="/cards?status=draft" />

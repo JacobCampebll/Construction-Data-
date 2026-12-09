@@ -48,7 +48,7 @@ describe('SetupList', () => {
     const onDetails = vi.fn();
     render(<SetupList noun="Pay Class" columns={columns} rows={rows} onDetails={onDetails} />);
     expect(screen.getByRole('button', { name: /Clear Filters/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Show\/Hide Columns/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Choose Columns/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Export to Excel/ })).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: 'Details' })[0]);
     expect(onDetails).toHaveBeenCalledWith(rows[0]);

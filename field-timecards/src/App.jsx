@@ -6,6 +6,7 @@ import TimeCards from './pages/timecards/Workspace.jsx';
 import Reports from './pages/Reports.jsx';
 import Payroll from './pages/Payroll.jsx';
 import Admin from './pages/Admin.jsx';
+import Setup from './pages/setup/Setup.jsx';
 import Activity from './pages/Activity.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Digest from './pages/Digest.jsx';
@@ -67,9 +68,12 @@ function Shell() {
         <Route path="/new" element={<TimeCards />} />
         <Route path="/card/:id" element={<TimeCards />} />
         <Route path="/cards" element={isOffice ? <TimeCards scope="all" /> : <Navigate to="/" />} />
-        <Route path="/reports/*" element={<Reports />} />
+        <Route path="/reports" element={<Reports />} />
+        <Route path="/reports/:slug" element={<Reports />} />
         <Route path="/payroll" element={isOffice ? <Payroll /> : <Navigate to="/" />} />
         <Route path="/activity" element={isOffice ? <Activity /> : <Navigate to="/" />} />
+        <Route path="/setup" element={isAdmin ? <Setup /> : <Navigate to="/" />} />
+        <Route path="/setup/:slug" element={isAdmin ? <Setup /> : <Navigate to="/" />} />
         <Route path="/admin/*" element={isAdmin ? <Admin /> : <Navigate to="/" />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>

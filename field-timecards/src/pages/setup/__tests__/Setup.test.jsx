@@ -1,0 +1,203 @@
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+
+const data = {
+  employee: [
+    { id: 'E1', employee_no: '1001', first_name: 'Tom', last_name: 'Reed', pay_class_id: 'pc1', email: 't@x.com', phone: '555', is_foreman: true, active: true, source: 'viewpoint', external_id: 'VP-1001' },
+  ],
+  pay_class: [{ id: 'pc1', code: 'OP1', description: 'Operator', accounting_code: '6100', active: true, source: 'manual' }],
+  department: [],
+  workers_comp: [{ id: 'w1', code: '5506', description: 'Street paving', rate_per_100: 4.25, active: true, source: 'manual' }],
+  vendor: [{ id: 'v1', vendor_no: 'V1', name: 'Hinkle Contracting', active: true, source: 'manual' }],
+  material: [
+    { id: 'm1', code: 'ASP-1', description: 'Surface asphalt', cost_type: 'Material', unit: 'ton', active: true, source: 'manual' },
+    { id: 'm2', code: 'AGG-57', description: '#57 stone', cost_type: 'Material', unit: 'ton', active: false, source: 'manual' },
+  ],
+  setting: [{ key: 'pay_week_start', value: 1 }, { key: 'require_signoff', value: true }, { key: 'clear_approval_on_edit', value: true }],
+  signoff_question: [{ id: 'q1', prompt: 'Were you injured today?', sort: 10, active: true }],
+  tag: [
+    { id: 't1', name: 'Paving: Night work', applies_to: 'cost_code', active: true },
+    { id: 't2', name: 'District 7', applies_to: 'job', active: true },
+    { id: 't3', name: 'Paving: Overlay', applies_to: 'any', active: true },
+  ],
+  v_jobs: [{ job_number: '226436', job_name: 'US 60 Resurfacing', customer: 'KYTC', on_monday_report: true, in_ils: true }],
+};
+
+vi.mock('../../../lib/supabase.js', async () => {
+  const { makeFakeDb } = await import('../../../test/fakeDb.js');
+  return { db: makeFakeDb(data), must: ({ data: d, error }) => { if (error) throw error; return d; }, friendly: (e) => String(e?.message || e), configured: true };
+});
+vi.mock('../../../lib/session.jsx', () => ({ useSession: () => ({ weekStart: 1, isOffice: true, isAdmin: true, reload() {} }) }));
+
+const { default: Setup, PREF_TABS } = await import('../Setup.jsx');
+const { default: Admin, TABLES, RATE_TABLES, gridColumns } = await import('../../Admin.jsx');
+const { tagGroup, tagLabel, groupTags } = await import('../../admin/Tags.jsx');
+
+function Where() {
+  const l = useLocation();
+  return <output data-testid="where">{l.pathname}{l.search}</output>;
+}
+const open = (path) => render(
+  <MemoryRouter initialEntries={[path]}>
+    <Routes>
+      <Route path="/setup" element={<Setup />} />
+      <Route path="/setup/:slug" element={<Setup />} />
+      <Route path="/admin/*" element={<Admin />} />
+    </Routes>
+    <Where />
+  </MemoryRouter>,
+);
+const heads = (el) => [...el.querySelectorAll('thead tr:last-of-type th, thead tr th')]
+  .filter((t) => !t.closest('.hj-filter-row') && !t.closest('.hj-band-row'))
+  .map((t) => t.textContent.replace(/[⇅▲▼]/g, '').trim()).filter(Boolean);
+
+describe('setup columns (I6, I9, I11, I12, I14, I10)', () => {
+  const vis = (cfg) => gridColumns(cfg).filter((c) => !c.hidden).map((c) => c.label);
+  const hid = (cfg) => gridColumns(cfg).filter((c) => c.hidden).map((c) => c.label);
+
+  it('Employee List: HeavyJob columns first, the rest under Choose Columns', () => {
+    expect(vis(TABLES.employee)).toEqual(['Code', 'Full Name', 'First Name', 'Last Name', 'Pay Class', 'Accounting Code']);
+    expect(hid(TABLES.employee)).toEqual(expect.arrayContaining(['Email', 'Phone', 'Foreman', 'Source']));
+    const full = gridColumns(TABLES.employee).find((c) => c.key === 'full_name');
+    expect(full.get(data.employee[0])).toBe('Tom Reed');
+  });
+
+  it('Pay Classes put Accounting Code under an Accounting band', () => {
+    expect(gridColumns(TABLES.pay_class).find((c) => c.key === 'accounting_code').band).toBe('Accounting');
+  });
+
+  it("Workers' Comp shows a percent and Base Wages", () => {
+    const cols = gridColumns(RATE_TABLES.workers_comp);
+    expect(vis(RATE_TABLES.workers_comp)).toEqual(['Code', 'Description', 'Rate', 'Method of Calculation']);
+    expect(cols.find((c) => c.key === 'rate_per_100').get(data.workers_comp[0])).toBe('4.25%');
+    expect(cols.find((c) => c.key === 'method').get({})).toBe('Base Wages');
+  });
+
+  it('Equipment List renames Category to Equipment Type', () => {
+    expect(vis(TABLES.equipment)).toEqual(['Code', 'Description', 'Equipment Type', 'Accounting Code']);
+    expect(hid(TABLES.equipment)).toEqual(expect.arrayContaining(['Default operator', 'Active', 'Source']));
+  });
+
+  it('Vendor List shows — where there is no data', () => {
+    const cols = gridColumns(TABLES.vendor);
+    expect(vis(TABLES.vendor)).toEqual(['Name', 'Description', 'Address', 'Phone']);
+    expect(cols.find((c) => c.key === 'address').get(data.vendor[0])).toBe('—');
+    expect(TABLES.vendor.pageSize).toBe(10);
+  });
+
+  it('Cost Adjustments read as Code / Description / Type / Assigned Cost Code', () => {
+    const cols = gridColumns(RATE_TABLES.cost_adjustment);
+    expect(vis(RATE_TABLES.cost_adjustment)).toEqual(['Code', 'Description', 'Type', 'Assigned Cost Code']);
+    expect(cols.find((c) => c.key === 'description').get({ method: 'percent', amount: 7.65, applies_to: 'labor' })).toBe('7.65% of labor cost');
+    expect(cols.find((c) => c.key === 'type').get({ applies_to: 'equipment' })).toBe('Equipment');
+  });
+});
+
+describe('Transaction Tags groups (I5)', () => {
+  it('groups by the name prefix, otherwise by what the tag is used on', () => {
+    expect(tagGroup(data.tag[0])).toBe('Paving');
+    expect(tagLabel(data.tag[0])).toBe('Night work');
+    expect(tagGroup(data.tag[1])).toBe('Job Tags');
+    expect(groupTags(data.tag).map(([g, l]) => [g, l.length])).toEqual([['Job Tags', 1], ['Paving', 2]]);
+  });
+
+  it('shows collapsible groups with Download All and Add Group', async () => {
+    open('/setup/tags');
+    expect(screen.getByRole('heading', { name: 'Transaction Tags' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /DOWNLOAD ALL/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Add Group/ })).toBeTruthy();
+    const bar = await screen.findByRole('button', { name: /Paving/ });
+    expect(bar.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Night work' })).toBeTruthy();
+    fireEvent.click(bar);
+    expect(bar.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: 'Night work' })).toBeNull();
+  });
+});
+
+describe('Setup routes', () => {
+  it('lists every page on /setup', () => {
+    open('/setup');
+    expect(screen.getByRole('link', { name: 'Library Materials' }).getAttribute('href')).toBe('/setup/materials');
+    expect(screen.getByRole('link', { name: 'List Sync' }).getAttribute('href')).toBe('/setup/list-sync');
+  });
+
+  it('sends old /admin?tab= links to the new route', async () => {
+    open('/admin?tab=employee');
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/setup/employees'));
+  });
+
+  it('has no horizontal tab bar on a Setup page', async () => {
+    const { container } = open('/setup/employees');
+    expect(screen.getByRole('heading', { name: 'Employee List' })).toBeTruthy();
+    expect(container.querySelector('.setup-tabs')).toBeNull();
+    await screen.findByText('Tom Reed');
+    expect(screen.getByRole('button', { name: /Choose Columns/ })).toBeTruthy();
+    const grid = container.querySelector('.hj-setup-grid table');
+    expect(heads(grid)).toEqual(['Code', 'Full Name', 'First Name', 'Last Name', 'Pay Class', 'Accounting Code']);
+  });
+
+  it('Job List has the JOB STATUS and JOB TAGS strip and no Add Job', async () => {
+    const { container } = open('/setup/jobs');
+    const strip = container.querySelector('.hj-setup-strip');
+    expect([...strip.querySelectorAll('.hj-strip-label')].map((l) => l.textContent)).toEqual(['JOB STATUS', 'JOB TAGS', 'SEARCH']);
+    expect(within(strip).getByRole('combobox', { name: 'Job status' }).value).toBe('active');
+    expect(screen.queryByRole('button', { name: /Add Job/ })).toBeNull();
+    await screen.findByText('US 60 Resurfacing');
+  });
+
+  it('Library Materials: big title, Add / Export, search, checkboxes', async () => {
+    const { container } = open('/setup/materials');
+    expect(screen.getByRole('heading', { name: 'Library Materials' }).className).toContain('hj-page-title');
+    expect(screen.getByRole('button', { name: /ADD MATERIAL/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /EXPORT TO EXCEL/ })).toBeTruthy();
+    expect([...container.querySelectorAll('.hj-setup-strip .hj-strip-label')].map((l) => l.textContent)).toEqual(['SEARCH', 'FILTERS']);
+    await screen.findByText('Surface asphalt');
+    expect(screen.queryByText('#57 stone')).toBeNull();
+    expect(heads(container.querySelector('.hj-setup-grid table'))).toEqual(['CODE', 'DESCRIPTION', 'COST TYPE']);
+    fireEvent.click(screen.getByLabelText('Select ASP-1'));
+    expect(screen.getByText('1 selected')).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Material filters' }), { target: { value: 'all' } });
+    expect(screen.getByText('#57 stone')).toBeTruthy();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search materials' }), { target: { value: '57' } });
+    expect(screen.queryByText('Surface asphalt')).toBeNull();
+  });
+
+  it('Non-Work Hour Codes has Employees | Equipment tabs', () => {
+    open('/setup/hour-codes');
+    const tabs = screen.getByRole('tablist', { name: 'Hour code type' });
+    expect(within(tabs).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Employees', 'Equipment']);
+    fireEvent.click(within(tabs).getByRole('tab', { name: 'Equipment' }));
+    expect(screen.getByText(/same non-work hour codes/)).toBeTruthy();
+  });
+
+  it('Rates pages sit on their own routes', () => {
+    open('/setup/employee-rates');
+    expect(screen.getByRole('heading', { name: 'Employee Rates' })).toBeTruthy();
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Wages by pay class', 'Employee wages']);
+  });
+});
+
+describe('Preferences (I18)', () => {
+  it('has five tabs, with sign-off questions under Signature Questions', async () => {
+    open('/setup/preferences');
+    const tabs = screen.getByRole('tablist', { name: 'Preferences' });
+    expect(within(tabs).getAllByRole('tab').map((t) => t.textContent)).toEqual(PREF_TABS.map(([, l]) => l));
+    expect(PREF_TABS.map(([, l]) => l)).toEqual(['Time Card Options', 'Payroll and Exports', 'Signature Questions', 'Time Card Warnings', 'Setup Defaults']);
+    expect(await screen.findByText(/Require every sign-off answer/)).toBeTruthy();
+    fireEvent.click(within(tabs).getByRole('tab', { name: 'Signature Questions' }));
+    expect(await screen.findByDisplayValue('Were you injured today?')).toBeTruthy();
+    fireEvent.click(within(tabs).getByRole('tab', { name: 'Payroll and Exports' }));
+    expect(await screen.findByText(/Pay week starts on/)).toBeTruthy();
+    fireEvent.click(within(tabs).getByRole('tab', { name: 'Time Card Warnings' }));
+    expect(screen.getByText('Weekly hours over 40')).toBeTruthy();
+    fireEvent.click(within(tabs).getByRole('tab', { name: 'Setup Defaults' }));
+    expect(await screen.findByText('Monday')).toBeTruthy();
+  });
+
+  it('opens a tab from the URL', async () => {
+    open('/setup/preferences?tab=signatures');
+    expect(await screen.findByDisplayValue('Were you injured today?')).toBeTruthy();
+  });
+});

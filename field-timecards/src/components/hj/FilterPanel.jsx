@@ -42,12 +42,13 @@ export const RADIO_ACTIVE_TAGS_CUSTOM = [['active', 'Active'], ['tags', 'By Job 
  *   type 'custom' -> render(draft, setField)
  * value: applied filter values. onApply(next) fires on the Apply button.
  * variant: 'default' | 'report' (orange outline for reports).
+ * canApply(draft): false disables Apply (e.g. a required job is missing).
  * inline: render in place (no handle, not fixed), e.g. inside the Time Cards side panel.
  *   onClose fires from the X; header shows `backLabel` as a link when given.
  */
 export default function FilterPanel({
   sections = [], value = {}, onApply, open: openProp, onOpenChange, defaultOpen = false,
-  title = 'Filters', variant = 'default', weekStart = 1, today, inline = false, onClose, backLabel,
+  title = 'Filters', variant = 'default', weekStart = 1, today, inline = false, onClose, backLabel, canApply,
 }) {
   const [openState, setOpenState] = useState(defaultOpen || inline);
   const open = openProp ?? openState;
@@ -56,7 +57,9 @@ export default function FilterPanel({
   useEffect(() => { if (open) setDraft(value); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const setField = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
 
+  const applyOk = canApply ? canApply(draft) : true;
   function apply() {
+    if (!applyOk) return;
     onApply?.(draft);
     if (inline) onClose?.(); else setOpen(false);
   }
@@ -82,7 +85,7 @@ export default function FilterPanel({
         ))}
       </div>
       <div className="hj-filter-foot">
-        <button type="button" className="btn hj-btn primary block" onClick={apply}><Icon name="check" size={13} /> Apply</button>
+        <button type="button" className="btn hj-btn primary block" onClick={apply} disabled={!applyOk}><Icon name="check" size={13} /> Apply</button>
       </div>
     </>
   );

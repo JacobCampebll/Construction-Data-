@@ -10,7 +10,7 @@ const shell = (path, props = {}) => render(
   </MemoryRouter>,
 );
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); });
 
 describe('AppShell', () => {
   it('derives initials', () => {
@@ -20,11 +20,29 @@ describe('AppShell', () => {
   });
 
   it('shows the breadcrumb and marks the active sidebar item', () => {
-    shell('/admin?tab=employee');
-    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('SetupEmployees');
+    shell('/setup/employees');
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('SetupEmployeesEmployee List');
     const sidebar = document.querySelector('.hj-sidebar');
-    expect(sidebar.querySelector('.is-active').textContent).toBe('Employees');
+    expect(sidebar.querySelector('.is-active').textContent).toBe('Employee List');
     expect(screen.getByText('page body')).toBeTruthy();
+  });
+
+  it('keeps All Cards highlighted for a card opened from All Cards', () => {
+    sessionStorage.setItem('hj.cards.scope', 'all');
+    shell('/card/abc');
+    expect(document.querySelector('.hj-sidebar .is-active').textContent).toBe('All Cards');
+  });
+
+  it('highlights My Cards for a card opened from My Cards', () => {
+    sessionStorage.setItem('hj.cards.scope', 'mine');
+    shell('/card/abc');
+    expect(document.querySelector('.hj-sidebar .is-active').textContent).toBe('My Cards');
+  });
+
+  it('marks a report route in the Reports tree', () => {
+    shell('/reports/production-analysis');
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ReportsProduction Analysis');
+    expect(document.querySelector('.hj-sidebar .is-active').textContent).toBe('Production Analysis');
   });
 
   it('opens the avatar menu with name, role and Sign out', () => {
