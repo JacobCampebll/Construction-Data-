@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { db, AUTH_MODE, friendly } from '../lib/supabase.js';
+import { AllenLogo } from '../components/ui.jsx';
 
 export default function SignIn() {
   const [email, setEmail] = useState('');
@@ -32,9 +33,8 @@ export default function SignIn() {
   return (
     <div className="signin">
       <div className="signin-card">
-        <img src="/icon.svg" alt="" width="56" height="56" />
+        <AllenLogo className="allen-logo signin-logo" />
         <h1>Field Time Cards</h1>
-        <p className="muted">The Allen Company</p>
         {showEntra && (
           <button className="btn primary block" onClick={entra}>Sign in with your Allen Microsoft account</button>
         )}

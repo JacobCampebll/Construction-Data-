@@ -115,3 +115,19 @@ export function PdfReady({ pdf, onClose }) {
     </div>
   );
 }
+
+// Company wordmark, drawn in the current text color so it can sit on green or white.
+export function AllenLogo({ className = 'allen-logo' }) {
+  const f = "'Archivo Black', Arial, sans-serif";
+  return (
+    <svg className={className} viewBox="0 0 760 150" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The Allen Co. Inc" fill="currentColor">
+      <rect x="0" y="0" width="760" height="15" />
+      <text x="10" y="102" fontFamily={f} fontSize="48">THE</text>
+      <text x="384" y="107" textAnchor="middle" fontFamily={f} fontSize="112" letterSpacing="-8">ALLEN</text>
+      <text x="750" y="102" textAnchor="end" fontFamily={f} fontSize="48">CO.</text>
+      <rect x="10" y="126" width="228" height="13" />
+      <text x="384" y="148" textAnchor="middle" fontFamily={f} fontSize="46" transform="translate(384,148) skewX(-13) translate(-384,-148)">INC</text>
+      <rect x="530" y="126" width="220" height="13" />
+    </svg>
+  );
+}
