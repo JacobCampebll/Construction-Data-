@@ -46,3 +46,32 @@ export function appendDiary(existing, entry, stamp) {
   const line = stamp ? `${stamp}: ${text}` : text;
   return existing && String(existing).trim() ? `${String(existing).trimEnd()}\n\n${line}` : line;
 }
+
+// PM and Superintendent feeds. The names come from the job list (v_jobs.pm / .superintendent,
+// from the Monday Morning Report), so no new role or table is needed.
+export const PERSON_ROLES = { pm: 'PM', super: 'Superintendent' };
+const roleCol = (role) => (role === 'super' ? 'superintendent' : 'pm');
+const clean = (s) => String(s || '').trim().replace(/\s+/g, ' ');
+
+// Distinct names for one role, sorted, with how many jobs each has.
+export function peopleFor(jobs = [], role) {
+  const col = roleCol(role);
+  const m = new Map();
+  for (const j of jobs) {
+    const n = clean(j[col]);
+    if (!n) continue;
+    const k = n.toLowerCase();
+    const g = m.get(k) || { name: n, jobs: 0 };
+    g.jobs += 1;
+    m.set(k, g);
+  }
+  return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// Job numbers where that person is the PM / superintendent (case and spacing ignored).
+export function jobsForPerson(jobs = [], role, name) {
+  const col = roleCol(role);
+  const want = clean(name).toLowerCase();
+  if (!want) return [];
+  return jobs.filter((j) => clean(j[col]).toLowerCase() === want).map((j) => j.job_number);
+}

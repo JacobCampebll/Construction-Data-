@@ -5,7 +5,7 @@ import { useSession } from '../lib/session.jsx';
 import { today, addDays, niceDate } from '../lib/dates.js';
 import { digestPdf, showPdf } from '../lib/pdf.js';
 import { STATUS_TEXT } from '../lib/status.js';
-import { feedDays, dayBadge, stepJob, feedByDay, appendDiary } from '../lib/digest.js';
+import { feedDays, dayBadge, stepJob, feedByDay, appendDiary, peopleFor, jobsForPerson, PERSON_ROLES } from '../lib/digest.js';
 import { Status, ErrorNote, PdfReady, JobPicker, Modal } from '../components/ui.jsx';
 import Icon from '../components/hj/Icon.jsx';
 import { n2, sum } from './reports/kit.jsx';
@@ -51,6 +51,9 @@ export default function Digest() {
   const start = iso(params.get('d')) || now;
   const jobNo = params.get('job') || '';
   const foreman = params.get('foreman') || '';
+  // PM / Superintendent feed: role 'pm' or 'super' and the name, both from the job list.
+  const role = PERSON_ROLES[params.get('role')] ? params.get('role') : '';
+  const person = role ? params.get('person') || '' : '';
   const [days, setDays] = useState(PAGE_DAYS);
   const [jobName, setJobName] = useState('');
   const [data, setData] = useState(null);
@@ -60,21 +63,33 @@ export default function Digest() {
   const [diary, setDiary] = useState(false);
   const [tick, setTick] = useState(0);
   const foremen = useForemen();
+  const [jobList, setJobList] = useState(null);
+  useEffect(() => {
+    let live = true;
+    db.from('v_jobs').select('job_number,job_name,pm,superintendent').limit(5000)
+      .then(({ data: rows }) => { if (live) setJobList(rows || []); });
+    return () => { live = false; };
+  }, []);
+  const personJobs = useMemo(() => (person ? jobsForPerson(jobList || [], role, person) : null), [jobList, role, person]);
+  const personKey = personJobs ? personJobs.join(',') : '';
 
   const setQ = (patch) => {
-    const next = { d: start, job: jobNo, foreman, ...patch };
+    const next = { d: start, job: jobNo, foreman, role, person, ...patch };
+    if (!next.role) next.person = '';
     setParams(Object.fromEntries(Object.entries(next).filter(([, v]) => v)));
   };
-  useEffect(() => setDays(PAGE_DAYS), [start, jobNo, foreman]);
+  useEffect(() => setDays(PAGE_DAYS), [start, jobNo, foreman, role, person]);
 
   const from = addDays(start, -(days - 1));
   useEffect(() => {
     let live = true;
     setErr('');
+    if (person && !jobList) return () => { live = false; };
     const scoped = (t, cols = '*') => {
       let q = db.from(t).select(cols).gte('work_date', from).lte('work_date', start).limit(5000);
       if (jobNo) q = q.eq('job_number', jobNo);
       if (foreman) q = q.ilike('foreman_name', `%${foreman}%`);
+      if (!jobNo && personJobs) q = q.in('job_number', personJobs.length ? personJobs : ['__none__']);
       return q;
     };
     let sched = db.from('v_schedule_status').select('*').eq('work_date', start);
@@ -88,11 +103,13 @@ export default function Digest() {
     ]).then((rs) => {
       if (!live) return;
       const [cards, prod, mats, subs, sch] = rs.map(must);
-      const missing = sch.filter((r) => r.card_count === 0 && (!jobNo || (r.scheduled_job_numbers || []).includes(jobNo)));
+      const onJobs = (r) => (jobNo ? (r.scheduled_job_numbers || []).includes(jobNo)
+        : !personJobs || (r.scheduled_job_numbers || []).some((j) => personJobs.includes(j)));
+      const missing = sch.filter((r) => r.card_count === 0 && onJobs(r));
       setData({ from, to: start, cards, prod, mats, subs, missing });
     }).catch((e) => live && setErr(friendly(e)));
     return () => { live = false; };
-  }, [from, start, jobNo, foreman, tick]);
+  }, [from, start, jobNo, foreman, personKey, Boolean(jobList), tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Jobs with cards in the 90 days before the start date, for Previous / Next Job.
   useEffect(() => {
@@ -114,7 +131,7 @@ export default function Digest() {
   }, [jobNo, jobs]);
 
   const byDay = useMemo(() => feedByDay(data || {}), [data]);
-  const list = jobs.map((j) => j.job_number);
+  const list = jobs.map((j) => j.job_number).filter((j) => !personJobs || personJobs.includes(j));
   const prevJob = stepJob(list, jobNo, -1);
   const nextJob = stepJob(list, jobNo, 1);
 
@@ -123,12 +140,14 @@ export default function Digest() {
 
   function mail() {
     const d = startDay;
-    const lines = [`Daily digest for ${niceDate(start)}${jobNo ? ` · job ${jobNo}` : ''}`, ''];
+    const who = person ? ` · ${PERSON_ROLES[role]} ${person}` : '';
+    const lines = [`Daily digest for ${niceDate(start)}${jobNo ? ` · job ${jobNo}` : ''}${who}`, ''];
     lines.push(`${d.cards.length} card(s), ${n2(sum(d.cards, 'labor_hours'))} labor hours, ${n2(sum(d.cards, 'equipment_hours'))} equipment hours.`);
     if (d.missing.length) lines.push(`No card from: ${d.missing.map((m) => m.foreman_name).join(', ')}.`);
     lines.push('');
     for (const c of d.cards) lines.push(`${c.job_number} ${c.job_name || ''} - ${c.foreman_name} - ${STATUS_TEXT[c.status] || c.status} - ${n2(c.labor_hours)} h`);
-    lines.push('', `Full digest: ${window.location.origin}/digest?d=${start}${jobNo ? `&job=${jobNo}` : ''}`);
+    const pq = person ? `&role=${role}&person=${encodeURIComponent(person)}` : '';
+    lines.push('', `Full digest: ${window.location.origin}/digest?d=${start}${jobNo ? `&job=${jobNo}` : ''}${pq}`);
     window.location.href = `mailto:?subject=${encodeURIComponent(`Daily digest ${niceDate(start)}`)}&body=${encodeURIComponent(lines.join('\n'))}`;
   }
 
@@ -152,6 +171,11 @@ export default function Digest() {
             </select>
           ) : <p className="small muted">You see your own cards.</p>)}
         </Selector>
+        {isOffice && (
+          <Selector icon="users" label="Change PM or superintendent" value={person ? `${PERSON_ROLES[role]}: ${person}` : 'All PMs & Supers'} change="PM / Super feed">
+            {(close) => <PersonPick jobs={jobList || []} role={role} person={person} onPick={(r, p) => { setQ({ role: r, person: p, job: '' }); close(); }} />}
+          </Selector>
+        )}
         <Selector icon="calendar" label="Change start date" value={niceDate(start)} change="Change start date">
           {(close) => (
             <div className="stack tight">
@@ -174,6 +198,16 @@ export default function Digest() {
         <button type="button" className="btn" disabled={!nextJob} onClick={() => setQ({ job: nextJob })}>Next Job →</button>
       </div>
       <ErrorNote error={err} />
+      {person && (
+        <section className="panel dg-person" aria-label="Person feed">
+          <h2>{PERSON_ROLES[role]} feed · {person}</h2>
+          <p className="small muted">
+            {!jobList ? 'Loading jobs…' : personJobs.length === 0 ? 'No jobs in the job list name this person.' : `${personJobs.length} job${personJobs.length === 1 ? '' : 's'}: ${personJobs.join(', ')}`}
+            {' '}· from the PM and superintendent names in the job list.
+            {' '}<button type="button" className="hj-link-btn" onClick={() => setQ({ role: '', person: '' })}>Show all jobs</button>
+          </p>
+        </section>
+      )}
 
       {!data ? !err && <Spinner /> : (
         <>
@@ -198,6 +232,29 @@ export default function Digest() {
           onClose={() => setDiary(false)} onSaved={() => { setDiary(false); setTick((n) => n + 1); }}
         />
       )}
+    </div>
+  );
+}
+
+// PM / Superintendent picker for the digest band.
+export function PersonPick({ jobs, role, person, onPick }) {
+  const pms = peopleFor(jobs, 'pm');
+  const supers = peopleFor(jobs, 'super');
+  return (
+    <div className="stack tight">
+      <label className="small">PM
+        <select aria-label="PM" value={role === 'pm' ? person : ''} onChange={(e) => onPick(e.target.value ? 'pm' : '', e.target.value)}>
+          <option value="">All PMs</option>
+          {pms.map((p) => <option key={p.name} value={p.name}>{p.name} ({p.jobs})</option>)}
+        </select>
+      </label>
+      <label className="small">Superintendent
+        <select aria-label="Superintendent" value={role === 'super' ? person : ''} onChange={(e) => onPick(e.target.value ? 'super' : '', e.target.value)}>
+          <option value="">All superintendents</option>
+          {supers.map((p) => <option key={p.name} value={p.name}>{p.name} ({p.jobs})</option>)}
+        </select>
+      </label>
+      <button type="button" className="hj-link-btn" onClick={() => onPick('', '')}>All PMs & Supers</button>
     </div>
   );
 }

@@ -30,6 +30,12 @@ Every insert, update and delete on a `field` table is written to `field.audit_lo
 | T&M tickets (`/tm-tickets`) | Office | The daily T&M ticket the customer signs: one job and date, optionally tied to a change order on the same job. Lines can be filled from that day's time cards (only work charged to the change order when one is picked) and edited or added by hand. Priced from the T&M rate sheet (the ticket's, else the change order's, else the default) with markup per type; prints a PDF with signature lines. |
 | T&M rates (`/tm-rates`) | Office | Per-employee T&M rates (office edits), and the rate sheets, pay class and equipment T&M rates for reference (admins edit those in Setup → Rates). |
 | Cost export (`/cost-export`) | Office | Job cost by job and cost code (or by day) for a date range from approved cards: quantity, labor and equipment hours and cost, material and sub cost, total. Downloads a CSV in the layout set in Setup → Settings (`cost_export_format`), like the payroll file. Lists material and sub lines with no cost so the office can type the invoice cost. Download only; not connected to any other system. |
+| General diary notes (`/diary-notes`) | Everyone | Every card diary in a date range, filtered by job, foreman and words, with Export to Excel and print. The newest notes also open the Dashboard (office) and My cards (foremen). A foreman sees their own cards. |
+| Daily digest PM / Super feed | Office | On the Digest, **PM / Super feed** limits the feed to one PM's or superintendent's jobs, using the names in the job list (Monday Morning Report). The email summary link keeps the choice. |
+| Quantities phase grouping | Office | On Quantities → Details, **Group phases by** cost code prefix, unit or transaction tag. A view only; nothing is saved. |
+| Live Allen data (`/live/ils`, `/live/qc`, `/live/po`, `/live/weather`) | Everyone | Read-only ILS tons to date by phase and mix, QC tests / mix designs / cores per job, purchase orders and plant weather from Allen's other tables. Sources tacfield users cannot read show an access note. See [docs/integrations.md](docs/integrations.md). |
+| Field links (`/field-links`) | Everyone | Quick Find Equipment Moves, Plans & Specs, BuildWitt and Motive. Admins set the addresses. |
+| Setup → Integrations | Admin | Every outside system (Vista JCJM, JC contract, PR craft class, HR skills, Vista push, Dynamics, BuildWitt, Minds, telematics, Motive): status, endpoint and the credentials it needs, a CSV column check and a status note. Nothing is connected. |
 
 ## Rates and cost (office only)
 
@@ -142,7 +148,7 @@ These work now with hand-loaded or fake data. They need the Viewpoint / HeavyJob
 - **Equipment**, with default operators and rates.
 - **Cost codes per job**, with budget quantity, budget hours and accounting (GL) codes. *Cost code progress* needs these.
 - **Vendors and the materials library.**
-- **Rate sets.** No table yet. Add one when the source and shape are known.
+- **Rate sets, safety, job setup, approvals stages, alerts:** drafted in `supabase/pending-migrations/` (not applied; waiting for approval). See its README.
 - **Viewpoint payroll import layout:** confirm the columns and set them in Settings.
 - **Microsoft sign-in:** waiting on IT's Entra app registration.
 

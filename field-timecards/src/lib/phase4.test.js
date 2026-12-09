@@ -56,7 +56,7 @@ describe('quantities (G2, G3, G4)', () => {
       { code: '200', description: 'Base', unit: 'TON', budget_qty: null, qty_to_date: 4 },
       { code: '100', description: 'Surface', unit: 'TON', budget_qty: 200, qty_to_date: 60 },
     ]);
-    expect(rows[0]).toEqual({ code: '100', description: 'Surface', unit: 'TON', budget_qty: 200, qty_to_date: 60, remaining: 140, pct: 30 });
+    expect(rows[0]).toEqual({ code: '100', description: 'Surface', unit: 'TON', budget_qty: 200, qty_to_date: 60, remaining: 140, pct: 30, budget_hours: null, hours_to_date: 0 });
     expect(rows[1]).toMatchObject({ code: '200', remaining: null, pct: null });
   });
 });

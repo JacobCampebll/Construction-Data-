@@ -8,7 +8,7 @@ import Icon from '../components/hj/Icon.jsx';
 import { NothingToDisplay, Spinner } from '../components/hj/Feedback.jsx';
 import { fetchAll, n2 } from './reports/kit.jsx';
 import { axisTicks } from './reports/production.jsx';
-import { quantitySeries, quantityDetails, dayRange, isWeekend, shiftRange } from '../lib/quantities.js';
+import { quantitySeries, quantityDetails, dayRange, isWeekend, shiftRange, groupPhases } from '../lib/quantities.js';
 
 export const SHOW_OPTIONS = [['percent', 'Quantity Percent Complete'], ['quantity', 'Installed Quantity']];
 const COLORS = ['#1f6fb2', '#e07b00', '#3c9a4c', '#c0392b', '#8e44ad', '#16a085', '#d35400', '#2c3e50', '#b8860b', '#7f8c8d'];
@@ -100,6 +100,40 @@ export const DETAIL_COLUMNS = [
   { key: 'pct', label: '% Complete', num: true, render: (r) => pct(r.pct) },
 ];
 
+export const GROUP_OPTIONS = [['none', 'No grouping'], ['prefix', 'Cost code prefix'], ['unit', 'Unit (category)'], ['tag', 'Transaction tag']];
+export const PREFIX_OPTIONS = [['1', 'First 1 character'], ['2', 'First 2 characters'], ['3', 'First 3 characters'], ['4', 'First 4 characters'], ['segment', 'Up to the first . or -']];
+const hpct = (v) => (v == null ? '' : `${n2(v)}%`);
+export const GROUP_COLUMNS = [
+  { key: 'label', label: 'Group' },
+  { key: 'count', label: 'Cost Codes', num: true },
+  { key: 'codes', label: 'Codes', render: (r) => <span className="qt-group-codes">{r.codes.join(', ')}</span>, get: (r) => r.codes.join(' ') },
+  { key: 'unit', label: 'Unit' },
+  { key: 'budget_qty', label: 'Budgeted Quantity', num: true, render: (r) => n2(r.budget_qty) },
+  { key: 'qty_to_date', label: 'To-Date Quantity', num: true, render: (r) => n2(r.qty_to_date) },
+  { key: 'pct', label: '% Complete', num: true, render: (r) => pct(r.pct) },
+  { key: 'budget_hours', label: 'Budgeted Hours', num: true, render: (r) => n2(r.budget_hours) },
+  { key: 'hours_to_date', label: 'To-Date Hours', num: true, render: (r) => n2(r.hours_to_date) },
+  { key: 'hours_pct', label: '% Hours Used', num: true, render: (r) => hpct(r.hours_pct) },
+];
+
+// Tag names per cost code on one job (cost_code → cost_code_tag → tag).
+async function loadCodeTags(jobNo) {
+  const codes = must(await db.from('cost_code').select('id,code').eq('job_number', jobNo).limit(5000));
+  if (!codes.length) return {};
+  const links = must(await db.from('cost_code_tag').select('cost_code_id,tag_id').in('cost_code_id', codes.map((c) => c.id)));
+  if (!links.length) return {};
+  const tags = must(await db.from('tag').select('id,name').in('id', [...new Set(links.map((l) => l.tag_id))]));
+  const tagName = new Map(tags.map((t) => [t.id, t.name]));
+  const codeOf = new Map(codes.map((c) => [c.id, c.code]));
+  const out = {};
+  for (const l of links) {
+    const code = codeOf.get(l.cost_code_id);
+    const name = tagName.get(l.tag_id);
+    if (code && name) (out[code] ||= []).push(name);
+  }
+  return out;
+}
+
 // Quantities → Progress and Planning.
 export default function Quantities() {
   const [params, setParams] = useSearchParams();
@@ -114,6 +148,8 @@ export default function Quantities() {
   const [cumulative, setCumulative] = useState(true);
   const [sub, setSub] = useState('chart');
   const [hidden, setHidden] = useState(() => new Set());
+  const [groupBy, setGroupBy] = useState('none');
+  const [prefixLen, setPrefixLen] = useState('1');
 
   const progress = useLoad(async () => (jobNo ? fetchAll(() => db.from('v_cost_code_progress').select('*').eq('job_number', jobNo).order('code')) : []), [jobNo]);
   const draftCodes = useLoad(async () => (draftJob ? must(await db.from('v_cost_code_progress').select('code,description').eq('job_number', draftJob.job_number).order('code')) : []), [draftJob?.job_number]);
@@ -125,6 +161,8 @@ export default function Quantities() {
   const series = useMemo(() => quantitySeries(prod.data || [], progress.data || [], { from: range.from, to: range.to, show, cumulative, codes }), [prod.data, progress.data, range, show, cumulative, code]); // eslint-disable-line react-hooks/exhaustive-deps
   const visible = series.filter((x) => !hidden.has(x.code));
   const details = useMemo(() => quantityDetails(progress.data || [], codes), [progress.data, code]); // eslint-disable-line react-hooks/exhaustive-deps
+  const codeTags = useLoad(async () => (jobNo && groupBy === 'tag' ? loadCodeTags(jobNo) : {}), [jobNo, groupBy]);
+  const groups = useMemo(() => groupPhases(details, groupBy, { prefixLen, tagsByCode: codeTags.data || {} }), [details, groupBy, prefixLen, codeTags.data]);
 
   const apply = () => {
     const next = {};
@@ -174,7 +212,7 @@ export default function Quantities() {
             <button role="tab" aria-selected={sub === 'chart'} className={sub === 'chart' ? 'on' : ''} onClick={() => setSub('chart')}>Chart</button>
             <button role="tab" aria-selected={sub === 'details'} className={sub === 'details' ? 'on' : ''} onClick={() => setSub('details')}>Details</button>
           </div>
-          <ErrorNote error={progress.error || prod.error || draftCodes.error} />
+          <ErrorNote error={progress.error || prod.error || draftCodes.error || codeTags.error} />
           {(progress.loading || prod.loading) ? <Spinner /> : sub === 'chart' ? (
             <>
               <div className="qt-layout">
@@ -184,10 +222,37 @@ export default function Quantities() {
               <p className="small muted">{niceDate(range.from)} – {niceDate(range.to)}. {cumulative ? 'Cumulative from the start of the job.' : 'Each day on its own.'} Quantities come from time cards that are not rejected; budgets from Setup → Cost Codes. Weekends are shaded.</p>
             </>
           ) : (
-            <DataGrid
-              columns={DETAIL_COLUMNS} rows={details} rowKey="code" initialSort={{ key: 'code', dir: 'asc' }}
-              exportName={`quantities_${jobNo}`} emptyText="No data" className="qt-details"
-            />
+            <>
+              <div className="qt-group-bar" role="group" aria-label="Phase grouping">
+                <label>Group phases by
+                  <select aria-label="Group phases by" value={groupBy} onChange={(e) => setGroupBy(e.target.value)}>
+                    {GROUP_OPTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                  </select>
+                </label>
+                {groupBy === 'prefix' && (
+                  <label>Prefix
+                    <select aria-label="Prefix" value={prefixLen} onChange={(e) => setPrefixLen(e.target.value)}>
+                      {PREFIX_OPTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                    </select>
+                  </label>
+                )}
+                {groupBy === 'tag' && <span className="small muted">Tags come from Setup → Cost Codes. A code with two tags is counted in both groups.</span>}
+              </div>
+              {groups ? (
+                codeTags.loading && groupBy === 'tag' ? <Spinner /> : (
+                  <DataGrid
+                    columns={GROUP_COLUMNS} rows={groups} rowKey="key"
+                    exportName={`quantities_${jobNo}_by_${groupBy}`} emptyText="No data" className="qt-groups"
+                  />
+                )
+              ) : (
+                <DataGrid
+                  columns={DETAIL_COLUMNS} rows={details} rowKey="code" initialSort={{ key: 'code', dir: 'asc' }}
+                  exportName={`quantities_${jobNo}`} emptyText="No data" className="qt-details"
+                />
+              )}
+              {groups && <p className="small muted">Quantities only add up within one unit, so groups with mixed units show hours only. Grouping is a view: nothing is saved.</p>}
+            </>
           )}
         </section>
       )}

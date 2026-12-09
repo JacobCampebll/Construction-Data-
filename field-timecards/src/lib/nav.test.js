@@ -18,7 +18,8 @@ describe('buildNav', () => {
     expect(labels(tree)).toEqual(['Time Cards', 'Tools', 'Reports']);
     expect(labels(tree[0].children)).toEqual(['My Cards', 'New Card']);
     expect(tree[0].children[0].to).toBe('/');
-    expect(labels(tree[1].children)).toEqual(['Photos & Docs']);
+    expect(labels(tree[1].children)).toEqual(['Photos & Docs', 'Diary Notes', 'Live Allen Data', 'Field Links']);
+    expect(labels(node(tree[1].children, 'Live Allen Data').children)).toEqual(['Live ILS', 'Live QC Data', 'Purchase Orders', 'Plant Weather']);
     const keys = JSON.stringify(tree[2]);
     expect(keys).not.toContain('r-schedule-vs-cards');
     expect(keys).not.toContain('r-costs-by-tag');
@@ -75,7 +76,7 @@ describe('Setup tree (I1)', () => {
   it('follows HeavyJob order', () => {
     expect(labels(setup.children)).toEqual([
       'Jobs', 'Employees', 'Equipment', 'Materials', 'Non-Work Hour Codes', 'Export to Accounting', 'Preferences',
-      'List Sync', 'Users', 'Schedule Jobs', 'Cost Codes',
+      'List Sync', 'Integrations', 'Users', 'Schedule Jobs', 'Cost Codes',
     ]);
     expect(labels(node(setup.children, 'Jobs').children)).toEqual(['Job List', 'Transaction Tags']);
     expect(labels(node(setup.children, 'Employees').children).slice(0, 6)).toEqual(['Employee List', 'Rates', 'T&M Rates', 'Pay Classes', 'Cost Adjustments', "Workers' Comp"]);
@@ -90,7 +91,7 @@ describe('Setup tree (I1)', () => {
     expect(setupTitle(findSetup('employee-rates'))).toBe('Employee Rates');
     expect(setupTitle(findSetup('equipment-tm-rates'))).toBe('Equipment T&M Rates');
     expect(setupTitle(findSetup('workers-comp'))).toBe("Workers' Comp");
-    expect(SETUP_TREE.length).toBe(11);
+    expect(SETUP_TREE.length).toBe(12);
   });
 
   it('sends old /admin?tab= links to the new routes', () => {

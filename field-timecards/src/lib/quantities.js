@@ -66,7 +66,70 @@ export function quantityDetails(progress = [], codes) {
         budget_qty: budget, qty_to_date: r2(toDate),
         remaining: budget == null ? null : r2(budget - toDate),
         pct: budget > 0 ? r2((toDate / budget) * 100) : null,
+        budget_hours: p.budget_hours == null ? null : Number(p.budget_hours),
+        hours_to_date: r2(Number(p.hours_to_date || 0)),
       };
     })
     .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+}
+
+/*
+ * Flexible phase grouping (client side, no table needed).
+ * rows: quantityDetails rows (one per cost code) plus optional budget_hours / hours_to_date.
+ * mode: 'none' | 'prefix' | 'unit' | 'tag'
+ *   prefix: first `prefixLen` characters of the code, or the part before the first
+ *           separator (. - space /) when prefixLen is 'segment'
+ *   unit:   unit of measure (a stand-in for category until cost codes carry one)
+ *   tag:    transaction tags on the cost code (tagsByCode: { code: [tag names] });
+ *           a code with two tags shows in both groups, untagged codes in "Untagged"
+ * Quantities only add up inside one unit, so a group with mixed units shows units 'Mixed'
+ * and leaves its quantity totals blank; hours always add up.
+ */
+export function phaseGroupKey(code, prefixLen) {
+  const c = String(code || '');
+  if (prefixLen === 'segment') {
+    const m = c.match(/^[^.\-\s/]+/);
+    return m ? m[0] : c;
+  }
+  const n = Math.max(1, Number(prefixLen) || 1);
+  return c.slice(0, n);
+}
+
+export function groupPhases(rows = [], mode = 'none', { prefixLen = 1, tagsByCode = {} } = {}) {
+  if (mode === 'none') return null;
+  const groups = new Map();
+  const add = (key, label, r) => {
+    let g = groups.get(key);
+    if (!g) groups.set(key, (g = { key, label, codes: [], units: new Set(), budget_qty: 0, qty_to_date: 0, budget_hours: 0, hours_to_date: 0, hasBudget: false }));
+    g.codes.push(r);
+    g.units.add(r.unit || '');
+    if (r.budget_qty != null) { g.budget_qty += Number(r.budget_qty); g.hasBudget = true; }
+    g.qty_to_date += Number(r.qty_to_date || 0);
+    g.budget_hours += Number(r.budget_hours || 0);
+    g.hours_to_date += Number(r.hours_to_date || 0);
+  };
+  for (const r of rows) {
+    if (mode === 'prefix') { const k = phaseGroupKey(r.code, prefixLen); add(k, `${k}…`, r); }
+    else if (mode === 'unit') { const u = r.unit || ''; add(u || '—', u || 'No unit', r); }
+    else if (mode === 'tag') {
+      const tags = tagsByCode[r.code] || [];
+      if (!tags.length) add('￿', 'Untagged', r);
+      for (const t of tags) add(t, t, r);
+    }
+  }
+  return [...groups.values()].map((g) => {
+    const mixed = g.units.size > 1;
+    const budget = g.hasBudget && !mixed ? r2(g.budget_qty) : null;
+    const toDate = mixed ? null : r2(g.qty_to_date);
+    return {
+      key: g.key, label: g.label, count: g.codes.length,
+      codes: g.codes.map((c) => c.code),
+      unit: mixed ? 'Mixed' : [...g.units][0] || '',
+      budget_qty: budget, qty_to_date: toDate,
+      remaining: budget == null || toDate == null ? null : r2(budget - toDate),
+      pct: budget > 0 && toDate != null ? r2((toDate / budget) * 100) : null,
+      budget_hours: r2(g.budget_hours), hours_to_date: r2(g.hours_to_date),
+      hours_pct: g.budget_hours > 0 ? r2((g.hours_to_date / g.budget_hours) * 100) : null,
+    };
+  }).sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
 }

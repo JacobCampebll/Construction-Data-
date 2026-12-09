@@ -19,6 +19,9 @@ import ScheduleJobs from './pages/admin/ScheduleJobs.jsx';
 import AppShell from './components/hj/AppShell.jsx';
 import { Spinner } from './components/hj/Feedback.jsx';
 import Quantities from './pages/Quantities.jsx';
+import LiveData from './pages/LiveData.jsx';
+import DiaryNotes from './pages/DiaryNotes.jsx';
+import { FieldLinks } from './pages/Integrations.jsx';
 
 export default function App() {
   if (!configured) {
@@ -59,6 +62,9 @@ function Shell() {
         <Route path="/mine" element={<TimeCards scope="mine" />} />
         <Route path="/digest" element={isOffice ? <Digest /> : <Navigate to="/" />} />
         <Route path="/files" element={<Files />} />
+        <Route path="/diary-notes" element={<DiaryNotes />} />
+        <Route path="/live/:tab?" element={<LiveData />} />
+        <Route path="/field-links" element={<FieldLinks />} />
         <Route path="/quantities" element={isOffice ? <Quantities /> : <Navigate to="/" />} />
         <Route path="/schedule-jobs" element={isOffice ? <div className="page"><div className="page-head"><h1>Schedule Jobs</h1></div><ScheduleJobs /></div> : <Navigate to="/" />} />
         <Route path="/change-orders/:id?" element={isOffice ? <ChangeOrders /> : <Navigate to="/" />} />

@@ -4,6 +4,7 @@ import FilterStrip from '../components/hj/FilterStrip.jsx';
 import Icon from '../components/hj/Icon.jsx';
 import { useSession } from '../lib/session.jsx';
 import JobView from './dashboard/JobView.jsx';
+import { DiaryNotesPanel } from './DiaryNotes.jsx';
 import './dashboard/dashboard.css';
 import { db, must } from '../lib/supabase.js';
 import { today, addDays, niceDate, niceTime, weekStartOf } from '../lib/dates.js';
@@ -113,6 +114,7 @@ export default function Dashboard() {
           <Link className="btn primary" to="/new">+ New card</Link>
         </div>
       </div>
+      <DiaryNotesPanel />
       <div className="dash-run">
         <button type="button" className="btn hj-btn run dash-run-btn" onClick={run}><span aria-hidden="true">▶</span> RUN REPORT</button>
         <div className="dash-strip-wrap">
