@@ -53,7 +53,14 @@ export default function CardEdit() {
   const reload = useCallback(async () => {
     try {
       const f = await loadCard(id);
-      if (!f) { setErr('Card not found, or you do not have access to it.'); return; }
+      if (!f) {
+        const { data: gone } = await db.from('audit_log').select('at,actor,before').eq('table_name', 'time_card').eq('action', 'delete').eq('card_id', id).order('at', { ascending: false }).limit(1);
+        const g = gone?.[0];
+        setErr(g
+          ? `This card was deleted${g.before?.job_number ? ` (${g.before.job_number}, ${g.before.work_date}, ${g.before.foreman_name || ''})` : ''} on ${niceTime(g.at)}${g.actor ? ` by ${g.actor}` : ''}.`
+          : 'Card not found, or you do not have access to it.');
+        return;
+      }
       setFull(f);
     } catch (e) { setErr(friendly(e)); }
   }, [id]);

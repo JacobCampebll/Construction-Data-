@@ -40,7 +40,7 @@ export function JobPicker({ value, onChange, placeholder = 'Job number or name',
   const t = useRef();
 
   useEffect(() => {
-    if (value) setQ(`${value.job_number} ${value.job_name || ''}`.trim());
+    setQ(value ? `${value.job_number} ${value.job_name || ''}`.trim() : '');
   }, [value?.job_number]);
 
   function search(text) {

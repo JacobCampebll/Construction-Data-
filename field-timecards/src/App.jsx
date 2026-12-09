@@ -13,6 +13,9 @@ import Activity from './pages/Activity.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Digest from './pages/Digest.jsx';
 import Files from './pages/Files.jsx';
+import TmTickets from './pages/TmTickets.jsx';
+import TmRates from './pages/TmRates.jsx';
+import CostExport from './pages/CostExport.jsx';
 import ChangeOrders from './pages/ChangeOrders.jsx';
 import ScheduleJobs from './pages/admin/ScheduleJobs.jsx';
 import { AllenLogo } from './components/ui.jsx';
@@ -74,8 +77,10 @@ function Shell() {
         {isOffice && <NavLink to="/digest">Digest</NavLink>}
         <NavLink to="/files">Photos & docs</NavLink>
         {isOffice && <NavLink to="/change-orders">Change orders</NavLink>}
+        {isOffice && <NavLink to="/tm-tickets">T&M tickets</NavLink>}
         <NavLink to="/reports">Reports</NavLink>
         {isOffice && <NavLink to="/payroll">Payroll</NavLink>}
+        {isOffice && <NavLink to="/cost-export">Cost export</NavLink>}
         {isOffice && <NavLink to="/activity">Activity</NavLink>}
         {isAdmin && <NavLink to="/admin">Setup</NavLink>}
       </nav>
@@ -88,6 +93,9 @@ function Shell() {
           <Route path="/files" element={<Files />} />
           <Route path="/schedule-jobs" element={isOffice ? <div className="page"><div className="page-head"><h1>Schedule jobs</h1></div><ScheduleJobs /></div> : <Navigate to="/" />} />
           <Route path="/change-orders/:id?" element={isOffice ? <ChangeOrders /> : <Navigate to="/" />} />
+          <Route path="/tm-tickets/:id?" element={isOffice ? <TmTickets /> : <Navigate to="/" />} />
+          <Route path="/tm-rates" element={isOffice ? <TmRates /> : <Navigate to="/" />} />
+          <Route path="/cost-export" element={isOffice ? <CostExport /> : <Navigate to="/" />} />
           <Route path="/new" element={<NewCard />} />
           <Route path="/card/:id" element={<CardEdit />} />
           <Route path="/cards" element={isOffice ? <CardList /> : <Navigate to="/" />} />

@@ -8,18 +8,25 @@ import { JobPicker, ErrorNote, Modal } from '../components/ui.jsx';
 
 const CATEGORIES = ['Plans', 'Specs', 'Permits', 'Traffic control', 'Safety', 'Submittals', 'Other'];
 
-// Photos from every card on a job, and the job's documents.
+const ALL = { job_number: 'all', job_name: 'All jobs' };
+const isAll = (j) => j?.job_number === 'all';
+
+// Photos from every card on a job (or on every job), and job documents.
 export default function Files() {
   const [params, setParams] = useSearchParams();
   const [job, setJob] = useState(null);
   const tab = params.get('t') === 'docs' ? 'docs' : 'photos';
+  const jobParam = params.get('job');
 
   useEffect(() => {
-    const j = params.get('job');
-    if (j && j !== job?.job_number) {
-      db.from('v_jobs').select('job_number,job_name').eq('job_number', j).maybeSingle().then(({ data }) => setJob(data || { job_number: j, job_name: '' }));
-    }
-  }, [params.get('job')]);
+    if (!jobParam) { setJob(null); return; }
+    if (jobParam === 'all') { setJob(ALL); return; }
+    let live = true;
+    setJob((cur) => (cur?.job_number === jobParam ? cur : { job_number: jobParam, job_name: '' }));
+    db.from('v_jobs').select('job_number,job_name').eq('job_number', jobParam).maybeSingle()
+      .then(({ data }) => { if (live && data) setJob(data); });
+    return () => { live = false; };
+  }, [jobParam]);
 
   const pickJob = (j) => { setJob(j); setParams({ job: j.job_number, t: tab }); };
   const setTab = (t) => setParams(job ? { job: job.job_number, t } : { t });
@@ -28,28 +35,38 @@ export default function Files() {
     <div className="page">
       <div className="page-head"><h1>Photos & docs</h1></div>
       <section className="panel stack">
-        <label>Job<JobPicker value={job} onChange={pickJob} autoFocus={!job} /></label>
+        <div className="filter-row">
+          <label className="grow">Job<JobPicker value={isAll(job) ? null : job} onChange={pickJob} autoFocus={!job} placeholder={isAll(job) ? 'All jobs (type to pick one)' : undefined} /></label>
+          <button className={`btn${isAll(job) ? ' primary' : ''}`} onClick={() => pickJob(ALL)}>All jobs</button>
+        </div>
         <div className="tabs">
           <button className={tab === 'photos' ? 'on' : ''} onClick={() => setTab('photos')}>Photos</button>
           <button className={tab === 'docs' ? 'on' : ''} onClick={() => setTab('docs')}>Documents</button>
         </div>
-        {!job ? <p className="muted">Pick a job.</p> : tab === 'photos' ? <Photos job={job} /> : <Docs job={job} />}
+        {!job ? <p className="muted">Pick a job, or choose All jobs.</p> : tab === 'photos' ? <Photos job={job} /> : <Docs job={job} />}
       </section>
     </div>
   );
 }
 
 function Photos({ job }) {
-  const [from, setFrom] = useState(addDays(today(), -89));
+  const all = isAll(job);
+  const [from, setFrom] = useState(addDays(today(), all ? -13 : -89));
   const [to, setTo] = useState(today());
   const [photos, setPhotos] = useState(null);
   const [err, setErr] = useState('');
   const [big, setBig] = useState(null);
 
   useEffect(() => {
+    let live = true;
     setPhotos(null); setErr('');
     callFn('photos', 'GET', `?job_number=${encodeURIComponent(job.job_number)}&from=${from}&to=${to}`)
-      .then((r) => setPhotos(r.photos), (e) => { setErr(e.message); setPhotos([]); });
+      .then((r) => {
+        if (!Array.isArray(r.photos)) throw new Error('The photo service sent an unexpected answer. Try again.');
+        if (live) setPhotos(r.photos);
+      })
+      .catch((e) => { if (live) { setErr(e.message); setPhotos([]); } });
+    return () => { live = false; };
   }, [job.job_number, from, to]);
 
   const byDay = (photos || []).reduce((m, p) => ((m[p.work_date] ||= []).push(p), m), {});
@@ -58,10 +75,10 @@ function Photos({ job }) {
       <div className="filter-row">
         <label>From<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <label>To<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-        {photos && <span className="muted small">{photos.length} photo{photos.length === 1 ? '' : 's'}{photos.length === 500 ? ' (first 500)' : ''}</span>}
+        {photos && !err && <span className="muted small">{photos.length} photo{photos.length === 1 ? '' : 's'}{photos.length === 500 ? ' (first 500; narrow the dates)' : ''}</span>}
       </div>
       <ErrorNote error={err} />
-      {photos === null ? <p className="muted">Loading…</p> : photos.length === 0 ? <p className="muted">No photos on this job's cards for these dates. Photos are added on a card's Diary & photos tab.</p> : (
+      {photos === null ? <p className="muted">Loading…</p> : photos.length === 0 ? (err ? null : <p className="muted">No photos on {all ? 'any' : "this job's"} cards for these dates. Photos are added on a card's Diary & photos tab.</p>) : (
         Object.entries(byDay).map(([d, list]) => (
           <div key={d} className="stack tight">
             <h3>{niceDate(d)}</h3>
@@ -69,7 +86,7 @@ function Photos({ job }) {
               {list.map((p) => (
                 <button key={p.id} className="photo-tile" onClick={() => setBig(p)}>
                   <img src={p.url} alt={p.caption || 'Job photo'} loading="lazy" />
-                  <span>{p.caption || p.foreman_name}</span>
+                  <span>{all ? `${p.job_number} · ` : ''}{p.caption || p.foreman_name}</span>
                 </button>
               ))}
             </div>
@@ -77,7 +94,7 @@ function Photos({ job }) {
         ))
       )}
       {big && (
-        <Modal title={`${niceDate(big.work_date)} · ${big.foreman_name}`} onClose={() => setBig(null)} wide>
+        <Modal title={`${all ? `${big.job_number} · ` : ''}${niceDate(big.work_date)} · ${big.foreman_name}`} onClose={() => setBig(null)} wide>
           <img src={big.url} alt={big.caption || 'Job photo'} className="photo-big" />
           {big.caption && <p>{big.caption}</p>}
           <p className="small muted">Added {niceTime(big.created_at)}{big.uploaded_by ? ` by ${big.uploaded_by}` : ''} · <Link to={`/card/${big.card_id}`}>open the card</Link> · <a href={big.url} target="_blank" rel="noreferrer">full size</a></p>
@@ -89,24 +106,41 @@ function Photos({ job }) {
 
 function Docs({ job }) {
   const { isOffice } = useSession();
+  const all = isAll(job);
   const [docs, setDocs] = useState(null);
   const [err, setErr] = useState('');
   const [adding, setAdding] = useState(false);
+  const [tick, setTick] = useState(0);
+  const load = () => setTick((n) => n + 1);
 
-  const load = () => callFn('docs', 'GET', `?job_number=${encodeURIComponent(job.job_number)}`).then((r) => setDocs(r.docs), (e) => { setErr(e.message); setDocs([]); });
-  useEffect(() => { setDocs(null); setErr(''); load(); }, [job.job_number]);
+  useEffect(() => {
+    let live = true;
+    setDocs(null); setErr('');
+    callFn('docs', 'GET', `?job_number=${encodeURIComponent(job.job_number)}`)
+      .then((r) => {
+        if (!Array.isArray(r.docs)) throw new Error('The document service sent an unexpected answer. Try again.');
+        if (live) setDocs(r.docs);
+      })
+      .catch((e) => { if (live) { setErr(e.message); setDocs([]); } });
+    return () => { live = false; };
+  }, [job.job_number, tick]);
 
   async function remove(d) {
     if (!window.confirm(`Delete "${d.name}"?`)) return;
     try { await callFn('docs', 'DELETE', `?id=${d.id}`); load(); } catch (e) { setErr(e.message); }
   }
-  const groups = (docs || []).reduce((m, d) => ((m[d.category || 'Other'] ||= []).push(d), m), {});
+  const groups = (docs || []).reduce((m, d) => {
+    const g = all ? `${d.job_number}${d.job_name ? ` · ${d.job_name}` : ''}` : d.category || 'Other';
+    (m[g] ||= []).push(d);
+    return m;
+  }, {});
 
   return (
     <div className="stack">
-      {isOffice && <div><button className="btn primary" onClick={() => setAdding(true)}>+ Add documents</button></div>}
+      {isOffice && !all && <div><button className="btn primary" onClick={() => setAdding(true)}>+ Add documents</button></div>}
+      {isOffice && all && <p className="small muted">Pick one job to add documents.</p>}
       <ErrorNote error={err} />
-      {docs === null ? <p className="muted">Loading…</p> : docs.length === 0 ? <p className="muted">No documents on this job yet.{isOffice ? '' : ' The office adds them.'}</p> : (
+      {docs === null ? <p className="muted">Loading…</p> : docs.length === 0 ? (err ? null : <p className="muted">No documents on {all ? 'any job' : 'this job'} yet.{isOffice ? '' : ' The office adds them.'}</p>) : (
         Object.entries(groups).map(([g, list]) => (
           <div key={g} className="stack tight">
             <h3>{g}</h3>
@@ -115,7 +149,7 @@ function Docs({ job }) {
                 <li key={d.id}>
                   <div>
                     <a href={d.url} target="_blank" rel="noreferrer"><b>{d.name}</b></a>
-                    <div className="small muted">{fileSize(d.size_bytes)} · {niceTime(d.created_at)}{d.uploaded_by ? ` · ${d.uploaded_by}` : ''}{d.note ? ` · ${d.note}` : ''}</div>
+                    <div className="small muted">{all && d.category ? `${d.category} · ` : ''}{fileSize(d.size_bytes)} · {niceTime(d.created_at)}{d.uploaded_by ? ` · ${d.uploaded_by}` : ''}{d.note ? ` · ${d.note}` : ''}</div>
                   </div>
                   <div className="actions">
                     <a className="btn small" href={d.download_url}>Download</a>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import Papa from 'papaparse';
+import { COST_FIELDS, DEFAULT_COST_FORMAT, checkFormat } from '../lib/costExport.js';
 import { db, must, friendly } from '../lib/supabase.js';
 import { useSession } from '../lib/session.jsx';
 import { niceDate } from '../lib/dates.js';
@@ -172,6 +173,26 @@ export const RATE_TABLES = {
       { k: 'hourly_rate', label: 'Rate per hour', type: 'num', req: true },
     ],
   },
+  tm_employee_rate: {
+    label: 'T&M employee rates', key: 'sheet_id,employee_id', order: 'created_at', officeEdit: true,
+    help: 'Billing rate per hour for one person on a rate sheet. It is used instead of the pay class T&M rate on change orders and T&M tickets. The office can keep these.',
+    fields: [
+      { k: 'sheet_id', label: 'Rate sheet', type: 'ref', ref: 'tm_rate_sheet', refKey: 'name', csv: 'rate_sheet', req: true },
+      { k: 'employee_id', label: 'Employee', type: 'ref', ref: 'employee', refKey: 'employee_no', csv: 'employee_no', req: true },
+      { k: 'hourly_rate', label: 'Rate per hour', type: 'num', req: true },
+      { k: 'note', label: 'Note' },
+    ],
+  },
+  material_rate: {
+    label: 'Material costs', key: 'material_id,effective_from', order: 'effective_from',
+    help: 'Cost per unit of each material for the cost export. Add a new row with a later start date when the cost changes. A cost the office types on a line in Cost export wins over this.',
+    fields: [
+      { k: 'material_id', label: 'Material', type: 'ref', ref: 'material', refKey: 'code', csv: 'material_code', req: true },
+      { k: 'effective_from', label: 'Starts', type: 'date' },
+      { k: 'unit_cost', label: 'Cost per unit', type: 'num', req: true },
+      { k: 'note', label: 'Note' },
+    ],
+  },
 };
 
 const SECTIONS = [
@@ -241,7 +262,7 @@ async function loadRefMaps(cfg) {
   return out;
 }
 
-function TableAdmin({ name, cfg }) {
+export function TableAdmin({ name, cfg, readOnly = false }) {
   const [q, setQ] = useState('');
   const [job, setJob] = useState('');
   const [edit, setEdit] = useState(null);
@@ -265,9 +286,12 @@ function TableAdmin({ name, cfg }) {
       <div className="filter-row">
         <input className="grow" placeholder={`Search ${cfg.label.toLowerCase()}`} value={q} onChange={(e) => setQ(e.target.value)} />
         {cfg.byJob && <input placeholder="Job number" value={job} onChange={(e) => setJob(e.target.value)} style={{ maxWidth: 140 }} />}
-        <button className="btn small" onClick={() => setEdit({})}>+ Add</button>
-        <button className="btn small primary" onClick={() => setImporting(true)}>Import CSV</button>
-        <button className="btn small ghost" onClick={template}>CSV template</button>
+        {!readOnly && <>
+          <button className="btn small" onClick={() => setEdit({})}>+ Add</button>
+          <button className="btn small primary" onClick={() => setImporting(true)}>Import CSV</button>
+          <button className="btn small ghost" onClick={template}>CSV template</button>
+        </>}
+        {readOnly && <span className="small muted">View only. An admin changes these in Setup → Rates.</span>}
       </div>
       <p className="muted small">Rows marked <span className="tag">test</span> are fake sample data. Rows from a later Viewpoint / HeavyJob feed will show their source.</p>
       <ErrorNote error={data.error} />
@@ -280,7 +304,7 @@ function TableAdmin({ name, cfg }) {
                 <tr key={r.id} className={r.active === false ? 'dim' : ''}>
                   {cfg.fields.map((f) => <td key={f.k} className={f.type === 'num' ? 'num' : ''}>{String(display(f, r, data.data.refs))}</td>)}
                   <td><span className={`tag ${r.source === 'test' ? 'warn' : ''}`}>{r.source}</span></td>
-                  <td><button className="btn small" onClick={() => setEdit(r)}>Edit</button></td>
+                  <td>{!readOnly && <button className="btn small" onClick={() => setEdit(r)}>Edit</button>}</td>
                 </tr>
               ))}
             </tbody>
@@ -653,9 +677,22 @@ function Settings() {
   const { reload } = useSession();
   const data = useLoad(async () => Object.fromEntries(must(await db.from('setting').select('*')).map((r) => [r.key, r.value])), []);
   const [fmt, setFmt] = useState('');
+  const [costFmt, setCostFmt] = useState('');
   const [err, setErr] = useState('');
   const [ok, setOk] = useState('');
-  useEffect(() => { if (data.data) setFmt(JSON.stringify(data.data.payroll_format, null, 2)); }, [data.data]);
+  useEffect(() => {
+    if (!data.data) return;
+    setFmt(JSON.stringify(data.data.payroll_format, null, 2));
+    setCostFmt(JSON.stringify(data.data.cost_export_format || DEFAULT_COST_FORMAT, null, 2));
+  }, [data.data]);
+  function saveCostFmt() {
+    try {
+      const v = JSON.parse(costFmt);
+      const problem = checkFormat(v);
+      if (problem) throw new Error(problem);
+      put('cost_export_format', v);
+    } catch (e) { setErr(`Cost export layout: ${e.message}`); }
+  }
 
   async function put(key, value) {
     setErr(''); setOk('');
@@ -686,6 +723,10 @@ function Settings() {
       <p className="muted small">JSON. Set <code>delimiter</code>, <code>header</code> (true/false), <code>date_format</code> (e.g. MM/DD/YYYY or YYYY-MM-DD), <code>extension</code>, and <code>columns</code> in order. Each column has a <code>header</code> and either a <code>field</code> ({FIELDS_HELP}) or a fixed <code>value</code>. Match this to the Viewpoint timecard import once payroll confirms the layout.</p>
       <textarea className="mono" rows={18} value={fmt} onChange={(e) => setFmt(e.target.value)} />
       <div className="actions"><button className="btn primary" onClick={saveFmt}>Save layout</button></div>
+      <h2>Cost export layout</h2>
+      <p className="muted small">JSON, same idea as the payroll layout, for Cost export. <code>group_by</code> is <code>job_cost_code</code> or <code>job_cost_code_day</code>. Each column has a <code>header</code> and either a <code>field</code> ({COST_FIELDS.join(', ')}) or a fixed <code>value</code>. Dates use <code>date_format</code>.</p>
+      <textarea className="mono" rows={18} value={costFmt} onChange={(e) => setCostFmt(e.target.value)} />
+      <div className="actions"><button className="btn primary" onClick={saveCostFmt}>Save cost layout</button></div>
       <ErrorNote error={err} />
       {ok && <p className="ok">{ok}</p>}
     </section>

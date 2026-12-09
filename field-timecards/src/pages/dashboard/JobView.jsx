@@ -64,7 +64,7 @@ export default function JobView({ weekStart }) {
   return (
     <section className="panel stack job-view">
       <div className="sub-head">
-        <h2>Jobs: hours and quantities</h2>
+        <h3>Labor and equipment hours and quantities by job and cost code</h3>
         <button className="btn small" onClick={csv} disabled={!jobs.length}>CSV</button>
       </div>
       <div className="filter-row">

@@ -29,14 +29,26 @@ export default async (req) => {
 
   try {
     if (req.method === 'GET') {
+      // One job's documents, or every job's ("all"), newest jobs first.
       const job = url.searchParams.get('job_number');
       if (!job) return json(400, { error: 'job_number required' });
-      const { data: rows, error } = await user.from('job_doc').select('*').eq('job_number', job).order('category').order('name');
+      let q = user.from('job_doc').select('*');
+      q = job === 'all' ? q.order('job_number', { ascending: false }) : q.eq('job_number', job);
+      const { data: rows, error } = await q.order('category').order('name').limit(500);
       if (error) return json(403, { error: error.message });
+      if (!rows?.length) return json(200, { docs: [] });
+      const names = {};
+      if (job === 'all') {
+        const { data: jobs } = await user.from('v_jobs').select('job_number,job_name').in('job_number', [...new Set(rows.map((r) => r.job_number))]);
+        for (const j of jobs || []) names[j.job_number] = j.job_name;
+      }
+      const paths = rows.map((r) => r.storage_path);
+      const { data: view, error: vErr } = await store.createSignedUrls(paths, 3600);
+      if (vErr) return json(500, { error: vErr.message });
+      const viewBy = Object.fromEntries((view || []).map((x) => [x.path, x.signedUrl]));
       const docs = await Promise.all(rows.map(async (r) => {
         const { data } = await store.createSignedUrl(r.storage_path, 3600, { download: r.name });
-        const { data: view } = await store.createSignedUrl(r.storage_path, 3600);
-        return { ...r, url: view?.signedUrl, download_url: data?.signedUrl };
+        return { ...r, job_name: names[r.job_number] || null, url: viewBy[r.storage_path] || null, download_url: data?.signedUrl || null };
       }));
       return json(200, { docs });
     }

@@ -7,6 +7,7 @@ import { db, must } from '../lib/supabase.js';
 import { today, addDays, niceDate, niceTime, weekStartOf } from '../lib/dates.js';
 import { describe } from '../lib/audit.js';
 import { Status, useLoad, ErrorNote } from '../components/ui.jsx';
+import { lookupCards, CardRef } from '../lib/cardLinks.jsx';
 import { n2 } from './reports/kit.jsx';
 
 // Office landing page: what needs attention today.
@@ -28,7 +29,11 @@ export default function Dashboard() {
     .gte('work_date', wk).lte('work_date', d).limit(5000)), [wk]);
   const unmatched = useLoad(async () => must(await db.from('v_crew_job_suggest').select('crew_job,match_state')
     .in('match_state', ['suggested', 'choose', 'no_match'])), []);
-  const activity = useLoad(async () => must(await db.from('audit_log').select('*').order('at', { ascending: false }).limit(12)), []);
+  const activity = useLoad(async () => {
+    const rows = must(await db.from('audit_log').select('*').order('at', { ascending: false }).limit(12));
+    const cards = await lookupCards(rows);
+    return rows.map((r) => ({ ...r, card: cards[r.card_id] }));
+  }, []);
 
   const missing = (sched.data || []).filter((r) => r.card_count === 0);
   const missingToday = missing.filter((r) => r.work_date === d);
@@ -51,6 +56,11 @@ export default function Dashboard() {
           <Link className="btn primary" to="/new">+ New card</Link>
         </div>
       </div>
+      <nav className="dash-jump" aria-label="Dashboard sections">
+        <a href="#needs-attention" onClick={jump('needs-attention')}>Needs attention</a>
+        <a href="#jobs" onClick={jump('jobs')}>Hours and quantities by job</a>
+        <a href="#activity" onClick={jump('activity')}>Recent activity</a>
+      </nav>
       <ErrorNote error={sched.error || open.error || week.error || unmatched.error || activity.error} />
 
       <div className="stats">
@@ -61,9 +71,10 @@ export default function Dashboard() {
         <Stat label="Drafts older than yesterday" value={oldDrafts.length} bad={oldDrafts.length > 0} to="/cards?status=draft" />
         <Stat label={`Labor hours since ${niceDate(wk)}`} value={n2(wkLabor)} />
         <Stat label="Equipment hours" value={n2(wkEquip)} />
-        <Stat label="Jobs with cards this week" value={wkJobs} />
+        <Stat label="Jobs with cards this week" value={wkJobs} onClick={jump('jobs')} />
       </div>
 
+      <h2 className="dash-section" id="needs-attention">Needs attention</h2>
       <div className="two-col">
         <section className="panel">
           <h2>Scheduled with no card</h2>
@@ -98,23 +109,25 @@ export default function Dashboard() {
           </section>
         )}
 
-        <section className="panel">
-          <h2>Recent activity</h2>
-          {(activity.data || []).length === 0 ? <p className="muted">Nothing yet.</p> : (
-            <ul className="list">
-              {activity.data.map((a) => (
-                <li key={a.id}>
-                  <div className="small">{describe(a)}
-                    <div className="muted">{niceTime(a.at)} · {a.actor || 'system'}{a.card_id ? <> · <Link to={`/card/${a.card_id}`}>card</Link></> : ''}</div></div>
-                </li>
-              ))}
-            </ul>
-          )}
-          <Link to="/activity" className="small">All activity</Link>
-        </section>
       </div>
 
+      <h2 className="dash-section" id="jobs">Hours and quantities by job</h2>
       <JobView weekStart={wk} />
+
+      <h2 className="dash-section" id="activity">Recent activity</h2>
+      <section className="panel">
+        {(activity.data || []).length === 0 ? <p className="muted">Nothing yet.</p> : (
+          <ul className="list">
+            {activity.data.map((a) => (
+              <li key={a.id}>
+                <div className="small">{describe(a)}
+                  <div className="muted">{niceTime(a.at)} · {a.actor || 'system'}{a.card_id ? <> · <CardRef id={a.card_id} card={a.card} text="card" /></> : ''}</div></div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Link to="/activity" className="small">All activity</Link>
+      </section>
     </div>
   );
 }
@@ -163,8 +176,15 @@ function NoCardGroup({ id, title, date, rows, schedLink }) {
   );
 }
 
-function Stat({ label, value, bad, to }) {
+// Scroll to a dashboard section without changing the route.
+const jump = (id) => (e) => {
+  e.preventDefault();
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
+function Stat({ label, value, bad, to, onClick }) {
   const body = <><b>{value}</b><span>{label}</span></>;
+  if (onClick) return <a href="#jobs" onClick={onClick} className="stat">{body}</a>;
   return to ? <Link to={to} className={`stat${bad ? ' bad' : ''}`}>{body}</Link> : <div className="stat">{body}</div>;
 }
 

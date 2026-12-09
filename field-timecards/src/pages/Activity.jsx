@@ -5,6 +5,7 @@ import { today, addDays, niceTime, niceDate, easternMidnight } from '../lib/date
 import { describe, changes, TABLE_LABEL } from '../lib/audit.js';
 import { toCsv, download } from '../lib/csv.js';
 import { JobPicker, ErrorNote } from '../components/ui.jsx';
+import { lookupCards, cardLabel, CardRef } from '../lib/cardLinks.jsx';
 
 const PAGE = 200;
 const AREAS = [
@@ -50,18 +51,16 @@ export default function Activity() {
     if (area === 'status') list = list.filter((r) => r.before?.status !== r.after?.status);
     setRows((r) => (offset ? [...(r || []), ...list] : list));
     setMore(data.length === PAGE);
-    const need = [...new Set(list.map((r) => r.card_id).filter((id) => id && !cards[id]))];
-    if (need.length) {
-      const { data: cs } = await db.from('time_card').select('id,job_number,work_date,foreman_name').in('id', need.slice(0, 300));
-      if (cs) setCards((m) => ({ ...m, ...Object.fromEntries(cs.map((c) => [c.id, c])) }));
-    }
+    const found = await lookupCards(list, cards);
+    if (Object.keys(found).length) setCards((m) => ({ ...m, ...found }));
   }
 
   useEffect(() => { setRows(null); load(0); }, [from, to, job?.job_number, area]);
 
   const cardText = (r) => {
     const c = cards[r.card_id] || (r.table_name === 'time_card' ? (r.after || r.before) : null);
-    return c ? `${c.job_number} · ${niceDate(c.work_date)} · ${c.foreman_name}` : '';
+    const label = cardLabel(c);
+    return cards[r.card_id]?.deleted ? `${label ? `${label} ` : ''}(deleted)` : label;
   };
 
   function csv() {
@@ -102,7 +101,7 @@ export default function Activity() {
                     <td className="nowrap">{niceTime(r.at)}</td>
                     <td>{r.actor}</td>
                     <td>{describe(r)}</td>
-                    <td>{r.card_id ? <Link to={`/card/${r.card_id}`}>{cardText(r) || 'open card'}</Link> : <span className="muted">{TABLE_LABEL[r.table_name] ? '' : r.table_name}</span>}</td>
+                    <td>{r.card_id ? <CardRef id={r.card_id} card={cards[r.card_id]} text={cardText(r)} /> : <span className="muted">{TABLE_LABEL[r.table_name] ? '' : r.table_name}</span>}</td>
                     <td className="small">{changes(r).slice(0, 8).map((c, i) => <div key={i}>{c}</div>)}</td>
                   </tr>
                 ))}
