@@ -69,7 +69,7 @@ export function planSync(list, existing, incoming, opt) {
     const ext = String(raw.external_id).trim();
     const k = normKey(raw[key]);
     if (seenExt.has(ext)) { issue(raw, 'Source id appears twice; later row skipped'); continue; }
-    if (seenKey.has(k)) { issue(raw, `${key} appears twice; later row skipped`); continue; }
+    if (seenKey.has(k)) { issue(raw, `${key} ${raw[key]} appears twice (for example in two companies); later row skipped`); continue; }
 
     // Build the row in table columns: owned columns plus resolved lookups.
     const row = {};

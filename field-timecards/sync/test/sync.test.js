@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runSync, planSync } from '../engine.js';
-import { createViewpointAdapter, mapViewpoint, NotConfigured } from '../viewpoint.js';
+import { createViewpointAdapter, mapViewpoint, makeMappers, normalizeSettings, settingsProblems, NotConfigured } from '../viewpoint.js';
 import { fakeViewpointClient } from './fakeViewpoint.js';
 
 // In-memory store with the same interface as the database store.
@@ -23,7 +23,7 @@ function memoryStore(seed = {}) {
   };
 }
 
-const settings = { prCompany: 1, emCompany: 1, vendorGroup: 1 };
+const settings = { settings: { pr_companies: [1], em_companies: [1], vendor_groups: [1] } };
 const fixed = () => new Date('2026-12-12T12:00:00Z');
 
 test('maps Viewpoint records to field columns', () => {
@@ -128,4 +128,55 @@ test('an adapter without a connection fails cleanly and logs the run', async () 
   assert.match(res.error, /not set up/);
   assert.equal(store.runs[0].status, 'failed');
   assert.equal(store.writes.length, 0);
+});
+
+test('pay class code format comes from the setting', async () => {
+  const rec = { PRCo: 1, Employee: 1, FirstName: 'A', LastName: 'B', ActiveYN: 'Y', Craft: 'OPR ', Class: '1', PRDept: '10' };
+  assert.equal(makeMappers({ pay_class_code: 'class' }).employee(rec).pay_class_code, '1');
+  assert.equal(makeMappers({ pay_class_code: 'craft' }).employee(rec).pay_class_code, 'OPR');
+  assert.equal(makeMappers({ pay_class_separator: '.' }).employee(rec).pay_class_code, 'OPR.1');
+  assert.equal(makeMappers({ pay_class_code: 'nonsense' }).employee(rec).pay_class_code, 'OPR-1', 'unknown format falls back to craft-class');
+
+  // employees still find their pay class when the format changes
+  const store = memoryStore();
+  const st = { ...settings.settings, pay_class_code: 'class' };
+  await runSync({ adapter: createViewpointAdapter({ client: fakeViewpointClient(), settings: st }), store, lists: ['department', 'pay_class', 'employee'] });
+  const lee = store.tables.employee.find((e) => e.employee_no === '9002');
+  assert.equal(store.tables.pay_class.find((p) => p.id === lee.pay_class_id).code, '2');
+
+  // switching format later renames the same rows in place (matched by source id)
+  const ids = store.tables.pay_class.map((p) => p.id).sort();
+  const res = await runSync({ adapter: createViewpointAdapter({ client: fakeViewpointClient(), settings: settings.settings }), store, lists: ['pay_class'] });
+  assert.equal(res.counts.pay_class.changed, 2);
+  assert.deepEqual(store.tables.pay_class.map((p) => p.id).sort(), ids);
+  assert.deepEqual(store.tables.pay_class.map((p) => p.code).sort(), ['LAB-2', 'OPR-1']);
+});
+
+test('reads every company in the setting; a key shared by two companies is reported', async () => {
+  const client = fakeViewpointClient();
+  client.data.PREH.push(
+    { PRCo: 2, Employee: 7001, FirstName: 'Kim', LastName: 'Second', ActiveYN: 'Y', Craft: 'OPR', Class: '1', PRDept: '10' },
+    { PRCo: 2, Employee: 9001, FirstName: 'Other', LastName: 'Person', ActiveYN: 'Y', Craft: 'OPR', Class: '1', PRDept: '10' },
+  );
+  client.data.EMEM.push({ EMCo: 5, Equipment: 'T-500', Description: 'Test Mill', Category: 'MILL', Status: 'A', Type: 'E' });
+  const store = memoryStore();
+  const st = { pr_companies: '1, 2', em_companies: [1, 5], vendor_groups: ['1'] };
+  const res = await runSync({ adapter: createViewpointAdapter({ client, settings: st }), store });
+  assert.deepEqual(client.calls.filter((c) => c.resource === 'PREH').map((c) => c.params.company), ['1', '2']);
+  assert.equal(res.counts.employee.added, 4);
+  assert.equal(res.counts.employee.skipped, 1);
+  assert.match(res.issues.find((i) => i.list === 'employee').problem, /9001 appears twice/);
+  assert.equal(store.tables.employee.find((e) => e.employee_no === '9001').external_id, '1:9001', 'first company wins');
+  assert.equal(store.tables.employee.find((e) => e.employee_no === '7001').external_id, '2:7001');
+  assert.equal(res.counts.equipment.added, 4);
+});
+
+test('settings are cleaned up and missing companies are named', async () => {
+  assert.deepEqual(normalizeSettings({ pr_companies: ' 1,2 ;2', em_companies: null, extra: 1 }), {
+    pay_class_code: 'craft-class', pay_class_separator: '-', pr_companies: ['1', '2'], em_companies: [], vendor_groups: [],
+  });
+  assert.deepEqual(settingsProblems({ pr_companies: [1] }), ['Set at least one EM company.', 'Set at least one AP vendor group.']);
+  assert.deepEqual(settingsProblems(settings.settings), []);
+  const adapter = createViewpointAdapter({ client: fakeViewpointClient(), settings: { pr_companies: [1] } });
+  await assert.rejects(adapter.fetchList('equipment'), /No Viewpoint company is set for equipment/);
 });
