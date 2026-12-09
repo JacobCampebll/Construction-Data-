@@ -1,4 +1,8 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useSession } from '../lib/session.jsx';
+import JobView from './dashboard/JobView.jsx';
+import './dashboard/dashboard.css';
 import { db, must } from '../lib/supabase.js';
 import { today, addDays, niceDate, niceTime, weekStartOf } from '../lib/dates.js';
 import { describe } from '../lib/audit.js';
@@ -9,7 +13,10 @@ import { n2 } from './reports/kit.jsx';
 export default function Dashboard() {
   const d = today();
   const yest = addDays(d, -1);
-  const wk = weekStartOf(d);
+  const { isAdmin, weekStart } = useSession();
+  const wk = weekStartOf(d, weekStart);
+  // Office users cannot open Setup; they match schedule names on their own page.
+  const schedLink = (name) => `${isAdmin ? '/admin?tab=schedjobs' : '/schedule-jobs'}${name ? `${isAdmin ? '&' : '?'}q=${encodeURIComponent(name)}` : ''}`;
 
   const sched = useLoad(async () => must(await db.from('v_schedule_status').select('*').gte('work_date', yest).lte('work_date', d)
     .order('work_date', { ascending: false }).order('foreman_name')), [d]);
@@ -24,6 +31,8 @@ export default function Dashboard() {
   const activity = useLoad(async () => must(await db.from('audit_log').select('*').order('at', { ascending: false }).limit(12)), []);
 
   const missing = (sched.data || []).filter((r) => r.card_count === 0);
+  const missingToday = missing.filter((r) => r.work_date === d);
+  const missingYest = missing.filter((r) => r.work_date === yest);
   const rows = open.data || [];
   const submitted = rows.filter((c) => c.status === 'submitted');
   const rejected = rows.filter((c) => c.status === 'rejected');
@@ -45,7 +54,8 @@ export default function Dashboard() {
       <ErrorNote error={sched.error || open.error || week.error || unmatched.error || activity.error} />
 
       <div className="stats">
-        <Stat label="No card (today + yesterday)" value={missing.length} bad={missing.length > 0} to="/reports?r=status" />
+        <Stat label="No card today" value={missingToday.length} bad={missingToday.length > 0} to="/reports?r=status" />
+        <Stat label="No card yesterday" value={missingYest.length} bad={missingYest.length > 0} to="/reports?r=status" />
         <Stat label="Waiting for approval" value={submitted.length} to="/cards?status=submitted" />
         <Stat label="Rejected" value={rejected.length} bad={rejected.length > 0} to="/cards?status=rejected" />
         <Stat label="Drafts older than yesterday" value={oldDrafts.length} bad={oldDrafts.length > 0} to="/cards?status=draft" />
@@ -57,16 +67,11 @@ export default function Dashboard() {
       <div className="two-col">
         <section className="panel">
           <h2>Scheduled with no card</h2>
-          {sched.data === undefined ? <p className="muted">Loading…</p> : missing.length === 0 ? <p className="muted">Every scheduled foreman has a card for today and yesterday.</p> : (
-            <ul className="list">
-              {missing.map((r) => (
-                <li key={`${r.work_date}-${r.foreman_key}`}>
-                  <div><b>{r.foreman_name}</b> <span className="muted small">{niceDate(r.work_date)}{r.superintendent_code ? ` · ${r.superintendent_code}` : ''}</span>
-                    <div className="small muted">{r.scheduled_job_numbers?.length ? r.scheduled_job_numbers.join(', ') : r.scheduled_jobs}</div></div>
-                  <Link className="btn small" to={`/new?date=${r.work_date}&foreman=${encodeURIComponent(r.foreman_key)}${r.scheduled_job_numbers?.length === 1 ? `&job=${r.scheduled_job_numbers[0]}` : ''}`}>Start card</Link>
-                </li>
-              ))}
-            </ul>
+          {sched.loading ? <p className="muted">Loading…</p> : (
+            <>
+              <NoCardGroup id="today" title="Today" date={d} rows={missingToday} schedLink={schedLink} />
+              <NoCardGroup id="yesterday" title="Yesterday" date={yest} rows={missingYest} schedLink={schedLink} />
+            </>
           )}
         </section>
 
@@ -89,7 +94,7 @@ export default function Dashboard() {
           <section className="panel">
             <h2>Schedule jobs to confirm</h2>
             <p className="small muted">{unmatched.data.length} crew schedule job name{unmatched.data.length === 1 ? '' : 's'} not tied to a job number yet. Until they are, the no-card check can't tell which job a crew was on.</p>
-            <Link className="btn small" to="/admin?tab=schedjobs">Confirm schedule jobs</Link>
+            <Link className="btn small" to={schedLink()}>Confirm schedule jobs</Link>
           </section>
         )}
 
@@ -108,6 +113,52 @@ export default function Dashboard() {
           <Link to="/activity" className="small">All activity</Link>
         </section>
       </div>
+
+      <JobView weekStart={wk} />
+    </div>
+  );
+}
+
+// A schedule part with no job number yet (not "not a job").
+const unmatched = (j) => !j.job_number && j.match_state !== 'not_a_job';
+
+// One day of "scheduled with no card". The open/closed choice is remembered on this device.
+function NoCardGroup({ id, title, date, rows, schedLink }) {
+  const key = `dash.nocard.${id}`;
+  const [open, setOpen] = useState(() => localStorage.getItem(key) !== 'closed');
+  const toggle = () => { localStorage.setItem(key, open ? 'closed' : 'open'); setOpen(!open); };
+  const needMatch = rows.filter((r) => (r.scheduled_job_list || []).some(unmatched)).length;
+  return (
+    <div className="nocard-group">
+      <button className="group-head" aria-expanded={open} onClick={toggle}>
+        <span className="caret">{open ? '▾' : '▸'}</span>
+        <b>{title}</b> <span className="muted small">{niceDate(date)}</span>
+        <span className={`count ${rows.length ? 'bad' : ''}`}>{rows.length}</span>
+        {needMatch > 0 && <span className="tag warn">{needMatch} need a job match</span>}
+      </button>
+      {open && (rows.length === 0 ? <p className="muted small group-empty">Every scheduled foreman has a card.</p> : (
+        <ul className="list">
+          {rows.map((r) => {
+            const parts = r.scheduled_job_list || [];
+            const bad = parts.filter(unmatched);
+            return (
+              <li key={`${r.work_date}-${r.foreman_key}`} className={bad.length ? 'unmatched-row' : ''}>
+                <div>
+                  <b>{r.foreman_name}</b>{r.superintendent_code ? <span className="muted small"> · {r.superintendent_code}</span> : null}
+                  <div className="sched-parts">
+                    {parts.length === 0 ? <span className="small muted">{r.scheduled_jobs}</span> : parts.map((j, i) => (
+                      unmatched(j)
+                        ? <Link key={i} className="sched-part unmatched" to={schedLink(j.text)} title="No job number for this schedule name. Match it in Schedule jobs.">⚠ {j.text} · match job</Link>
+                        : <span key={i} className="sched-part" title={j.text}>{j.job_number || j.text}</span>
+                    ))}
+                  </div>
+                </div>
+                <Link className="btn small" to={`/new?date=${r.work_date}&foreman=${encodeURIComponent(r.foreman_key)}${r.scheduled_job_numbers?.length === 1 ? `&job=${r.scheduled_job_numbers[0]}` : ''}`}>Start card</Link>
+              </li>
+            );
+          })}
+        </ul>
+      ))}
     </div>
   );
 }

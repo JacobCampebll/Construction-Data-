@@ -1,0 +1,19 @@
+/* Dashboard: collapsible groups, unmatched schedule names, job view */
+.group-head { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line); padding: .5rem 0; font: inherit; text-align: left; cursor: pointer; color: inherit; }
+.group-head:hover { color: var(--brand); }
+.group-head .caret { width: 1rem; color: var(--muted); }
+.group-head .count { min-width: 1.6rem; text-align: center; font-weight: 700; font-size: .8rem; border-radius: 999px; padding: .05rem .45rem; background: #eef2f5; }
+.group-head .count.bad { background: #fde2e1; color: var(--bad); }
+.nocard-group + .nocard-group { margin-top: .4rem; }
+.group-empty { margin: .4rem 0 .2rem 1.45rem; }
+.sched-parts { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .2rem; }
+.sched-part { font-size: .78rem; background: #eef2f5; border-radius: 4px; padding: .05rem .4rem; }
+.sched-part.unmatched { background: #fff1d6; color: #8a4b00; border: 1px solid #f0b85a; font-weight: 600; text-decoration: none; }
+.sched-part.unmatched:hover { background: #ffe3ad; }
+li.unmatched-row { border-left: 4px solid #f0a530; padding-left: .5rem; background: #fffaf0; }
+.job-view .job-block { border-bottom: 1px solid var(--line); }
+.job-view .job-block .group-head { border-bottom: 0; }
+.job-view .job-name { color: var(--muted); }
+.job-view .job-sums { margin-left: auto; color: var(--muted); }
+.job-view .job-block .grid-scroll { padding: 0 0 .6rem 1.45rem; }
+@media (max-width: 560px) { .job-view .job-sums { margin-left: 1.45rem; width: 100%; } }
