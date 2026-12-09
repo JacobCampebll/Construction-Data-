@@ -9,6 +9,7 @@ import { describe } from '../lib/audit.js';
 import { Status, useLoad, ErrorNote } from '../components/ui.jsx';
 import { lookupCards, CardRef } from '../lib/cardLinks.jsx';
 import { n2 } from './reports/kit.jsx';
+import { Spinner } from '../components/hj/Feedback.jsx';
 
 // Office landing page: what needs attention today.
 export default function Dashboard() {
@@ -78,7 +79,7 @@ export default function Dashboard() {
       <div className="two-col">
         <section className="panel">
           <h2>Scheduled with no card</h2>
-          {sched.loading ? <p className="muted">Loading…</p> : (
+          {sched.loading ? <Spinner /> : (
             <>
               <NoCardGroup id="today" title="Today" date={d} rows={missingToday} schedLink={schedLink} />
               <NoCardGroup id="yesterday" title="Yesterday" date={yest} rows={missingYest} schedLink={schedLink} />
@@ -189,7 +190,7 @@ function Stat({ label, value, bad, to, onClick }) {
 }
 
 function CardRows({ list, empty, showReason }) {
-  if (!list) return <p className="muted">Loading…</p>;
+  if (!list) return <Spinner />;
   if (list.length === 0) return <p className="muted">{empty}</p>;
   return (
     <ul className="list">

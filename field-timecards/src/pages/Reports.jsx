@@ -10,36 +10,10 @@ import { dailyReportPdf, showPdf } from '../lib/pdf.js';
 import { today, addDays, weekStartOf, weekDays, dayLabel, niceDate } from '../lib/dates.js';
 import { hrs, qty, toCsv, download } from '../lib/csv.js';
 import { JobPicker, ErrorNote, PdfReady } from '../components/ui.jsx';
+import { REPORTS } from '../lib/reportList.js';
+import ReportSheet, { ReportTemplateBar } from '../components/hj/ReportSheet.jsx';
+import { Spinner } from '../components/hj/Feedback.jsx';
 
-const REPORTS = [
-  ['Time cards', [
-    ['status', 'Time card status (schedule vs cards)', true],
-    ['history', 'Time card history'],
-    ['signatures', 'Signatures (crew sign-off)'],
-    ['daily', 'Daily report PDF'],
-  ]],
-  ['Jobs', [
-    ['job', 'Job summary'],
-    ['end', 'End of job review'],
-    ['cc', 'Cost code progress'],
-    ['ccdetail', 'Cost code detail'],
-    ['production', 'Production analysis'],
-    ['tag', 'By tag'],
-  ]],
-  ['Hours', [
-    ['emp', 'Weekly employee hours'],
-    ['eq', 'Weekly equipment hours'],
-    ['empdetail', 'Employee detail'],
-    ['eqdetail', 'Equipment detail'],
-  ]],
-  ['Materials', [
-    ['matsubs', 'Materials & subs'],
-  ]],
-  ['Cost (office only)', [
-    ['cost', 'Job cost detail', true],
-    ['unitcost', 'Cost per unit by cost code', true],
-  ]],
-];
 
 export default function Reports() {
   const { isOffice } = useSession();
@@ -50,17 +24,10 @@ export default function Reports() {
   const label = list.flatMap(([, items]) => items).find(([k]) => k === tab)?.[1];
   return (
     <div className="page">
-      <div className="page-head report-head">
-        <h1>Reports</h1>
-        <label className="report-pick">
-          <select value={tab} onChange={(e) => setParams({ r: e.target.value })}>
-            {list.map(([g, items]) => (
-              <optgroup key={g} label={g}>{items.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</optgroup>
-            ))}
-          </select>
-        </label>
-      </div>
-      <h2 className="report-title">{label}</h2>
+      <ReportSheet
+        title={label}
+        toolbar={<ReportTemplateBar label="Report" value={tab} groups={list} onChange={(r) => setParams({ r })} />}
+      >
       {tab === 'status' && isOffice && <CardStatus />}
       {tab === 'history' && <CardHistory />}
       {tab === 'signatures' && <Signatures />}
@@ -78,6 +45,7 @@ export default function Reports() {
       {tab === 'matsubs' && <MaterialsSubs />}
       {tab === 'cost' && isOffice && <JobCost />}
       {tab === 'unitcost' && isOffice && <UnitCost />}
+      </ReportSheet>
     </div>
   );
 }
@@ -143,7 +111,7 @@ function WeeklyHours({ kind }) {
       </div>
       {!isOffice && <p className="muted small">Showing hours on your own cards.</p>}
       <ErrorNote error={err} />
-      {rows === null ? <p className="muted">Loading…</p> : table.length === 0 ? <p className="muted">No hours this week.</p> : (
+      {rows === null ? <Spinner /> : table.length === 0 ? <p className="muted">No hours this week.</p> : (
         <div className="grid-scroll">
           <table className="data">
             <thead>
@@ -211,7 +179,7 @@ function CostCodeProgress() {
         {rows?.length > 0 && <button className="btn small" onClick={csv}>Download CSV</button>}
       </div>
       <ErrorNote error={err} />
-      {!job ? <p className="muted">Pick a job.</p> : rows === null ? <p className="muted">Loading…</p> : (
+      {!job ? <p className="muted">Pick a job.</p> : rows === null ? <Spinner /> : (
         <>
           {rows.length === 0 ? <p className="muted">No cost codes loaded and no production entered for this job yet.</p> : (
             <div className="grid-scroll">
@@ -309,7 +277,7 @@ function DailyPdf() {
         {job && <button className="btn small ghost" onClick={() => setJob(null)}>All jobs</button>}
       </div>
       <ErrorNote error={err} />
-      {cards === null ? <p className="muted">Loading…</p> : cards.length === 0 ? <p className="muted">No cards on that date.</p> : (
+      {cards === null ? <Spinner /> : cards.length === 0 ? <p className="muted">No cards on that date.</p> : (
         <ul className="list pick">
           {cards.map((c) => (
             <li key={c.id}>
@@ -382,7 +350,7 @@ function CardStatus() {
       </div>
       <p className="small muted">From the crew schedule (latest report for each day), with job numbers from the MMR. <b>?</b> = matched by name, not confirmed; match names in Setup → Schedule jobs. {rows && <b className={missing ? 'error-text' : 'ok'}>{missing} scheduled foreman-day{missing === 1 ? '' : 's'} with no card so far.</b>}</p>
       <ErrorNote error={err} />
-      {rows === null ? <p className="muted">Loading…</p> : shown.length === 0 ? <p className="muted">Nothing on the crew schedule for these filters.</p> : (
+      {rows === null ? <Spinner /> : shown.length === 0 ? <p className="muted">Nothing on the crew schedule for these filters.</p> : (
         <div className="grid-scroll">
           <table className="data">
             <thead><tr><th>Foreman</th><th>Supt</th><th>Scheduled</th><th>Status</th><th>Cards</th><th /></tr></thead>

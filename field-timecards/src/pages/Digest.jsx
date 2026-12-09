@@ -6,6 +6,7 @@ import { digestPdf, showPdf } from '../lib/pdf.js';
 import { STATUS_TEXT } from '../lib/status.js';
 import { Status, ErrorNote, PdfReady } from '../components/ui.jsx';
 import { n2, sum } from './reports/kit.jsx';
+import { Spinner } from '../components/hj/Feedback.jsx';
 
 // Everything that happened on one day, across all jobs.
 export default function Digest() {
@@ -54,7 +55,7 @@ export default function Digest() {
         </div>
       </div>
       <ErrorNote error={err} />
-      {!data ? !err && <p className="muted">Loading…</p> : (
+      {!data ? !err && <Spinner /> : (
         <>
           <div className="actions">
             <button className="btn primary" onClick={() => setPdf(showPdf(digestPdf(data), `digest_${date}.pdf`))}>PDF</button>

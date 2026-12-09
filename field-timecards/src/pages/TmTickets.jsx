@@ -5,6 +5,7 @@ import { niceDate, today, addDays } from '../lib/dates.js';
 import { tmTicketPdf, showPdf } from '../lib/pdf.js';
 import { JobPicker, ErrorNote, Modal, PdfReady, useLoad } from '../components/ui.jsx';
 import { LINE_TYPES, money } from './ChangeOrders.jsx';
+import { Spinner } from '../components/hj/Feedback.jsx';
 
 // T&M tickets: one job and date, priced from a T&M rate sheet with markup (office only).
 const TK_STATUS = { draft: 'Draft', signed: 'Signed', void: 'Void' };
@@ -65,7 +66,7 @@ function TicketList() {
         </div>
         <p className="small muted">A T&M ticket is the daily extra-work ticket the customer signs. Labor and equipment are priced from the T&M rate sheet (the ticket's, else its change order's, else the default), with markup.</p>
         <ErrorNote error={data.error} />
-        {data.loading ? <p className="muted">Loading…</p> : (data.data || []).length === 0 ? <p className="muted">No T&M tickets for these dates.</p> : (
+        {data.loading ? <Spinner /> : (data.data || []).length === 0 ? <p className="muted">No T&M tickets for these dates.</p> : (
           <div className="grid-scroll">
             <table className="data">
               <thead><tr><th>Date</th><th>Job</th><th>Ticket</th><th>Change order</th><th>Customer rep</th><th>Status</th><th className="num">Lines</th><th className="num">Total</th><th /></tr></thead>
@@ -237,7 +238,7 @@ function Ticket({ id }) {
     return { t: { ...t, job_name: job?.job_name || '' }, lines, sheet: usedSheet };
   }, [id]);
 
-  if (data.loading) return <div className="page"><p className="muted">Loading…</p></div>;
+  if (data.loading) return <div className="page"><Spinner /></div>;
   if (!data.data) return <div className="page"><ErrorNote error={data.error || 'T&M ticket not found.'} /><Link to="/tm-tickets">Back to T&M tickets</Link></div>;
   const { t, lines, sheet } = data.data;
   const totals = ticketTotals(lines);

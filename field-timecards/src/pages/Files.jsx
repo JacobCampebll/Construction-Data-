@@ -5,6 +5,7 @@ import { useSession } from '../lib/session.jsx';
 import { niceDate, niceTime, addDays, today } from '../lib/dates.js';
 import { callFn, fileSize } from '../lib/files.js';
 import { JobPicker, ErrorNote, Modal } from '../components/ui.jsx';
+import { Spinner } from '../components/hj/Feedback.jsx';
 
 const CATEGORIES = ['Plans', 'Specs', 'Permits', 'Traffic control', 'Safety', 'Submittals', 'Other'];
 
@@ -78,7 +79,7 @@ function Photos({ job }) {
         {photos && !err && <span className="muted small">{photos.length} photo{photos.length === 1 ? '' : 's'}{photos.length === 500 ? ' (first 500; narrow the dates)' : ''}</span>}
       </div>
       <ErrorNote error={err} />
-      {photos === null ? <p className="muted">Loading…</p> : photos.length === 0 ? (err ? null : <p className="muted">No photos on {all ? 'any' : "this job's"} cards for these dates. Photos are added on a card's Diary & photos tab.</p>) : (
+      {photos === null ? <Spinner /> : photos.length === 0 ? (err ? null : <p className="muted">No photos on {all ? 'any' : "this job's"} cards for these dates. Photos are added on a card's Diary & photos tab.</p>) : (
         Object.entries(byDay).map(([d, list]) => (
           <div key={d} className="stack tight">
             <h3>{niceDate(d)}</h3>
@@ -140,7 +141,7 @@ function Docs({ job }) {
       {isOffice && !all && <div><button className="btn primary" onClick={() => setAdding(true)}>+ Add documents</button></div>}
       {isOffice && all && <p className="small muted">Pick one job to add documents.</p>}
       <ErrorNote error={err} />
-      {docs === null ? <p className="muted">Loading…</p> : docs.length === 0 ? (err ? null : <p className="muted">No documents on {all ? 'any job' : 'this job'} yet.{isOffice ? '' : ' The office adds them.'}</p>) : (
+      {docs === null ? <Spinner /> : docs.length === 0 ? (err ? null : <p className="muted">No documents on {all ? 'any job' : 'this job'} yet.{isOffice ? '' : ' The office adds them.'}</p>) : (
         Object.entries(groups).map(([g, list]) => (
           <div key={g} className="stack tight">
             <h3>{g}</h3>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { db, must, friendly } from '../../lib/supabase.js';
 import { useLoad, ErrorNote, JobPicker } from '../../components/ui.jsx';
+import { Spinner } from '../../components/hj/Feedback.jsx';
 
 // Tags group cost codes and jobs for the "By tag" report.
 export default function Tags() {
@@ -34,7 +35,7 @@ export default function Tags() {
         <button className="btn primary" onClick={add}>Add tag</button>
       </div>
       <ErrorNote error={err || tags.error} />
-      {tags.loading ? <p className="muted">Loading…</p> : (
+      {tags.loading ? <Spinner /> : (
         <div className="chips-row">
           {(tags.data || []).map((t) => (
             <button key={t.id} className={`chip ${pick === t.id ? 'on' : ''} ${t.active ? '' : 'dim'}`} onClick={() => setPick(t.id)}>{t.name}</button>
@@ -98,7 +99,7 @@ function TagEditor({ tag, onChanged, onDeleted, setErr }) {
           <button className="btn small ghost danger-text" onClick={remove}>Delete</button>
         </div>
       </div>
-      {links.loading ? <p className="muted">Loading…</p> : <>
+      {links.loading ? <Spinner /> : <>
         {onJobs && (
           <div className="stack tight">
             <b>Jobs</b>
@@ -117,7 +118,7 @@ function TagEditor({ tag, onChanged, onDeleted, setErr }) {
               {!links.data.codes.length && <span className="muted small">No cost codes.</span>}
             </div>
             <label>Pick a job to tick its cost codes<JobPicker value={job} onChange={setJob} placeholder="Job…" /></label>
-            {job && (jobCodes.loading ? <p className="muted">Loading…</p> : jobCodes.data.length === 0
+            {job && (jobCodes.loading ? <Spinner /> : jobCodes.data.length === 0
               ? <p className="muted small">No cost codes set up for {job.job_number}. Add them in Setup → Cost codes.</p>
               : (
                 <div className="check-grid">

@@ -1,0 +1,81 @@
+/*
+ * Design tokens. Every color, type size, radius and density value the app
+ * uses comes from here, so swapping this one file re-themes the whole app.
+ * Palette and density follow HeavyJob: blue + neutral grays, square corners,
+ * compact 11-12px desktop type. Phone sizes (below 768px) keep 44px taps.
+ */
+:root {
+  /* surfaces */
+  --page-bg: #f2f2f2;
+  --sidebar-bg: #f2f2f2;
+  --panel-bg: #ffffff;
+  --topbar-bg: #ffffff;
+  --section-bar: #dddddd;
+  --grid-head: #eaeef3;
+  --grid-band: #dfe5ec;
+  --grid-row-alt: #f8f9fb;
+  --grid-row-hover: #eef5fd;
+  --equipment-row: #fcf8e3;
+  --report-sheet: #ffffff;
+
+  /* brand */
+  --primary: #005eb8;        /* Apply, Add, panel headers */
+  --primary-dark: #004a91;
+  --primary-tint: #e5eff8;
+  --action: #0370f5;         /* Run Report, Upload */
+  --action-dark: #025ccc;
+  --accent: #ff9900;         /* Show ACTIVE selects, filter handle */
+  --accent-dark: #e08600;
+  --avatar: #7b4fa2;         /* initials avatar, print button */
+  --avatar-dark: #643f86;
+  --logo: #14532d;           /* Allen wordmark on the white top bar */
+
+  /* text */
+  --ink: #333333;
+  --ink-strong: #1f1f1f;
+  --muted: #6b6b6b;
+  --line: #d4d4d4;
+  --line-soft: #e6e6e6;
+
+  /* state */
+  --bad: #c62828;
+  --bad-tint: #fdecea;
+  --good: #2e7d32;
+  --good-tint: #e6f4ea;
+  --warn: #9a6b00;
+  --warn-tint: #fff8e5;
+
+  /* type */
+  --font: "Roboto", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-mono: ui-monospace, Menlo, Consolas, monospace;
+  --fs-base: 16px;           /* phone: keeps inputs from zooming on iOS */
+  --fs-title: 1.25rem;
+  --fs-label: 11px;
+  --fs-small: 13px;
+  --fs-grid: 14px;
+
+  /* shape and density */
+  --radius: 2px;
+  --radius-sm: 2px;
+  --radius-pill: 2px;
+  --tap: 44px;               /* phone tap target */
+  --row-pad: .45rem .5rem;
+  --topbar-h: 48px;
+  --sidebar-w: 160px;
+  --sidebar-w-collapsed: 44px;
+  --mobile-bp: 768px;        /* documentation only: media queries use 768px */
+}
+
+/* Desktop: compact HeavyJob density. rem-based spacing shrinks with the root size. */
+@media (min-width: 768px) {
+  :root {
+    --fs-base: 12px;
+    --fs-title: 15px;
+    --fs-label: 10px;
+    --fs-small: 11px;
+    --fs-grid: 12px;
+    --tap: 28px;
+    --row-pad: 4px 6px;
+    --topbar-h: 44px;
+  }
+}

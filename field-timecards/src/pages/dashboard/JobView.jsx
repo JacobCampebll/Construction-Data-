@@ -5,6 +5,7 @@ import { today, niceDate } from '../../lib/dates.js';
 import { toCsv, download } from '../../lib/csv.js';
 import { useLoad, ErrorNote } from '../../components/ui.jsx';
 import { fetchAll, n2 } from '../reports/kit.jsx';
+import { Spinner } from '../../components/hj/Feedback.jsx';
 
 const norm = (s) => String(s || '').toLowerCase();
 
@@ -79,7 +80,7 @@ export default function JobView({ weekStart }) {
         <label className="grow">Search<input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Job number, job name or cost code" /></label>
       </div>
       <ErrorNote error={prod.error || tags.error || tagJobs.error} />
-      {prod.loading ? <p className="muted">Loading…</p> : jobs.length === 0 ? (
+      {prod.loading ? <Spinner /> : jobs.length === 0 ? (
         <p className="muted">No time card hours {q || tagId ? 'match these filters' : 'in these dates'} ({niceDate(from)} to {niceDate(to)}).</p>
       ) : (
         <>

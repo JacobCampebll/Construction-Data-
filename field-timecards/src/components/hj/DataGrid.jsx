@@ -1,0 +1,311 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Icon from './Icon.jsx';
+import { Spinner, NothingToDisplay } from './Feedback.jsx';
+import { toCsv, download } from '../../lib/csv.js';
+
+/*
+ * Reusable data grid.
+ * columns: [{ key, label, get(row), render(row), num, sortable, filterable, hidden, band, total, csv(row), width }]
+ *   get     -> raw value for sort/filter/export (defaults to row[key])
+ *   render  -> cell content (defaults to the value)
+ *   hidden  -> starts hidden in the column chooser
+ *   band    -> grouped header label; neighbours with the same band share one cell
+ *   total   -> 'sum' or (rows) => value, shown when totals are on
+ * paging: false | { pageSize, sizes } adds DataTables-style length select, search and pager.
+ */
+
+export const cellValue = (col, row) => (col.get ? col.get(row) : row?.[col.key]);
+const text = (v) => (v == null ? '' : String(v));
+const isNum = (v) => typeof v === 'number' || (typeof v === 'string' && v.trim() !== '' && !Number.isNaN(Number(v)));
+
+export function compareValues(a, b) {
+  const ea = a == null || a === '';
+  const eb = b == null || b === '';
+  if (ea || eb) return ea === eb ? 0 : ea ? 1 : -1; // blanks last
+  if (isNum(a) && isNum(b)) return Number(a) - Number(b);
+  return text(a).localeCompare(text(b), undefined, { numeric: true, sensitivity: 'base' });
+}
+
+export function sortRows(rows, columns, sort) {
+  if (!sort?.key) return rows;
+  const col = columns.find((c) => c.key === sort.key);
+  if (!col) return rows;
+  const dir = sort.dir === 'desc' ? -1 : 1;
+  return rows
+    .map((r, i) => [r, i])
+    .sort(([a, ia], [b, ib]) => compareValues(cellValue(col, a), cellValue(col, b)) * dir || ia - ib)
+    .map(([r]) => r);
+}
+
+export function filterRows(rows, columns, filters = {}, search = '') {
+  const active = Object.entries(filters).filter(([, v]) => v && String(v).trim());
+  const s = search.trim().toLowerCase();
+  if (!active.length && !s) return rows;
+  const byKey = Object.fromEntries(columns.map((c) => [c.key, c]));
+  return rows.filter((r) => {
+    for (const [k, v] of active) {
+      const col = byKey[k];
+      if (col && !text(cellValue(col, r)).toLowerCase().includes(String(v).trim().toLowerCase())) return false;
+    }
+    if (s && !columns.some((c) => text(cellValue(c, r)).toLowerCase().includes(s))) return false;
+    return true;
+  });
+}
+
+export function computeTotals(rows, columns) {
+  const out = {};
+  for (const c of columns) {
+    if (!c.total) continue;
+    out[c.key] = typeof c.total === 'function'
+      ? c.total(rows)
+      : rows.reduce((s, r) => s + (Number(cellValue(c, r)) || 0), 0);
+  }
+  return out;
+}
+
+export function paginate(rows, page, size) {
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const p = Math.min(Math.max(1, page), pages);
+  const start = (p - 1) * size;
+  return { page: p, pages, start, end: Math.min(start + size, rows.length), slice: rows.slice(start, start + size) };
+}
+
+export function bandsOf(columns) {
+  if (!columns.some((c) => c.band)) return null;
+  const out = [];
+  for (const c of columns) {
+    const last = out[out.length - 1];
+    if (last && last.band === (c.band || '') ) last.span += 1;
+    else out.push({ band: c.band || '', span: 1 });
+  }
+  return out;
+}
+
+const fmtTotal = (v) => (typeof v === 'number' ? Number(v.toFixed(2)).toLocaleString('en-US') : v);
+
+export default function DataGrid({
+  columns = [], rows = [], rowKey = 'id', loading = false, error,
+  onDetails, detailsLabel = 'Details', rowClassName,
+  filterRow = true, columnChooser = true, clearFilters = true,
+  totals = false, totalsToggle = false, exportName, exportLabel = 'Export to Excel',
+  paging = false, emptyText = 'Nothing to display', toolbar, toolbarRight, hideToolbar = false,
+  initialSort, className = '',
+}) {
+  const [sort, setSort] = useState(initialSort || null);
+  const [filters, setFilters] = useState({});
+  const [search, setSearch] = useState('');
+  const [hidden, setHidden] = useState(() => new Set(columns.filter((c) => c.hidden).map((c) => c.key)));
+  const [showTotals, setShowTotals] = useState(Boolean(totals));
+  const [chooser, setChooser] = useState(false);
+  const [size, setSize] = useState(paging ? paging.pageSize || 10 : 0);
+  const [page, setPage] = useState(1);
+  const chooserRef = useRef();
+
+  useEffect(() => {
+    if (!chooser) return undefined;
+    const close = (e) => { if (chooserRef.current && !chooserRef.current.contains(e.target)) setChooser(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [chooser]);
+
+  const visible = columns.filter((c) => !hidden.has(c.key));
+  const shown = useMemo(
+    () => sortRows(filterRows(rows, columns, filters, search), columns, sort),
+    [rows, columns, filters, search, sort],
+  );
+  useEffect(() => { setPage(1); }, [filters, search, size, rows.length]);
+  const pg = paging ? paginate(shown, page, size) : null;
+  const body = pg ? pg.slice : shown;
+  const sums = showTotals ? computeTotals(shown, visible) : null;
+  const bands = bandsOf(visible);
+  const keyOf = (r, i) => (typeof rowKey === 'function' ? rowKey(r, i) : r?.[rowKey] ?? i);
+  const anyFilter = Object.values(filters).some((v) => v && String(v).trim()) || search.trim();
+  const lead = onDetails ? 1 : 0;
+
+  function clickSort(col) {
+    if (col.sortable === false) return;
+    setSort((s) => (s?.key !== col.key ? { key: col.key, dir: 'asc' } : s.dir === 'asc' ? { key: col.key, dir: 'desc' } : null));
+  }
+
+  function exportCsv() {
+    const cols = visible.map((c) => ({ label: c.label, get: (r) => (c.csv ? c.csv(r) : cellValue(c, r)) }));
+    download(`${exportName}.csv`, toCsv(shown, cols));
+  }
+
+  const showToolbar = !hideToolbar && (clearFilters || columnChooser || totalsToggle || exportName || toolbar || toolbarRight);
+
+  return (
+    <div className={`hj-grid ${className}`}>
+      {showToolbar && (
+        <div className="hj-grid-toolbar">
+          {toolbar}
+          {clearFilters && (
+            <button type="button" className="hj-link-btn" onClick={() => { setFilters({}); setSearch(''); }} disabled={!anyFilter}>
+              <Icon name="funnel" size={12} />Clear Filters
+            </button>
+          )}
+          {columnChooser && (
+            <div className="hj-chooser" ref={chooserRef}>
+              <button type="button" className="hj-link-btn" aria-expanded={chooser} onClick={() => setChooser((x) => !x)}>
+                <Icon name="columns" size={12} />Show/Hide Columns
+              </button>
+              {chooser && (
+                <div className="hj-chooser-menu" role="menu">
+                  {columns.map((c) => (
+                    <label key={c.key} className="hj-radio">
+                      <input
+                        type="checkbox" checked={!hidden.has(c.key)}
+                        onChange={() => setHidden((h) => { const n = new Set(h); n.has(c.key) ? n.delete(c.key) : n.add(c.key); return n; })}
+                      />{c.label || c.key}
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {totalsToggle && (
+            <label className="hj-radio hj-totals-toggle">
+              <input type="checkbox" checked={showTotals} onChange={(e) => setShowTotals(e.target.checked)} />Show totals
+            </label>
+          )}
+          <span className="hj-grow" />
+          {toolbarRight}
+          {exportName && (
+            <button type="button" className="hj-link-btn" onClick={exportCsv} disabled={!shown.length}>
+              <Icon name="excel" size={12} />{exportLabel}
+            </button>
+          )}
+        </div>
+      )}
+
+      {paging && (
+        <div className="hj-dt-top">
+          <label className="hj-dt-length">Show
+            <select value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label="Rows per page">
+              {(paging.sizes || [10, 25, 50, 100]).map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+            entries
+          </label>
+          <label className="hj-dt-search">Search
+            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search" />
+          </label>
+        </div>
+      )}
+
+      {error && <p className="error">{String(error)}</p>}
+
+      <div className="hj-grid-scroll">
+        <table className="hj-table">
+          <thead>
+            {bands && (
+              <tr className="hj-band-row">
+                {lead > 0 && <th />}
+                {bands.map((b, i) => <th key={i} colSpan={b.span} className={b.band ? 'hj-band' : ''}>{b.band}</th>)}
+              </tr>
+            )}
+            <tr>
+              {lead > 0 && <th className="hj-details-col" aria-label={detailsLabel} />}
+              {visible.map((c) => {
+                const dir = sort?.key === c.key ? sort.dir : null;
+                return (
+                  <th
+                    key={c.key}
+                    className={`${c.num ? 'num' : ''} ${c.sortable === false ? '' : 'sortable'}`}
+                    style={c.width ? { width: c.width } : undefined}
+                    aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : undefined}
+                    onClick={() => clickSort(c)}
+                  >
+                    <span className="hj-th">
+                      {c.label}
+                      {c.sortable !== false && (
+                        <span className={`hj-sort ${dir || ''}`} aria-hidden="true">
+                          {dir === 'asc' ? '▲' : dir === 'desc' ? '▼' : '⇅'}
+                        </span>
+                      )}
+                    </span>
+                  </th>
+                );
+              })}
+            </tr>
+            {filterRow && (
+              <tr className="hj-filter-row">
+                {lead > 0 && <th />}
+                {visible.map((c) => (
+                  <th key={c.key}>
+                    {c.filterable === false ? null : (
+                      <span className="hj-col-filter">
+                        <Icon name="funnel" size={10} />
+                        <input
+                          placeholder="Filter…"
+                          aria-label={`Filter ${c.label}`}
+                          value={filters[c.key] || ''}
+                          onChange={(e) => setFilters((f) => ({ ...f, [c.key]: e.target.value }))}
+                        />
+                      </span>
+                    )}
+                  </th>
+                ))}
+              </tr>
+            )}
+          </thead>
+          <tbody>
+            {!loading && body.map((r, i) => (
+              <tr key={keyOf(r, i)} className={rowClassName ? rowClassName(r) || '' : ''}>
+                {lead > 0 && (
+                  <td className="hj-details-col">
+                    <button type="button" className="hj-details-btn" title={detailsLabel} aria-label={detailsLabel} onClick={() => onDetails(r)}>
+                      <Icon name="search" size={13} />
+                    </button>
+                  </td>
+                )}
+                {visible.map((c) => (
+                  <td key={c.key} className={c.num ? 'num' : ''}>{c.render ? c.render(r) : text(cellValue(c, r))}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+          {sums && !loading && shown.length > 0 && (
+            <tfoot>
+              <tr className="hj-totals">
+                {lead > 0 && <td />}
+                {visible.map((c, i) => (
+                  <td key={c.key} className={c.num ? 'num' : ''}>{c.key in sums ? fmtTotal(sums[c.key]) : i === 0 ? 'Totals' : ''}</td>
+                ))}
+              </tr>
+            </tfoot>
+          )}
+        </table>
+        {loading && <Spinner />}
+        {!loading && shown.length === 0 && <NothingToDisplay>{emptyText}</NothingToDisplay>}
+      </div>
+
+      {pg && (
+        <div className="hj-dt-bottom">
+          <span className="hj-dt-info">
+            {shown.length ? `Showing ${pg.start + 1} to ${pg.end} of ${shown.length} entries` : 'Showing 0 to 0 of 0 entries'}
+            {shown.length !== rows.length ? ` (filtered from ${rows.length} total entries)` : ''}
+          </span>
+          <div className="hj-pager" role="navigation" aria-label="Pages">
+            <button type="button" disabled={pg.page <= 1} onClick={() => setPage(pg.page - 1)}>Previous</button>
+            {pageList(pg.page, pg.pages).map((n, i) => (n === '…'
+              ? <span key={`e${i}`} className="hj-pager-gap">…</span>
+              : <button key={n} type="button" className={n === pg.page ? 'on' : ''} aria-current={n === pg.page ? 'page' : undefined} onClick={() => setPage(n)}>{n}</button>))}
+            <button type="button" disabled={pg.page >= pg.pages} onClick={() => setPage(pg.page + 1)}>Next</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function pageList(page, pages) {
+  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1);
+  const out = [1];
+  const lo = Math.max(2, page - 1);
+  const hi = Math.min(pages - 1, page + 1);
+  if (lo > 2) out.push('…');
+  for (let i = lo; i <= hi; i += 1) out.push(i);
+  if (hi < pages - 1) out.push('…');
+  out.push(pages);
+  return out;
+}

@@ -4,6 +4,7 @@ import { db, friendly } from '../../lib/supabase.js';
 import { today, addDays, niceDate } from '../../lib/dates.js';
 import { toCsv, download } from '../../lib/csv.js';
 import { JobPicker, ErrorNote } from '../../components/ui.jsx';
+import { Spinner } from '../../components/hj/Feedback.jsx';
 
 // ---------------------------------------------------------------------------
 // Filters shared by the reports
@@ -187,7 +188,7 @@ export function Loading({ st, children }) {
   return (
     <>
       <ErrorNote error={st.err} />
-      {st.loading ? <p className="muted">Loading…</p> : children}
+      {st.loading ? <Spinner /> : children}
     </>
   );
 }

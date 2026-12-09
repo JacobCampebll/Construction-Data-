@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { db, must, friendly } from '../../lib/supabase.js';
 import { niceDate } from '../../lib/dates.js';
 import { useLoad, ErrorNote, JobPicker } from '../../components/ui.jsx';
+import { Spinner } from '../../components/hj/Feedback.jsx';
 
 const STATE = {
   confirmed: ['Confirmed', 'tag ok-tag'],
@@ -44,7 +45,7 @@ export default function ScheduleJobs() {
         <input type="search" className="grow" placeholder="Find a schedule name" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <ErrorNote error={err || list.error} />
-      {list.loading ? <p className="muted">Loading…</p> : rows.length === 0 ? <p className="muted">{s ? 'No schedule name matches that search.' : 'Every schedule name is matched.'}</p> : (
+      {list.loading ? <Spinner /> : rows.length === 0 ? <p className="muted">{s ? 'No schedule name matches that search.' : 'Every schedule name is matched.'}</p> : (
         <div className="grid-scroll">
           <table className="data">
             <thead><tr><th>Schedule name</th><th>Last on schedule</th><th>State</th><th>Job</th><th /></tr></thead>
