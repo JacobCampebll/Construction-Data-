@@ -168,3 +168,61 @@ export function digestPdf(d) {
   }
   return doc;
 }
+
+// T&M change order summary. d = { co, sheet, lines, totals, approvedOnly }
+export function changeOrderPdf({ co, sheet, lines, totals, approvedOnly }) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'letter' });
+  const $ = (v) => (v == null || v === '' ? '' : Number(v).toLocaleString('en-US', { style: 'currency', currency: 'USD' }));
+  const head = { fillColor: [22, 101, 52] };
+  const R = 572;
+  let y = 44;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
+  doc.text('T&M Change Order Summary', 40, y);
+  doc.setFontSize(10); doc.setFont('helvetica', 'normal');
+  doc.text('The Allen Company', R, y, { align: 'right' });
+  y += 18;
+  doc.text(`Job ${co.job_number}  ${co.job_name || ''}`, 40, y);
+  doc.text(`Change order ${co.co_number}`, R, y, { align: 'right' });
+  y += 14;
+  doc.setFont('helvetica', 'bold'); doc.text(co.title, 40, y); doc.setFont('helvetica', 'normal');
+  if (co.customer_ref) doc.text(`Customer ref ${co.customer_ref}`, R, y, { align: 'right' });
+  y += 14;
+  if (co.description) { const t = doc.splitTextToSize(co.description, R - 40); doc.text(t, 40, y); y += t.length * 12; }
+  const dates = lines.map((l) => l.work_date).filter(Boolean).sort();
+  doc.setFontSize(9);
+  doc.text(`${dates.length ? `Work ${niceDate(dates[0])} to ${niceDate(dates[dates.length - 1])}` : ''}${sheet ? `   ·   Rates: ${sheet.name}` : ''}${approvedOnly ? '   ·   Approved time cards only' : ''}`, 40, y + 2);
+  y += 10;
+
+  autoTable(doc, {
+    startY: y + 6, head: [['', 'Subtotal', 'Markup', 'Total']], headStyles: head, styles: { fontSize: 9, cellPadding: 3 }, margin: { left: 40, right: 40 },
+    columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' } },
+    body: [...totals.rows.filter((r) => r.count).map((r) => [r.label, $(r.subtotal), r.pct ? `${r.pct}%  ${$(r.markup)}` : '', $(r.total)]),
+      [{ content: 'Total', styles: { fontStyle: 'bold' } }, '', '', { content: $(totals.total), styles: { fontStyle: 'bold' } }]],
+  });
+
+  const TYPES = [['labor', 'Labor'], ['equipment', 'Equipment'], ['material', 'Materials'], ['sub', 'Subcontractors'], ['other', 'Other']];
+  for (const [k, label] of TYPES) {
+    const ls = lines.filter((l) => l.line_type === k);
+    if (!ls.length) continue;
+    const y2 = doc.lastAutoTable.finalY + 20;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text(label, 40, y2); doc.setFont('helvetica', 'normal');
+    autoTable(doc, {
+      startY: y2 + 6, headStyles: head, styles: { fontSize: 8, cellPadding: 2.5 }, margin: { left: 40, right: 40 },
+      columnStyles: { 3: { halign: 'right' }, 5: { halign: 'right' }, 6: { halign: 'right' } },
+      head: [['Date', 'Description', 'Cost code', 'Qty', 'Unit', 'Rate', 'Amount']],
+      body: ls.map((l) => [l.work_date ? niceDate(l.work_date) : '', [l.ref, l.description, k === 'labor' || k === 'equipment' ? l.class && `(${l.class})` : ''].filter(Boolean).join(' '),
+        l.cost_code || '', l.quantity == null ? '' : String(Number(l.quantity)), l.unit || '', l.unit_price == null ? '' : $(l.unit_price), l.amount == null ? 'not priced' : $(l.amount)]),
+      foot: [['', `${ls.length} line${ls.length === 1 ? '' : 's'}`, '', k === 'labor' || k === 'equipment' ? String(ls.reduce((s, l) => s + Number(l.quantity || 0), 0)) : '', '', '', $(ls.reduce((s, l) => s + Number(l.amount || 0), 0))]],
+      footStyles: { fillColor: [238, 244, 239], textColor: 20, fontStyle: 'bold', halign: 'right' },
+    });
+  }
+
+  let y3 = doc.lastAutoTable.finalY + 40;
+  if (y3 > 700) { doc.addPage(); y3 = 80; }
+  doc.setFontSize(9);
+  doc.text('Accepted by (customer): ______________________________   Date: ____________', 40, y3);
+  doc.text('The Allen Company: ______________________________   Date: ____________', 40, y3 + 26);
+  const pages = doc.getNumberOfPages();
+  for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120); doc.text(`CO ${co.co_number} · page ${i} of ${pages}`, R, 770, { align: 'right' }); doc.setTextColor(0); }
+  return doc;
+}

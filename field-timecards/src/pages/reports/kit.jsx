@@ -101,7 +101,7 @@ export const cardLink = (r, label) => <Link to={`/card/${r.card_id || r.id}`}>{l
 
 // ---------------------------------------------------------------------------
 // Grouped table with subtotals and a grand total.
-// columns: [{ key, label, get?(row), show?(row) -> node, num?, total?: 'sum' | fn(rows) }]
+// columns: [{ key, label, get?(row), show?(row) -> node, num?, total?: 'sum' | fn(rows), fmt?(total) }]
 // groupBy: fn(row) -> label (or null for no grouping)
 // ---------------------------------------------------------------------------
 export function GroupTable({ rows, columns, groupBy, empty = 'Nothing for these filters.', maxRows = 3000 }) {
@@ -136,12 +136,12 @@ export function GroupTable({ rows, columns, groupBy, empty = 'Nothing for these 
               <tr key={r.id ?? i}>{columns.map((c) => <td key={c.key || c.label} className={c.num ? 'num' : c.cls || ''}>{cell(c, r)}</td>)}</tr>
             ) : null))}
             {g !== null && hasTotals && groups.length > 1 && (
-              <tr className="subtotal">{columns.map((c, i) => <td key={c.key || c.label} className={c.num ? 'num' : ''}>{i === 0 ? 'Subtotal' : c.total ? n2(total(c, list)) : ''}</td>)}</tr>
+              <tr className="subtotal">{columns.map((c, i) => <td key={c.key || c.label} className={c.num ? 'num' : ''}>{i === 0 ? 'Subtotal' : c.total ? (c.fmt || n2)(total(c, list)) : ''}</td>)}</tr>
             )}
           </tbody>
         ))}
         {hasTotals && (
-          <tfoot><tr className="total">{columns.map((c, i) => <td key={c.key || c.label} className={c.num ? 'num' : ''}>{i === 0 ? 'Total' : c.total ? n2(total(c, rows)) : ''}</td>)}</tr></tfoot>
+          <tfoot><tr className="total">{columns.map((c, i) => <td key={c.key || c.label} className={c.num ? 'num' : ''}>{i === 0 ? 'Total' : c.total ? (c.fmt || n2)(total(c, rows)) : ''}</td>)}</tr></tfoot>
         )}
       </table>
       {shown > maxRows && <p className="small muted">Showing the first {maxRows} of {shown} rows. Download the CSV for all of them, or narrow the filters.</p>}

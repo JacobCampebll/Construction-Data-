@@ -13,6 +13,7 @@ import Activity from './pages/Activity.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Digest from './pages/Digest.jsx';
 import Files from './pages/Files.jsx';
+import ChangeOrders from './pages/ChangeOrders.jsx';
 import { AllenLogo } from './components/ui.jsx';
 
 const ROLE_TEXT = { foreman: 'Foreman', office: 'Office', admin: 'Admin' };
@@ -71,6 +72,7 @@ function Shell() {
         {isOffice && <NavLink to="/cards">All cards</NavLink>}
         {isOffice && <NavLink to="/digest">Digest</NavLink>}
         <NavLink to="/files">Photos & docs</NavLink>
+        {isOffice && <NavLink to="/change-orders">Change orders</NavLink>}
         <NavLink to="/reports">Reports</NavLink>
         {isOffice && <NavLink to="/payroll">Payroll</NavLink>}
         {isOffice && <NavLink to="/activity">Activity</NavLink>}
@@ -83,6 +85,7 @@ function Shell() {
           <Route path="/mine" element={<MyCards />} />
           <Route path="/digest" element={isOffice ? <Digest /> : <Navigate to="/" />} />
           <Route path="/files" element={<Files />} />
+          <Route path="/change-orders/:id?" element={isOffice ? <ChangeOrders /> : <Navigate to="/" />} />
           <Route path="/new" element={<NewCard />} />
           <Route path="/card/:id" element={<CardEdit />} />
           <Route path="/cards" element={isOffice ? <CardList /> : <Navigate to="/" />} />

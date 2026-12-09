@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { HoursDetail, Production, CostCodeDetail, CardHistory, Signatures, MaterialsSubs, ByTag } from './reports/detail.jsx';
 import { JobSummary, EndOfJob } from './reports/job.jsx';
+import { JobCost, UnitCost } from './reports/cost.jsx';
 import { db, must, friendly } from '../lib/supabase.js';
 import { useSession } from '../lib/session.jsx';
 import { loadCard } from '../lib/cards.js';
@@ -33,6 +34,10 @@ const REPORTS = [
   ]],
   ['Materials', [
     ['matsubs', 'Materials & subs'],
+  ]],
+  ['Cost (office only)', [
+    ['cost', 'Job cost detail', true],
+    ['unitcost', 'Cost per unit by cost code', true],
   ]],
 ];
 
@@ -71,6 +76,8 @@ export default function Reports() {
       {tab === 'empdetail' && <HoursDetail kind="employee" />}
       {tab === 'eqdetail' && <HoursDetail kind="equipment" />}
       {tab === 'matsubs' && <MaterialsSubs />}
+      {tab === 'cost' && isOffice && <JobCost />}
+      {tab === 'unitcost' && isOffice && <UnitCost />}
     </div>
   );
 }

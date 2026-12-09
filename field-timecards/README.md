@@ -26,6 +26,22 @@ Every insert, update and delete on a `field` table is written to `field.audit_lo
 | Digest (`/digest`) | Office | One day across all jobs: cards, crew, hours, production, materials, subs, diary, photo counts, sign-off issues, scheduled with no card. PDF, print, or an email summary that opens in the user's mail program (nothing is sent automatically). |
 | Photos & docs (`/files`) | Everyone | Every photo from a job's cards by date, and the job's documents (plans, specs, permits…). Office uploads and deletes documents; everyone can view and download. |
 | Activity (`/activity`) | Office | The audit log, filtered by date, area, person and job. |
+| Change orders (`/change-orders`) | Office | T&M extra work. The office creates a change order on a job; foremen pick it under "Charge to" when adding a cost code column, or on a material or sub line. The office prices materials and subs, adds extra lines (rentals, permits, overtime premium) and prints a summary PDF with markups. |
+
+## Rates and cost (office only)
+
+Setup → Rates (admin edits, office can read; foremen never see a dollar amount):
+
+| Table | What |
+| --- | --- |
+| `pay_class_rate` | Hourly wage by pay class, from a start date |
+| `employee_rate` | Hourly wage for one employee, overriding the pay class, from a start date |
+| `equipment_rate` | The one hourly rate for each piece of equipment |
+| `workers_comp` | Class codes with rate per $100 of wages; set on each pay class (`pay_class.workers_comp_id`) |
+| `cost_adjustment` | Labor or equipment add-ons, as a percent of cost or dollars per hour |
+| `tm_rate_sheet`, `tm_labor_rate`, `tm_equipment_rate` | T&M billing rates by pay class and by unit, with markups per type; one sheet is the default |
+
+Cost = hours × rate, plus workers comp, plus adjustments (`field.v_hours_cost`). Reports → Cost has job cost detail and cost per unit. Change order lines are priced in `field.v_co_lines`: labor at the T&M rate for the pay class, equipment at its T&M rate or else its equipment rate, materials and subs at the price the office enters (`field.co_price`). T&M labor uses one rate per hour; add any overtime premium as an extra line.
 
 Photos and documents are stored in the private storage bucket `field-photos` and served through the Netlify functions `photos` and `docs`, which check access with the signed-in user's own token before handing out short-lived links. Documents live in `field.job_doc`; job photos are listed through the view `field.v_job_photos`.
 
