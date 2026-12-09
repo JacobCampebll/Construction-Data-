@@ -14,6 +14,7 @@ import Dashboard from './pages/Dashboard.jsx';
 import Digest from './pages/Digest.jsx';
 import Files from './pages/Files.jsx';
 import ChangeOrders from './pages/ChangeOrders.jsx';
+import ScheduleJobs from './pages/admin/ScheduleJobs.jsx';
 import { AllenLogo } from './components/ui.jsx';
 
 const ROLE_TEXT = { foreman: 'Foreman', office: 'Office', admin: 'Admin' };
@@ -85,6 +86,7 @@ function Shell() {
           <Route path="/mine" element={<MyCards />} />
           <Route path="/digest" element={isOffice ? <Digest /> : <Navigate to="/" />} />
           <Route path="/files" element={<Files />} />
+          <Route path="/schedule-jobs" element={isOffice ? <div className="page"><div className="page-head"><h1>Schedule jobs</h1></div><ScheduleJobs /></div> : <Navigate to="/" />} />
           <Route path="/change-orders/:id?" element={isOffice ? <ChangeOrders /> : <Navigate to="/" />} />
           <Route path="/new" element={<NewCard />} />
           <Route path="/card/:id" element={<CardEdit />} />

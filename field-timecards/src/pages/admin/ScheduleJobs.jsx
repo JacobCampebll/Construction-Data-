@@ -13,6 +13,7 @@ const STATE = {
 
 // Match the crew schedule's job names to MMR job numbers. Confirm once; it applies to every day.
 export default function ScheduleJobs() {
+  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') || '');
   const [show, setShow] = useState('open');
   const [err, setErr] = useState('');
   const list = useLoad(async () => must(await db.from('v_crew_job_suggest').select('*').order('last_scheduled', { ascending: false }).order('crew_job_text')), []);
@@ -26,7 +27,8 @@ export default function ScheduleJobs() {
     } catch (e) { setErr(friendly(e)); }
   }
 
-  const rows = (list.data || []).filter((r) => show === 'all' || !['confirmed', 'not_a_job'].includes(r.match_state));
+  const s = q.trim().toLowerCase();
+  const rows = (list.data || []).filter((r) => (s ? String(r.crew_job_text || r.crew_job).toLowerCase().includes(s) : show === 'all' || !['confirmed', 'not_a_job'].includes(r.match_state)));
 
   return (
     <section className="panel stack">
@@ -39,9 +41,10 @@ export default function ScheduleJobs() {
           <button className={show === 'open' ? 'on' : ''} onClick={() => setShow('open')}>Needs a look</button>
           <button className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')}>All</button>
         </div>
+        <input type="search" className="grow" placeholder="Find a schedule name" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <ErrorNote error={err || list.error} />
-      {list.loading ? <p className="muted">Loading…</p> : rows.length === 0 ? <p className="muted">Every schedule name is matched.</p> : (
+      {list.loading ? <p className="muted">Loading…</p> : rows.length === 0 ? <p className="muted">{s ? 'No schedule name matches that search.' : 'Every schedule name is matched.'}</p> : (
         <div className="grid-scroll">
           <table className="data">
             <thead><tr><th>Schedule name</th><th>Last on schedule</th><th>State</th><th>Job</th><th /></tr></thead>
@@ -74,9 +77,9 @@ function LinkRow({ row, onSave }) {
             else if (v === '__none') onSave({ not_a_job: true });
             else if (v) onSave({ job_number: v });
           }}>
-            <option value="">{row.suggestions.length ? 'Choose the job…' : 'No suggestions'}</option>
-            {row.suggestions.map((s) => <option key={s.job_number} value={s.job_number}>{s.job_number} · {s.job_name}{s.customer ? ` (${s.customer})` : ''}</option>)}
-            {row.linked_job_number && !row.suggestions.some((s) => s.job_number === row.linked_job_number) && (
+            <option value="">{(row.suggestions || []).length ? 'Choose the job…' : 'No suggestions'}</option>
+            {(row.suggestions || []).map((s) => <option key={s.job_number} value={s.job_number}>{s.job_number} · {s.job_name}{s.customer ? ` (${s.customer})` : ''}</option>)}
+            {row.linked_job_number && !(row.suggestions || []).some((s) => s.job_number === row.linked_job_number) && (
               <option value={row.linked_job_number}>{row.linked_job_number} · {row.linked_job_name}</option>
             )}
             <option value="__other">Other job…</option>

@@ -22,7 +22,7 @@ Every insert, update and delete on a `field` table is written to `field.audit_lo
 
 | Page | Who | What |
 | --- | --- | --- |
-| Dashboard (`/`) | Office | Scheduled with no card (today and yesterday), cards waiting for approval, rejected cards, old drafts, this week's hours, schedule jobs to confirm, recent activity. Foremen land on My cards instead. |
+| Dashboard (`/`) | Office | Scheduled with no card, split into Today and Yesterday groups that collapse (remembered per device); schedule names with no matched job number are flagged and link to Schedule jobs. Also cards waiting for approval, rejected cards, old drafts, this week's hours, recent activity, and a job view: hours and quantities by job and cost code for a date range (default this week) with a job tag filter and search. Foremen land on My cards instead. Office users who are not admins match schedule names at `/schedule-jobs`. |
 | Digest (`/digest`) | Office | One day across all jobs: cards, crew, hours, production, materials, subs, diary, photo counts, sign-off issues, scheduled with no card. PDF, print, or an email summary that opens in the user's mail program (nothing is sent automatically). |
 | Photos & docs (`/files`) | Everyone | Every photo from a job's cards by date, and the job's documents (plans, specs, permits…). Office uploads and deletes documents; everyone can view and download. |
 | Activity (`/activity`) | Office | The audit log, filtered by date, area, person and job. |
