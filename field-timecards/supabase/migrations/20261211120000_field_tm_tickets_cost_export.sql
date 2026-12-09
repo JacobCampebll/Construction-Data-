@@ -393,7 +393,7 @@ comment on view field.v_cost_detail is 'Office only. Cost detail for the account
 create or replace view field.v_tag_cost with (security_invoker = true) as
 with d as (
   select d.card_id, d.card_cost_code_id, d.job_number, d.work_date, d.status, d.line_type, d.cost, d.cost_missing,
-         cc.cost_code_id
+         cc.cost_code_id, d.cost_code
   from field.v_cost_detail d
   left join field.card_cost_code cc on cc.id = d.card_cost_code_id
   where d.line_type <> 'quantity'
@@ -404,6 +404,24 @@ union all
 select t.id, 'job', d.*
 from d join field.job_tag jt on jt.job_number = d.job_number join field.tag t on t.id = jt.tag_id;
 comment on view field.v_tag_cost is 'Office only. Cost lines for every tag, through the cost code tag or the job tag.';
+
+-- Tag rollup: same as before, plus the card cost code row id at the end, so tag costs
+-- line up with the right row when a card has the same code twice (base work and a change order).
+create or replace view field.v_tag_rollup with (security_invoker = true) as
+select t.id as tag_id, t.name as tag, 'cost_code'::text as tagged_by,
+       p.job_number, p.job_name, p.work_date, p.code, p.description, p.unit,
+       p.quantity, p.labor_hours, p.equipment_hours, p.card_id, p.status, p.id as card_cost_code_id
+from field.v_production p
+join field.cost_code_tag ct on ct.cost_code_id = p.cost_code_id
+join field.tag t on t.id = ct.tag_id
+union all
+select t.id, t.name, 'job',
+       p.job_number, p.job_name, p.work_date, p.code, p.description, p.unit,
+       p.quantity, p.labor_hours, p.equipment_hours, p.card_id, p.status, p.id
+from field.v_production p
+join field.job_tag jt on jt.job_number = p.job_number
+join field.tag t on t.id = jt.tag_id;
+comment on view field.v_tag_rollup is 'Production rows for every tag, through the cost code tag or the job tag.';
 
 revoke all on field.v_tm_ticket_lines, field.v_co_lines, field.v_hours_cost, field.v_cost_detail, field.v_tag_cost from public, anon;
 grant select on field.v_tm_ticket_lines, field.v_co_lines, field.v_hours_cost, field.v_cost_detail, field.v_tag_cost to authenticated, service_role;

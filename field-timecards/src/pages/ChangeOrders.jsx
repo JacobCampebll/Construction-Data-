@@ -152,14 +152,15 @@ function ChangeOrder({ id }) {
   const [err, setErr] = useState('');
   const data = useLoad(async () => {
     const co = must(await db.from('change_order').select('*').eq('id', id).single());
-    const [lines, prices, sheets, job] = await Promise.all([
+    const [lines, prices, sheets, job, tickets] = await Promise.all([
       db.from('v_co_lines').select('*').eq('change_order_id', id).order('work_date').order('line_type').limit(20000).then(must),
       db.from('co_price').select('*').eq('change_order_id', id).then(must),
       db.from('tm_rate_sheet').select('*').then(must),
       db.from('v_jobs').select('job_number,job_name').eq('job_number', co.job_number).maybeSingle().then((r) => r.data),
+      db.from('tm_ticket').select('id,ticket_number,work_date,status,customer_rep').eq('change_order_id', id).order('work_date').then((r) => r.data || []),
     ]);
     const sheet = sheets.find((s) => s.id === co.tm_sheet_id) || sheets.find((s) => s.is_default) || null;
-    return { co: { ...co, job_name: job?.job_name || '' }, lines, prices, sheet };
+    return { co: { ...co, job_name: job?.job_name || '' }, lines, prices, sheet, tickets };
   }, [id]);
 
   const d = data.data;
@@ -215,6 +216,18 @@ function ChangeOrder({ id }) {
       {pdf && <PdfReady pdf={pdf} onClose={() => setPdf(null)} />}
       {co.description && <section className="panel"><p>{co.description}</p></section>}
       <ErrorNote error={err} />
+
+      <section className="panel stack">
+        <div className="sub-head">
+          <h2>T&M tickets</h2>
+          <Link className="btn small" to="/tm-tickets">T&M tickets page</Link>
+        </div>
+        {d.tickets.length === 0 ? <p className="muted small">No T&M tickets on this change order yet. Create one on the T&M tickets page and pick this change order.</p> : (
+          <ul className="list">{d.tickets.map((t) => (
+            <li key={t.id}><Link to={`/tm-tickets/${t.id}`}>Ticket {t.ticket_number}</Link> · {niceDate(t.work_date)} · {t.status}{t.customer_rep ? ` · ${t.customer_rep}` : ''}</li>
+          ))}</ul>
+        )}
+      </section>
 
       <section className="panel stack">
         <div className="filter-row">

@@ -226,3 +226,67 @@ export function changeOrderPdf({ co, sheet, lines, totals, approvedOnly }) {
   for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120); doc.text(`CO ${co.co_number} · page ${i} of ${pages}`, R, 770, { align: 'right' }); doc.setTextColor(0); }
   return doc;
 }
+
+// One T&M ticket for the customer to sign. { t, lines (v_tm_ticket_lines), totals, sheet }
+export function tmTicketPdf({ t, lines, totals, sheet }) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'letter' });
+  const $ = (v) => (v == null || v === '' ? '' : Number(v).toLocaleString('en-US', { style: 'currency', currency: 'USD' }));
+  const head = { fillColor: [22, 101, 52] };
+  const R = 572;
+  let y = 44;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
+  doc.text('T&M Ticket', 40, y);
+  doc.setFontSize(10); doc.setFont('helvetica', 'normal');
+  doc.text('The Allen Company', R, y, { align: 'right' });
+  y += 18;
+  doc.text(`Job ${t.job_number}  ${t.job_name || ''}`, 40, y);
+  doc.setFont('helvetica', 'bold'); doc.text(`Ticket ${t.ticket_number}`, R, y, { align: 'right' }); doc.setFont('helvetica', 'normal');
+  y += 14;
+  doc.text(`Date ${niceDate(t.work_date)}`, 40, y);
+  if (t.change_order) doc.text(`Change order ${t.change_order.co_number} ${t.change_order.title}${t.change_order.customer_ref ? ` (ref ${t.change_order.customer_ref})` : ''}`, R, y, { align: 'right' });
+  y += 14;
+  if (t.description) { const d = doc.splitTextToSize(`Work done: ${t.description}`, R - 40); doc.text(d, 40, y); y += d.length * 12; }
+  doc.setFontSize(9);
+  if (sheet) doc.text(`Rates: ${sheet.name}`, 40, y + 2);
+  y += 8;
+
+  const TYPES = [['labor', 'Labor'], ['equipment', 'Equipment'], ['material', 'Materials'], ['sub', 'Subcontractors'], ['other', 'Other']];
+  let last = y;
+  for (const [k, label] of TYPES) {
+    const ls = lines.filter((l) => l.line_type === k);
+    if (!ls.length) continue;
+    const y2 = (doc.lastAutoTable ? doc.lastAutoTable.finalY : last) + 20;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text(label, 40, y2); doc.setFont('helvetica', 'normal');
+    const item = (l) => (k === 'labor' ? [l.employee_no, l.employee_name, l.pay_class && `(${l.pay_class})`, l.description]
+      : k === 'equipment' ? [l.equipment_no, l.equipment_description, l.description] : [l.description]).filter(Boolean).join(' ');
+    const amt = ls.reduce((s, l) => s + Number(l.amount || 0), 0);
+    autoTable(doc, {
+      startY: y2 + 6, headStyles: head, styles: { fontSize: 8, cellPadding: 2.5 }, margin: { left: 40, right: 40 },
+      columnStyles: { 1: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' } },
+      head: [['Item', 'Qty', 'Unit', 'Rate', 'Amount']],
+      body: ls.map((l) => [item(l), n(l.quantity), l.unit || '', l.rate == null ? 'no rate' : $(l.rate), $(l.amount)]),
+      foot: [[`${label} subtotal`, '', '', '', $(amt)]],
+      footStyles: { fillColor: [238, 244, 239], textColor: 20, fontStyle: 'bold', halign: 'right' },
+    });
+  }
+
+  autoTable(doc, {
+    startY: (doc.lastAutoTable ? doc.lastAutoTable.finalY : last) + 20, head: [['', 'Subtotal', 'Markup', 'Total']], headStyles: head,
+    styles: { fontSize: 9, cellPadding: 3 }, margin: { left: 300, right: 40 },
+    columnStyles: { 1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' } },
+    body: [...totals.rows.filter((r) => r.count).map((r) => [r.label, $(r.amount), r.pct ? `${r.pct}%  ${$(r.markup)}` : '', $(r.total)]),
+      [{ content: 'Ticket total', styles: { fontStyle: 'bold' } }, '', '', { content: $(totals.total), styles: { fontStyle: 'bold' } }]],
+  });
+
+  let y3 = doc.lastAutoTable.finalY + 44;
+  if (y3 > 690) { doc.addPage(); y3 = 80; }
+  doc.setFontSize(9);
+  doc.text(`Customer representative${t.customer_rep ? ` (${t.customer_rep})` : ''}: ______________________________   Date: ____________`, 40, y3);
+  doc.text('The Allen Company: ______________________________   Date: ____________', 40, y3 + 28);
+  doc.setFontSize(8); doc.setTextColor(110);
+  doc.text('Signing confirms the labor, equipment and materials listed were used for this work. Pricing per the rate sheet shown.', 40, y3 + 50);
+  doc.setTextColor(0);
+  const pages = doc.getNumberOfPages();
+  for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120); doc.text(`T&M ${t.job_number}-${t.ticket_number} · page ${i} of ${pages}`, R, 770, { align: 'right' }); doc.setTextColor(0); }
+  return doc;
+}

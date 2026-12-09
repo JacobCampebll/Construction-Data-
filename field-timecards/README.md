@@ -22,11 +22,14 @@ Every insert, update and delete on a `field` table is written to `field.audit_lo
 
 | Page | Who | What |
 | --- | --- | --- |
-| Dashboard (`/`) | Office | Scheduled with no card, split into Today and Yesterday groups that collapse (remembered per device); schedule names with no matched job number are flagged and link to Schedule jobs. Also cards waiting for approval, rejected cards, old drafts, this week's hours, recent activity, and a job view: hours and quantities by job and cost code for a date range (default this week) with a job tag filter and search. Foremen land on My cards instead. Office users who are not admins match schedule names at `/schedule-jobs`. |
+| Dashboard (`/`) | Office | Three sections with jump links under the title. **Needs attention**: scheduled with no card, split into Today and Yesterday groups that collapse (remembered per device); schedule names with no matched job number are flagged and link to Schedule jobs; cards waiting for approval, rejected cards, old drafts. **Hours and quantities by job**: hours and quantities by job and cost code for a date range (default this week) with a job tag filter and search. **Recent activity**; links to deleted cards say "deleted". Foremen land on My cards instead. Office users who are not admins match schedule names at `/schedule-jobs`. |
 | Digest (`/digest`) | Office | One day across all jobs: cards, crew, hours, production, materials, subs, diary, photo counts, sign-off issues, scheduled with no card. PDF, print, or an email summary that opens in the user's mail program (nothing is sent automatically). |
-| Photos & docs (`/files`) | Everyone | Every photo from a job's cards by date, and the job's documents (plans, specs, permits…). Office uploads and deletes documents; everyone can view and download. |
-| Activity (`/activity`) | Office | The audit log, filtered by date, area, person and job. |
-| Change orders (`/change-orders`) | Office | T&M extra work. The office creates a change order on a job; foremen pick it under "Charge to" when adding a cost code column, or on a material or sub line. The office prices materials and subs, adds extra lines (rentals, permits, overtime premium) and prints a summary PDF with markups. |
+| Photos & docs (`/files`) | Everyone | Every photo from a job's cards by date, and the job's documents (plans, specs, permits…), for one job or **All jobs**. Office uploads and deletes documents; everyone can view and download. |
+| Activity (`/activity`) | Office | The audit log, filtered by date, area, person and job. A card that was deleted shows as "deleted" instead of a link. |
+| Change orders (`/change-orders`) | Office | T&M extra work. The office creates a change order on a job; foremen pick it under "Charge to" when adding a cost code column, or on a material or sub line. The office prices materials and subs, adds extra lines (rentals, permits, overtime premium) and prints a summary PDF with markups. Its T&M tickets are listed on the change order. |
+| T&M tickets (`/tm-tickets`) | Office | The daily T&M ticket the customer signs: one job and date, optionally tied to a change order on the same job. Lines can be filled from that day's time cards (only work charged to the change order when one is picked) and edited or added by hand. Priced from the T&M rate sheet (the ticket's, else the change order's, else the default) with markup per type; prints a PDF with signature lines. |
+| T&M rates (`/tm-rates`) | Office | Per-employee T&M rates (office edits), and the rate sheets, pay class and equipment T&M rates for reference (admins edit those in Setup → Rates). |
+| Cost export (`/cost-export`) | Office | Job cost by job and cost code (or by day) for a date range from approved cards: quantity, labor and equipment hours and cost, material and sub cost, total. Downloads a CSV in the layout set in Setup → Settings (`cost_export_format`), like the payroll file. Lists material and sub lines with no cost so the office can type the invoice cost. Download only; not connected to any other system. |
 
 ## Rates and cost (office only)
 
@@ -40,8 +43,13 @@ Setup → Rates (admin edits, office can read; foremen never see a dollar amount
 | `workers_comp` | Class codes with rate per $100 of wages; set on each pay class (`pay_class.workers_comp_id`) |
 | `cost_adjustment` | Labor or equipment add-ons, as a percent of cost or dollars per hour |
 | `tm_rate_sheet`, `tm_labor_rate`, `tm_equipment_rate` | T&M billing rates by pay class and by unit, with markups per type; one sheet is the default |
+| `tm_employee_rate` | T&M billing rate for one employee on a sheet; used instead of the pay class T&M rate. **Office edits** (T&M rates page) |
+| `material_rate` | Cost per unit of a material, from a start date, for the cost export |
+| `line_cost` | Cost the office types for one material or sub line (from the invoice); wins over `material_rate`. Office edits (Cost export page) |
 
-Cost = hours × rate, plus workers comp, plus adjustments (`field.v_hours_cost`). Reports → Cost has job cost detail and cost per unit. Change order lines are priced in `field.v_co_lines`: labor at the T&M rate for the pay class, equipment at its T&M rate or else its equipment rate, materials and subs at the price the office enters (`field.co_price`). T&M labor uses one rate per hour; add any overtime premium as an extra line.
+Cost = hours × rate, plus workers comp, plus adjustments (`field.v_hours_cost`). Reports → Cost has job cost detail and cost per unit. Change order lines are priced in `field.v_co_lines`: labor at the employee's T&M rate, else the T&M rate for the pay class, equipment at its T&M rate or else its equipment rate, materials and subs at the price the office enters (`field.co_price`). T&M labor uses one rate per hour; add any overtime premium as an extra line. T&M tickets (`field.tm_ticket`, `field.tm_ticket_line`) are priced in `field.v_tm_ticket_lines` the same way, with markup. The cost export reads `field.v_cost_detail`; Reports → By tag adds costs for the office from `field.v_tag_cost`. All of these views return rows to the office only.
+
+A proposal for loading the real employee, equipment and vendor lists is in `docs/real-lists-proposal.md` (not built; the data source needs approval).
 
 Photos and documents are stored in the private storage bucket `field-photos` and served through the Netlify functions `photos` and `docs`, which check access with the signed-in user's own token before handing out short-lived links. Documents live in `field.job_doc`; job photos are listed through the view `field.v_job_photos`.
 
@@ -55,6 +63,7 @@ Migrations are in `supabase/migrations/`, in order:
 2. `..._field_workflow.sql`: status workflow, copy card, payroll export functions.
 3. `..._field_views.sql`: read-only views over existing data, report views, default settings, hour codes and sign-off questions.
 4. `..._field_test_data.sql`: **fake** test rows (`source = 'test'`, job `TEST01`). Remove them with `supabase/sql/remove_test_data.sql`.
+5. Later migrations add tags and reports, crew schedule, documents, rates and change orders, T&M tickets and the cost export. `..._field_test_tags_cards.sql` adds more **fake** rows: three approved TEST01 cards, TEST tags, test rates, a TEST T&M sheet and change order, and an inactive fake foreman sign-in. `remove_test_data.sql` removes those too.
 
 **Views over existing tables** (read only; return rows only to an active `field.app_user`):
 
