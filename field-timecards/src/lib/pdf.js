@@ -121,3 +121,50 @@ export function showPdf(doc, filename) {
   if (!opened) doc.save(filename);
   return { url, filename, opened };
 }
+
+// One-day digest across all jobs. d = { date, cards, prod, mats, subs, missing }
+export function digestPdf(d) {
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' });
+  const head = { fillColor: [22, 101, 52] };
+  const opts = (y) => ({ startY: y, styles: { fontSize: 8, cellPadding: 3 }, headStyles: head, margin: { left: 40, right: 40 } });
+  let y = 40;
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
+  doc.text('Daily Digest', 40, y);
+  doc.setFontSize(10); doc.setFont('helvetica', 'normal');
+  doc.text('The Allen Company', 752, y, { align: 'right' });
+  y += 16;
+  doc.text(niceDate(d.date), 40, y);
+  const after = () => doc.lastAutoTable.finalY + 22;
+  const title = (t, at) => { doc.setFont('helvetica', 'bold'); doc.text(t, 40, at); doc.setFont('helvetica', 'normal'); return at + 6; };
+
+  y = title('Time cards', y + 22);
+  autoTable(doc, { ...opts(y), head: [['Job', 'Name', 'Foreman', 'Status', 'Crew', 'Labor h', 'Equip h', 'Photos', 'Sign-off issues']],
+    body: d.cards.length ? d.cards.map((c) => [c.job_number, c.job_name || '', c.foreman_name, STATUS_TEXT[c.status] || c.status, c.crew_count, n(c.labor_hours), n(c.equipment_hours), c.photo_count,
+      [c.signoffs_no ? `${c.signoffs_no} no` : '', c.signoffs_missing ? `${c.signoffs_missing} missing` : ''].filter(Boolean).join(', ')]) : [['No cards']] });
+  if (d.missing.length) {
+    y = title('Scheduled with no card', after());
+    autoTable(doc, { ...opts(y), head: [['Foreman', 'Superintendent', 'Scheduled jobs']], body: d.missing.map((m) => [m.foreman_name, m.superintendent_code || '', m.scheduled_job_numbers?.length ? m.scheduled_job_numbers.join(', ') : m.scheduled_jobs || '']) });
+  }
+  if (d.prod.length) {
+    y = title('Production', after());
+    autoTable(doc, { ...opts(y), head: [['Job', 'Cost code', 'Description', 'Qty', 'Unit', 'Labor h', 'Units / labor h']],
+      body: d.prod.map((p) => [p.job_number, p.code, p.description || '', n(p.quantity), p.unit || '', n(p.labor_hours), n(p.units_per_labor_hour)]) });
+  }
+  if (d.mats.length) {
+    y = title('Materials', after());
+    autoTable(doc, { ...opts(y), head: [['Job', 'Item', 'Qty', 'Unit', 'Vendor', 'Ticket', 'Cost code']],
+      body: d.mats.map((m) => [m.job_number, m.item || m.material_code || '', n(m.quantity), m.unit || '', m.vendor || '', m.ticket_number || '', m.cost_code || '']) });
+  }
+  if (d.subs.length) {
+    y = title('Subcontractors', after());
+    autoTable(doc, { ...opts(y), head: [['Job', 'Subcontractor', 'Work', 'Qty', 'Unit', 'Workers', 'Hours']],
+      body: d.subs.map((s) => [s.job_number, s.subcontractor || '', s.description || '', n(s.quantity), s.unit || '', n(s.workers), n(s.hours)]) });
+  }
+  const diaries = d.cards.filter((c) => c.diary);
+  if (diaries.length) {
+    y = title('Diary', after());
+    autoTable(doc, { ...opts(y), head: [['Job', 'Foreman', 'Notes']], columnStyles: { 2: { cellWidth: 520 } },
+      body: diaries.map((c) => [c.job_number, c.foreman_name, c.diary]) });
+  }
+  return doc;
+}

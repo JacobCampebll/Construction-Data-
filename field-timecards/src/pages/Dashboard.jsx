@@ -1,0 +1,138 @@
+import { Link } from 'react-router-dom';
+import { db, must } from '../lib/supabase.js';
+import { today, addDays, niceDate, niceTime, weekStartOf } from '../lib/dates.js';
+import { describe } from '../lib/audit.js';
+import { Status, useLoad, ErrorNote } from '../components/ui.jsx';
+import { n2 } from './reports/kit.jsx';
+
+// Office landing page: what needs attention today.
+export default function Dashboard() {
+  const d = today();
+  const yest = addDays(d, -1);
+  const wk = weekStartOf(d);
+
+  const sched = useLoad(async () => must(await db.from('v_schedule_status').select('*').gte('work_date', yest).lte('work_date', d)
+    .order('work_date', { ascending: false }).order('foreman_name')), [d]);
+  const open = useLoad(async () => must(await db.from('v_card_summary')
+    .select('id,job_number,job_name,work_date,foreman_name,status,submitted_at,rejected_at,reject_reason,updated_at,labor_hours,signoffs_no')
+    .in('status', ['submitted', 'rejected', 'draft']).gte('work_date', addDays(d, -60))
+    .order('work_date').limit(1000)), [d]);
+  const week = useLoad(async () => must(await db.from('v_card_summary').select('labor_hours,equipment_hours,status,job_number')
+    .gte('work_date', wk).lte('work_date', d).limit(5000)), [wk]);
+  const unmatched = useLoad(async () => must(await db.from('v_crew_job_suggest').select('crew_job,match_state')
+    .in('match_state', ['suggested', 'choose', 'no_match'])), []);
+  const activity = useLoad(async () => must(await db.from('audit_log').select('*').order('at', { ascending: false }).limit(12)), []);
+
+  const missing = (sched.data || []).filter((r) => r.card_count === 0);
+  const rows = open.data || [];
+  const submitted = rows.filter((c) => c.status === 'submitted');
+  const rejected = rows.filter((c) => c.status === 'rejected');
+  const oldDrafts = rows.filter((c) => c.status === 'draft' && c.work_date < yest);
+  const w = week.data || [];
+  const wkLabor = w.reduce((s, r) => s + Number(r.labor_hours || 0), 0);
+  const wkEquip = w.reduce((s, r) => s + Number(r.equipment_hours || 0), 0);
+  const wkJobs = new Set(w.map((r) => r.job_number)).size;
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <h1>Dashboard</h1>
+        <div className="actions">
+          <Link className="btn" to={`/digest?d=${yest}`}>Yesterday's digest</Link>
+          <Link className="btn primary" to="/new">+ New card</Link>
+        </div>
+      </div>
+      <ErrorNote error={sched.error || open.error || week.error || unmatched.error || activity.error} />
+
+      <div className="stats">
+        <Stat label="No card (today + yesterday)" value={missing.length} bad={missing.length > 0} to="/reports?r=status" />
+        <Stat label="Waiting for approval" value={submitted.length} to="/cards?status=submitted" />
+        <Stat label="Rejected" value={rejected.length} bad={rejected.length > 0} to="/cards?status=rejected" />
+        <Stat label="Drafts older than yesterday" value={oldDrafts.length} bad={oldDrafts.length > 0} to="/cards?status=draft" />
+        <Stat label={`Labor hours since ${niceDate(wk)}`} value={n2(wkLabor)} />
+        <Stat label="Equipment hours" value={n2(wkEquip)} />
+        <Stat label="Jobs with cards this week" value={wkJobs} />
+      </div>
+
+      <div className="two-col">
+        <section className="panel">
+          <h2>Scheduled with no card</h2>
+          {sched.data === undefined ? <p className="muted">Loading…</p> : missing.length === 0 ? <p className="muted">Every scheduled foreman has a card for today and yesterday.</p> : (
+            <ul className="list">
+              {missing.map((r) => (
+                <li key={`${r.work_date}-${r.foreman_key}`}>
+                  <div><b>{r.foreman_name}</b> <span className="muted small">{niceDate(r.work_date)}{r.superintendent_code ? ` · ${r.superintendent_code}` : ''}</span>
+                    <div className="small muted">{r.scheduled_job_numbers?.length ? r.scheduled_job_numbers.join(', ') : r.scheduled_jobs}</div></div>
+                  <Link className="btn small" to={`/new?date=${r.work_date}&foreman=${encodeURIComponent(r.foreman_key)}${r.scheduled_job_numbers?.length === 1 ? `&job=${r.scheduled_job_numbers[0]}` : ''}`}>Start card</Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="panel">
+          <h2>Waiting for approval</h2>
+          <CardRows list={submitted} empty="Nothing waiting." />
+        </section>
+
+        <section className="panel">
+          <h2>Rejected, waiting on the foreman</h2>
+          <CardRows list={rejected} empty="No rejected cards." showReason />
+        </section>
+
+        <section className="panel">
+          <h2>Old drafts</h2>
+          <CardRows list={oldDrafts} empty="No drafts older than yesterday." />
+        </section>
+
+        {(unmatched.data || []).length > 0 && (
+          <section className="panel">
+            <h2>Schedule jobs to confirm</h2>
+            <p className="small muted">{unmatched.data.length} crew schedule job name{unmatched.data.length === 1 ? '' : 's'} not tied to a job number yet. Until they are, the no-card check can't tell which job a crew was on.</p>
+            <Link className="btn small" to="/admin?tab=schedjobs">Confirm schedule jobs</Link>
+          </section>
+        )}
+
+        <section className="panel">
+          <h2>Recent activity</h2>
+          {(activity.data || []).length === 0 ? <p className="muted">Nothing yet.</p> : (
+            <ul className="list">
+              {activity.data.map((a) => (
+                <li key={a.id}>
+                  <div className="small">{describe(a)}
+                    <div className="muted">{niceTime(a.at)} · {a.actor || 'system'}{a.card_id ? <> · <Link to={`/card/${a.card_id}`}>card</Link></> : ''}</div></div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link to="/activity" className="small">All activity</Link>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function Stat({ label, value, bad, to }) {
+  const body = <><b>{value}</b><span>{label}</span></>;
+  return to ? <Link to={to} className={`stat${bad ? ' bad' : ''}`}>{body}</Link> : <div className="stat">{body}</div>;
+}
+
+function CardRows({ list, empty, showReason }) {
+  if (!list) return <p className="muted">Loading…</p>;
+  if (list.length === 0) return <p className="muted">{empty}</p>;
+  return (
+    <ul className="list">
+      {list.slice(0, 15).map((c) => (
+        <li key={c.id}>
+          <Link to={`/card/${c.id}`}>
+            <b>{c.job_number}</b> {c.job_name} <span className="muted small">· {niceDate(c.work_date)} · {c.foreman_name} · {n2(c.labor_hours)} h</span>
+            {showReason && c.reject_reason && <div className="small">{c.reject_reason}</div>}
+            {c.signoffs_no > 0 && <div className="small danger-text">{c.signoffs_no} sign-off "no" answer{c.signoffs_no === 1 ? '' : 's'}</div>}
+          </Link>
+          <Status value={c.status} />
+        </li>
+      ))}
+      {list.length > 15 && <li className="muted small">and {list.length - 15} more</li>}
+    </ul>
+  );
+}

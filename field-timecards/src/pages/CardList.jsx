@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { db, must, rpc, friendly } from '../lib/supabase.js';
 import { useSession } from '../lib/session.jsx';
 import { today, addDays, weekStartOf, niceDate } from '../lib/dates.js';
@@ -12,12 +12,15 @@ const ALL = ['draft', 'submitted', 'approved', 'sent_to_payroll'];
 export default function CardList() {
   const { weekStart } = useSession();
   const ws = weekStartOf(today(), weekStart);
-  const [from, setFrom] = useState(ws);
-  const [to, setTo] = useState(addDays(ws, 6));
+  // ?status= comes from the dashboard, which looks back 60 days.
+  const [params] = useSearchParams();
+  const wanted = params.get('status');
+  const [from, setFrom] = useState(wanted ? addDays(today(), -60) : ws);
+  const [to, setTo] = useState(wanted ? today() : addDays(ws, 6));
   const [job, setJob] = useState(null);
   const [foreman, setForeman] = useState('');
-  const [statuses, setStatuses] = useState(new Set(['submitted']));
-  const [rejected, setRejected] = useState(true);
+  const [statuses, setStatuses] = useState(new Set(wanted === 'rejected' ? [] : [ALL.includes(wanted) ? wanted : 'submitted']));
+  const [rejected, setRejected] = useState(!wanted || wanted === 'rejected');
   const [foremen, setForemen] = useState([]);
   const [rows, setRows] = useState(null);
   const [sel, setSel] = useState(new Set());
