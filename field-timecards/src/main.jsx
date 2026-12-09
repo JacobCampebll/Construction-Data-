@@ -7,6 +7,7 @@ import './styles.css';
 import './components/hj/hj.css';
 import './pages/timecards/timecards.css';
 import './pages/reports/reports.css';
+import './pages/tools.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { db, friendly } from '../lib/supabase.js';
 import { useSession } from '../lib/session.jsx';
@@ -6,22 +6,69 @@ import { niceDate, niceTime, addDays, today } from '../lib/dates.js';
 import { callFn, fileSize } from '../lib/files.js';
 import { JobPicker, ErrorNote, Modal } from '../components/ui.jsx';
 import { Spinner } from '../components/hj/Feedback.jsx';
+import DataGrid from '../components/hj/DataGrid.jsx';
+import FilterPanel, { presetRange } from '../components/hj/FilterPanel.jsx';
+import Icon from '../components/hj/Icon.jsx';
+import { sec, useForemen } from './reports/panel.jsx';
 
 const CATEGORIES = ['Plans', 'Specs', 'Permits', 'Traffic control', 'Safety', 'Submittals', 'Other'];
 
 const ALL = { job_number: 'all', job_name: 'All jobs' };
 const isAll = (j) => j?.job_number === 'all';
+const dayOf = (ts) => String(ts || '').slice(0, 10);
+const isPdf = (d) => /pdf/i.test(d.content_type || '') || /\.pdf$/i.test(d.name || d.file_name || '');
 
-// Photos from every card on a job (or on every job), and job documents.
+/*
+ * Rows for the Photos & Docs grid: one row per card with photos, and one per PDF document.
+ * f: { from, to, foreman, types: ['photos', 'pdf'] }
+ */
+export function photoDocRows(photos = [], docs = [], f = {}) {
+  const types = f.types || ['photos', 'pdf'];
+  const who = String(f.foreman || '').trim().toLowerCase();
+  const rows = [];
+  if (types.includes('photos')) {
+    const byCard = new Map();
+    for (const p of photos) {
+      if (who && !String(p.foreman_name || '').toLowerCase().includes(who)) continue;
+      let r = byCard.get(p.card_id);
+      if (!r) byCard.set(p.card_id, (r = { id: `card-${p.card_id}`, kind: 'photos', card_id: p.card_id, date: p.work_date, job_number: p.job_number, job_name: p.job_name || '', foreman: p.foreman_name || '', photos: [], notes: [] }));
+      r.photos.push(p);
+      if (p.caption) r.notes.push(p.caption);
+    }
+    rows.push(...byCard.values());
+  }
+  if (types.includes('pdf')) {
+    for (const d of docs) {
+      const day = dayOf(d.created_at);
+      if (!isPdf(d) || (f.from && day < f.from) || (f.to && day > f.to)) continue;
+      if (who && !String(d.uploaded_by || '').toLowerCase().includes(who)) continue;
+      rows.push({ id: `doc-${d.id}`, kind: 'pdf', doc: d, date: day, job_number: d.job_number, job_name: d.job_name || '', foreman: d.uploaded_by || '', photos: [], notes: [d.name, d.note].filter(Boolean) });
+    }
+  }
+  return rows.sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(a.job_number).localeCompare(String(b.job_number)));
+}
+
+export const FILE_TYPES = [['photos', 'Photos'], ['pdf', 'PDF']];
+
+// Photos & Docs: every job's card photos and PDF documents in one grid, plus the job document library.
 export default function Files() {
   const [params, setParams] = useSearchParams();
-  const [job, setJob] = useState(null);
+  const { isOffice, weekStart } = useSession();
   const tab = params.get('t') === 'docs' ? 'docs' : 'photos';
   const jobParam = params.get('job');
+  const [job, setJob] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const [tick, setTick] = useState(0);
+  const foremen = useForemen();
+  const [v, setV] = useState(() => ({
+    date: { preset: 'last7', ...presetRange('last7', today(), weekStart ?? 1) },
+    jobs: jobParam && jobParam !== 'all' ? 'custom' : 'all',
+    job: jobParam && jobParam !== 'all' ? { job_number: jobParam, job_name: '' } : null,
+    foremen: 'all', foreman: '', types: ['photos', 'pdf'],
+  }));
 
   useEffect(() => {
-    if (!jobParam) { setJob(null); return; }
-    if (jobParam === 'all') { setJob(ALL); return; }
+    if (!jobParam || jobParam === 'all') { setJob(jobParam === 'all' ? ALL : null); return; }
     let live = true;
     setJob((cur) => (cur?.job_number === jobParam ? cur : { job_number: jobParam, job_name: '' }));
     db.from('v_jobs').select('job_number,job_name').eq('job_number', jobParam).maybeSingle()
@@ -29,79 +76,111 @@ export default function Files() {
     return () => { live = false; };
   }, [jobParam]);
 
-  const pickJob = (j) => { setJob(j); setParams({ job: j.job_number, t: tab }); };
-  const setTab = (t) => setParams(job ? { job: job.job_number, t } : { t });
+  const setTab = (t) => setParams(jobParam ? { job: jobParam, t } : { t });
+  const pickJob = (j) => setParams({ job: j.job_number, t: 'docs' });
 
   return (
     <div className="page">
-      <div className="page-head"><h1>Photos & docs</h1></div>
-      <section className="panel stack">
-        <div className="filter-row">
-          <label className="grow">Job<JobPicker value={isAll(job) ? null : job} onChange={pickJob} autoFocus={!job} placeholder={isAll(job) ? 'All jobs (type to pick one)' : undefined} /></label>
-          <button className={`btn${isAll(job) ? ' primary' : ''}`} onClick={() => pickJob(ALL)}>All jobs</button>
-        </div>
-        <div className="tabs">
-          <button className={tab === 'photos' ? 'on' : ''} onClick={() => setTab('photos')}>Photos</button>
-          <button className={tab === 'docs' ? 'on' : ''} onClick={() => setTab('docs')}>Documents</button>
-        </div>
-        {!job ? <p className="muted">Pick a job, or choose All jobs.</p> : tab === 'photos' ? <Photos job={job} /> : <Docs job={job} />}
-      </section>
+      <div className="page-head"><h1>Photos & Docs</h1></div>
+      <div className="pd-top">
+        {isOffice && <button type="button" className="btn hj-btn primary" onClick={() => setUploading(true)}><Icon name="plus" size={12} />UPLOAD FILES</button>}
+      </div>
+      <div className="hj-tabs" role="tablist" aria-label="Photos and documents">
+        <button role="tab" aria-selected={tab === 'photos'} className={tab === 'photos' ? 'on' : ''} onClick={() => setTab('photos')}>Photos & Files</button>
+        <button role="tab" aria-selected={tab === 'docs'} className={tab === 'docs' ? 'on' : ''} onClick={() => setTab('docs')}>Job Documents</button>
+      </div>
+      {tab === 'photos' ? <PhotoGrid v={v} setV={setV} foremen={foremen} weekStart={weekStart ?? 1} tick={tick} /> : (
+        <section className="panel stack">
+          <div className="filter-row">
+            <label className="grow">Job<JobPicker value={isAll(job) ? null : job} onChange={pickJob} autoFocus={!job} placeholder={isAll(job) ? 'All jobs (type to pick one)' : undefined} /></label>
+            <button className={`btn${isAll(job) ? ' primary' : ''}`} onClick={() => pickJob(ALL)}>All jobs</button>
+          </div>
+          {!job ? <p className="muted">Pick a job, or choose All jobs.</p> : <Docs job={job} key={`${job.job_number}-${tick}`} />}
+        </section>
+      )}
+      {uploading && <AddDocs job={job && !isAll(job) ? job : null} onClose={() => setUploading(false)} onDone={() => { setUploading(false); setTick((n) => n + 1); }} />}
     </div>
   );
 }
 
-function Photos({ job }) {
-  const all = isAll(job);
-  const [from, setFrom] = useState(addDays(today(), all ? -13 : -89));
-  const [to, setTo] = useState(today());
+function PhotoGrid({ v, setV, foremen, weekStart, tick }) {
+  const [open, setOpen] = useState(false);
   const [photos, setPhotos] = useState(null);
+  const [docs, setDocs] = useState([]);
   const [err, setErr] = useState('');
   const [big, setBig] = useState(null);
+  const from = v.date?.from || addDays(today(), -6);
+  const to = v.date?.to || today();
+  const jobNo = v.jobs === 'custom' && v.job?.job_number ? v.job.job_number : 'all';
+  const foreman = v.foremen === 'custom' ? v.foreman : '';
+  const types = v.types?.length ? v.types : [];
 
   useEffect(() => {
     let live = true;
     setPhotos(null); setErr('');
-    callFn('photos', 'GET', `?job_number=${encodeURIComponent(job.job_number)}&from=${from}&to=${to}`)
-      .then((r) => {
+    const wantPhotos = types.includes('photos');
+    const wantPdf = types.includes('pdf');
+    Promise.all([
+      wantPhotos ? callFn('photos', 'GET', `?job_number=${encodeURIComponent(jobNo)}&from=${from}&to=${to}`).then((r) => {
         if (!Array.isArray(r.photos)) throw new Error('The photo service sent an unexpected answer. Try again.');
-        if (live) setPhotos(r.photos);
-      })
-      .catch((e) => { if (live) { setErr(e.message); setPhotos([]); } });
+        return r.photos;
+      }) : Promise.resolve([]),
+      wantPdf ? callFn('docs', 'GET', `?job_number=${encodeURIComponent(jobNo)}`).then((r) => (Array.isArray(r.docs) ? r.docs : [])) : Promise.resolve([]),
+    ]).then(([p, d]) => { if (live) { setPhotos(p); setDocs(d); } })
+      .catch((e) => { if (live) { setErr(e.message); setPhotos([]); setDocs([]); } });
     return () => { live = false; };
-  }, [job.job_number, from, to]);
+  }, [jobNo, from, to, types.join(','), tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const byDay = (photos || []).reduce((m, p) => ((m[p.work_date] ||= []).push(p), m), {});
+  const rows = useMemo(() => photoDocRows(photos || [], docs, { from, to, foreman, types }), [photos, docs, from, to, foreman, types.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const columns = [
+    { key: 'date', label: 'Date', render: (r) => niceDate(r.date) },
+    { key: 'job_number', label: 'Job Code' },
+    { key: 'job_name', label: 'Job Description' },
+    { key: 'foreman', label: 'Foreman' },
+    {
+      key: 'photos', label: 'Photos', sortable: false, filterable: false,
+      get: (r) => (r.kind === 'pdf' ? r.doc.name : r.photos.length),
+      csv: (r) => (r.kind === 'pdf' ? r.doc.name : `${r.photos.length} photo${r.photos.length === 1 ? '' : 's'}`),
+      render: (r) => (r.kind === 'pdf'
+        ? <a className="pd-file" href={r.doc.url} target="_blank" rel="noreferrer"><Icon name="file" size={14} />PDF</a>
+        : (
+          <span className="pd-thumbs">
+            {r.photos.slice(0, 8).map((p) => (
+              <button key={p.id} type="button" onClick={() => setBig(p)} title={p.caption || 'Open photo'}><img src={p.url} alt={p.caption || 'Job photo'} loading="lazy" /></button>
+            ))}
+            {r.photos.length > 8 && <Link className="small" to={`/card/${r.card_id}`}>+{r.photos.length - 8} more</Link>}
+          </span>
+        )),
+    },
+    { key: 'notes', label: 'Notes', get: (r) => r.notes.join('; '), render: (r) => (r.kind === 'photos' ? <>{r.notes.join('; ')} <Link className="small" to={`/card/${r.card_id}`}>card</Link></> : r.notes.join(' · ')) },
+  ];
+  const typeText = types.length === 2 ? 'Photos, PDF' : types.length ? FILE_TYPES.find(([k]) => k === types[0])[1] : 'None';
+
   return (
-    <div className="stack">
-      <div className="filter-row">
-        <label>From<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label>To<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-        {photos && !err && <span className="muted small">{photos.length} photo{photos.length === 1 ? '' : 's'}{photos.length === 500 ? ' (first 500; narrow the dates)' : ''}</span>}
-      </div>
+    <section className="panel stack">
+      <FilterPanel
+        title="Filters" value={v} onApply={setV} open={open} onOpenChange={setOpen} weekStart={weekStart}
+        sections={[sec.date(), sec.jobs({ options: [['all', 'All active jobs'], ['custom', 'Custom']] }), sec.foremen(foremen), { key: 'types', label: 'File Type', icon: 'file', type: 'checks', options: FILE_TYPES }].filter(Boolean)}
+      />
+      <p className="small muted">
+        {niceDate(from)} – {niceDate(to)} · {jobNo === 'all' ? 'All active jobs' : `Job ${jobNo}`}{foreman ? ` · ${foreman}` : ''} · {typeText}{' '}
+        <button type="button" className="hj-link-btn" onClick={() => setOpen(true)}><Icon name="funnel" size={12} />Change filters</button>
+      </p>
       <ErrorNote error={err} />
-      {photos === null ? <Spinner /> : photos.length === 0 ? (err ? null : <p className="muted">No photos on {all ? 'any' : "this job's"} cards for these dates. Photos are added on a card's Diary & photos tab.</p>) : (
-        Object.entries(byDay).map(([d, list]) => (
-          <div key={d} className="stack tight">
-            <h3>{niceDate(d)}</h3>
-            <div className="photo-grid">
-              {list.map((p) => (
-                <button key={p.id} className="photo-tile" onClick={() => setBig(p)}>
-                  <img src={p.url} alt={p.caption || 'Job photo'} loading="lazy" />
-                  <span>{all ? `${p.job_number} · ` : ''}{p.caption || p.foreman_name}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        ))
-      )}
+      <DataGrid
+        columns={columns} rows={rows} rowKey="id" loading={photos === null} emptyText="No data"
+        initialSort={{ key: 'date', dir: 'desc' }} exportName={`photos_docs_${from}_${to}`}
+        paging={rows.length > 50 ? { pageSize: 25, sizes: [25, 50, 100] } : false}
+      />
+      {photos && photos.length === 500 && <p className="small muted">Showing the first 500 photos; narrow the dates to see the rest.</p>}
       {big && (
-        <Modal title={`${all ? `${big.job_number} · ` : ''}${niceDate(big.work_date)} · ${big.foreman_name}`} onClose={() => setBig(null)} wide>
+        <Modal title={`${big.job_number} · ${niceDate(big.work_date)} · ${big.foreman_name}`} onClose={() => setBig(null)} wide>
           <img src={big.url} alt={big.caption || 'Job photo'} className="photo-big" />
           {big.caption && <p>{big.caption}</p>}
           <p className="small muted">Added {niceTime(big.created_at)}{big.uploaded_by ? ` by ${big.uploaded_by}` : ''} · <Link to={`/card/${big.card_id}`}>open the card</Link> · <a href={big.url} target="_blank" rel="noreferrer">full size</a></p>
         </Modal>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -167,7 +246,8 @@ function Docs({ job }) {
   );
 }
 
-function AddDocs({ job, onClose, onDone }) {
+function AddDocs({ job: startJob, onClose, onDone }) {
+  const [job, setJob] = useState(startJob);
   const [files, setFiles] = useState([]);
   const [category, setCategory] = useState('Plans');
   const [note, setNote] = useState('');
@@ -176,6 +256,7 @@ function AddDocs({ job, onClose, onDone }) {
 
   async function go() {
     setErr('');
+    if (!job) { setErr('Pick a job.'); return; }
     for (const [i, file] of files.entries()) {
       setBusy(`Uploading ${i + 1} of ${files.length}: ${file.name}`);
       try {
@@ -192,7 +273,8 @@ function AddDocs({ job, onClose, onDone }) {
   }
 
   return (
-    <Modal title={`Add documents · ${job.job_number}`} onClose={busy ? () => {} : onClose}>
+    <Modal title={job ? `Upload files · ${job.job_number}` : 'Upload files'} onClose={busy ? () => {} : onClose}>
+      <label>Job *<JobPicker value={job} onChange={setJob} autoFocus={!job} /></label>
       <label>Files (up to 50 MB each)<input type="file" multiple onChange={(e) => setFiles([...e.target.files])} /></label>
       <label>Kind
         <select value={category} onChange={(e) => setCategory(e.target.value)}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>
@@ -201,7 +283,7 @@ function AddDocs({ job, onClose, onDone }) {
       {busy && <p className="small">{busy}</p>}
       <ErrorNote error={err} />
       <div className="actions">
-        <button className="btn primary" disabled={!files.length || !!busy} onClick={go}>Upload {files.length || ''}</button>
+        <button className="btn primary" disabled={!files.length || !job || !!busy} onClick={go}>Upload {files.length || ''}</button>
         <button className="btn" disabled={!!busy} onClick={onClose}>Cancel</button>
       </div>
     </Modal>
