@@ -5,6 +5,7 @@ import { useSession } from '../lib/session.jsx';
 import { niceDate } from '../lib/dates.js';
 import { toCsv, download } from '../lib/csv.js';
 import { Modal, ErrorNote, useLoad } from '../components/ui.jsx';
+import ScheduleJobs from './admin/ScheduleJobs.jsx';
 
 // Setup tables. key = natural key used for CSV upsert. ref = lookup by another table's key.
 const TABLES = {
@@ -86,13 +87,13 @@ const TABLES = {
 };
 
 const SECTIONS = [
-  ['users', 'Users'], ['jobs', 'Jobs'],
+  ['users', 'Users'], ['jobs', 'Jobs'], ['schedjobs', 'Schedule jobs'],
   ...Object.entries(TABLES).map(([k, t]) => [k, t.label]),
   ['signoff', 'Sign-off questions'], ['settings', 'Settings'],
 ];
 
 export default function Admin() {
-  const [sec, setSec] = useState('users');
+  const [sec, setSec] = useState(new URLSearchParams(window.location.search).get('tab') || 'users');
   return (
     <div className="page">
       <div className="page-head"><h1>Setup</h1></div>
@@ -101,6 +102,7 @@ export default function Admin() {
       </div>
       {sec === 'users' && <Users />}
       {sec === 'jobs' && <Jobs />}
+      {sec === 'schedjobs' && <ScheduleJobs />}
       {TABLES[sec] && <TableAdmin key={sec} name={sec} cfg={TABLES[sec]} />}
       {sec === 'signoff' && <Signoff />}
       {sec === 'settings' && <Settings />}

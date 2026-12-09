@@ -312,8 +312,9 @@ function CardStatus() {
   function csv() {
     download(`card_status_${from}_${to}.csv`, toCsv(shown, [
       { label: 'Date', key: 'work_date' }, { label: 'Foreman', key: 'foreman_name' }, { label: 'Superintendent', key: 'superintendent_code' },
-      { label: 'Scheduled jobs', key: 'scheduled_jobs' }, { label: 'Status', get: (r) => state(r)[0] }, { label: 'Cards', key: 'card_count' },
-      { label: 'Card jobs', get: (r) => r.cards.map((c) => `${c.job_number} (${c.status})`).join('; ') },
+      { label: 'Scheduled jobs', key: 'scheduled_jobs' },
+      { label: 'Scheduled job numbers', get: (r) => r.scheduled_job_numbers.join('; ') }, { label: 'Status', get: (r) => state(r)[0] }, { label: 'Cards', key: 'card_count' },
+      { label: 'Card jobs', get: (r) => r.cards.map((c) => `${c.job_number} (${c.status}${c.on_schedule === false ? ', other job' : ''})`).join('; ') },
     ]));
   }
 
@@ -331,7 +332,7 @@ function CardStatus() {
         <label className="check"><input type="checkbox" checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} /> Only scheduled with no card</label>
         <button className="btn small" disabled={!shown.length} onClick={csv}>CSV</button>
       </div>
-      <p className="small muted">From the crew schedule (latest report for each day). {rows && <b className={missing ? 'error-text' : 'ok'}>{missing} scheduled foreman-day{missing === 1 ? '' : 's'} with no card so far.</b>}</p>
+      <p className="small muted">From the crew schedule (latest report for each day), with job numbers from the MMR. <b>?</b> = matched by name, not confirmed; match names in Setup → Schedule jobs. {rows && <b className={missing ? 'error-text' : 'ok'}>{missing} scheduled foreman-day{missing === 1 ? '' : 's'} with no card so far.</b>}</p>
       <ErrorNote error={err} />
       {rows === null ? <p className="muted">Loading…</p> : shown.length === 0 ? <p className="muted">Nothing on the crew schedule for these filters.</p> : (
         <div className="grid-scroll">
@@ -346,9 +347,14 @@ function CardStatus() {
                     <tr key={d + r.foreman_key}>
                       <td>{r.foreman_name}</td>
                       <td>{r.superintendent_code}</td>
-                      <td className="small">{r.scheduled_jobs}</td>
+                      <td className="small">{r.scheduled_job_list.map((j, i) => (
+                        <div key={i}>
+                          {j.job_number ? <><b>{j.job_number}</b> {j.job_name || j.text}</> : <span>{j.text}{j.match_state === 'not_a_job' ? '' : <span className="tag warn" title="No job number yet. Match it in Setup → Schedule jobs.">no job #</span>}</span>}
+                          {j.match_state === 'suggested' && <span className="muted" title="Matched by name; not confirmed yet"> ?</span>}
+                        </div>
+                      ))}</td>
                       <td><span className={cls}>{label}</span></td>
-                      <td className="small">{r.cards.map((c) => <div key={c.id}><Link to={`/card/${c.id}`}>{c.job_number}</Link> <span className="muted">{c.status.replace(/_/g, ' ')}</span></div>)}</td>
+                      <td className="small">{r.cards.map((c) => <div key={c.id}><Link to={`/card/${c.id}`}>{c.job_number}</Link> <span className="muted">{c.status.replace(/_/g, ' ')}</span>{c.on_schedule === false && <span className="tag warn" title="This card's job is not on the crew schedule for this day">other job</span>}</div>)}</td>
                       <td>{r.card_count === 0 && <Link className="btn small" to={`/new?date=${d}&foreman=${encodeURIComponent(r.foreman_key)}`}>Start card</Link>}</td>
                     </tr>
                   );

@@ -248,3 +248,4 @@ table.history td { font-size: .82rem; }
 .tag.bad-tag { background: #fdecea; color: var(--bad); font-weight: 600; }
 .tag.ok-tag { background: #e6f4ea; color: var(--good); }
 tr.group-row th { background: #eef2f5; text-align: left; font-size: .85rem; padding: .4rem .6rem; }
+.stack.tight { gap: .3rem; }

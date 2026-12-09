@@ -45,12 +45,17 @@ export default function NewCard() {
       });
   }, [foreman, date, foremen.length]);
 
-  // what the crew schedule has this foreman on for the chosen date
+  // what the crew schedule has this foreman on for the chosen date, with MMR job numbers when known
+  const schedKey = picked ? picked.foreman_key : profile.display_name.trim().toUpperCase();
   useEffect(() => {
-    if (!picked) { setPlanned([]); return; }
-    db.from('v_crew_schedule').select('job_name,line_no').eq('work_date', date).eq('foreman_key', picked.foreman_key).order('line_no')
-      .then(({ data }) => setPlanned(data || []));
-  }, [foreman, date, foremen.length]);
+    db.from('v_crew_schedule_jobs').select('crew_job_text,job_number,job_name,match_state,line_no,ord')
+      .eq('work_date', date).eq('foreman_key', schedKey).order('line_no').order('ord')
+      .then(({ data }) => {
+        setPlanned(data || []);
+        const known = (data || []).filter((p) => p.job_number);
+        if (!params.get('job') && known.length === 1) setJob({ job_number: known[0].job_number, job_name: known[0].job_name });
+      });
+  }, [schedKey, date]);
 
   async function create(mode) {
     setErr('');
@@ -104,10 +109,25 @@ export default function NewCard() {
             </select>
           </label>
         )}
+        {planned.length > 0 && (
+          <div className="stack tight">
+            <span className="small muted">On the crew schedule for {niceDate(date)}:</span>
+            <div className="actions">
+              {planned.map((p, i) => p.job_number ? (
+                <button key={i} type="button" className={`btn small ${job?.job_number === p.job_number ? 'primary' : ''}`}
+                  onClick={() => setJob({ job_number: p.job_number, job_name: p.job_name })}>
+                  {p.job_number} · {p.job_name || p.crew_job_text}
+                </button>
+              ) : (
+                <span key={i} className="tag" title={p.match_state === 'not_a_job' ? '' : 'No job number matched yet'}>{p.crew_job_text}</span>
+              ))}
+            </div>
+          </div>
+        )}
         {picked && (
           <p className="small muted">
-            {planned.length ? <>Scheduled {niceDate(date)}: <b>{planned.map((p) => p.job_name).join(' / ')}</b></> : `Not on the crew schedule for ${niceDate(date)}.`}
-            {!picked.email && ' This foreman has no login yet, so the office keeps the card.'}
+            {planned.length === 0 && `${picked.foreman_name} is not on the crew schedule for ${niceDate(date)}. `}
+            {!picked.email && 'This foreman has no login yet, so the office keeps the card.'}
           </p>
         )}
         <button className="btn primary block" disabled={busy} onClick={() => create('blank')}>Start a blank card</button>

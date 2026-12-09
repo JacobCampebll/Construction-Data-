@@ -37,6 +37,8 @@ Migrations are in `supabase/migrations/`, in order:
 | `v_schedule` | `schedule_entry` |
 | `v_crew_schedule` | `crew_schedule`, latest report for each work date |
 | `v_foremen` | `crew_schedule` foremen, linked to `app_user` logins (office only) |
+| `v_mmr_jobs` | `mmr_job`, latest report row per job |
+| `v_crew_job_suggest`, `v_crew_schedule_jobs` | `crew_schedule` job names matched to `mmr_job` numbers (confirmed in Setup → Schedule jobs, table `crew_job_link`) |
 | `v_schedule_status` | `crew_schedule` foremen by day with the cards entered; 0 cards = scheduled but no card (office only) |
 | `v_plant_tickets` | `fabric_ticket` + `fabric_product`, `fabric_site`, `fabric_hauler` |
 | `v_aggregate_tickets` | `haydon_ticket` (tied to a job by CID on `mmr_job`), `nugent_ticket` |
