@@ -63,7 +63,7 @@ Migrations are in `supabase/migrations/`, in order:
 2. `..._field_workflow.sql`: status workflow, copy card, payroll export functions.
 3. `..._field_views.sql`: read-only views over existing data, report views, default settings, hour codes and sign-off questions.
 4. `..._field_test_data.sql`: **fake** test rows (`source = 'test'`, job `TEST01`). Remove them with `supabase/sql/remove_test_data.sql`.
-5. Later migrations add tags and reports, crew schedule, documents, rates and change orders, T&M tickets and the cost export. `..._field_test_tags_cards.sql` adds more **fake** rows: three approved TEST01 cards, TEST tags, test rates, a TEST T&M sheet and change order, and an inactive fake foreman sign-in. `remove_test_data.sql` removes those too.
+5. Later migrations add tags and reports, crew schedule, documents, rates and change orders, T&M tickets and the cost export, and the list sync (`..._field_list_sync.sql`: `department`, `synced_at`, `sync_run`). `..._field_test_tags_cards.sql` adds more **fake** rows: three approved TEST01 cards, TEST tags, test rates, a TEST T&M sheet and change order, and an inactive fake foreman sign-in. `remove_test_data.sql` removes those too.
 
 **Views over existing tables** (read only; return rows only to an active `field.app_user`):
 
@@ -82,7 +82,7 @@ Migrations are in `supabase/migrations/`, in order:
 
 **Report views:** `v_hours_detail` and `v_cost_code_progress`. These use the caller's own access.
 
-**Reference tables (stubs until the data feed lands):** `employee`, `pay_class`, `equipment`, `vendor`, `material`, `cost_code`, `hour_code`. Each has `source` (`manual`, `csv`, `viewpoint`, `heavyjob`, `heavybid`, `hcss_api`, `test`) and `external_id`, unique per source. A later sync should upsert on the natural key (`employee_no`, `code`, `job_number + code`, …) and set `source` and `external_id`. Rows the app created are not touched.
+**Reference tables:** `employee`, `pay_class`, `department`, `equipment`, `vendor`, `material`, `cost_code`, `hour_code`. Each has `source` (`manual`, `csv`, `viewpoint`, `heavyjob`, `heavybid`, `hcss_api`, `test`) and `external_id`, unique per source. Employees, pay classes, departments, equipment and vendors also have `synced_at` and are filled by the Viewpoint list sync once it is connected (`sync/`, run log in `sync_run`; see [docs/viewpoint-sync.md](docs/viewpoint-sync.md)). The sync matches on source id, then natural key, writes only the columns Viewpoint owns, and makes missing rows inactive rather than deleting them.
 
 ### Foremen without a login
 
@@ -111,6 +111,9 @@ Set these in Netlify → Site configuration → Environment variables. Never com
 | `VITE_AUTH_MODE` | browser | `magiclink` (default), `entra`, or `both` |
 | `SUPABASE_SERVICE_ROLE_KEY` | `netlify/functions/photos.mjs` only | Secret. Functions scope only |
 | `FIELD_PHOTO_BUCKET` | function | Optional, default `field-photos` |
+| `VIEWPOINT_PR_COMPANY`, `VIEWPOINT_EM_COMPANY`, `VIEWPOINT_VENDOR_GROUP` | `netlify/functions/list-sync.mjs` | Viewpoint company numbers for the list sync. Not secret. Not needed until the connection is set up |
+
+The Viewpoint connection's address and credentials will also be Netlify variables (secret, Functions scope). They are not used yet; [docs/viewpoint-sync.md](docs/viewpoint-sync.md) lists them.
 
 ## Local development
 
@@ -119,11 +122,14 @@ npm install
 cp .env.example .env.local   # fill in values
 npm run dev                  # app only
 npx netlify dev              # app + photo function
+npm test                     # list sync tests (made-up records, no network)
 ```
 
 ## Admin: loading data by hand
 
-Setup has a screen for each reference table, with **Import CSV**. Use *CSV template* for the expected headers. Lookups use codes, not ids: an employee's `pay_class` is the pay class code; equipment `default_operator` is an employee number; material `default_vendor` is a vendor number. Import pay classes before employees, and employees before equipment. Rows are matched on the natural key, so re-importing updates rows instead of duplicating them.
+Employees, pay classes, departments, equipment and vendors will come from Viewpoint through the list sync (Setup → **List sync**). The sync is built and tested but not connected yet; see [docs/viewpoint-sync.md](docs/viewpoint-sync.md) for the field map and the access it needs. Until then, CSV import is the way to load them.
+
+Setup has a screen for each reference table, with **Import CSV**. Use *CSV template* for the expected headers. Lookups use codes, not ids: an employee's `pay_class` is the pay class code; equipment `default_operator` is an employee number; material `default_vendor` is a vendor number. Import departments and pay classes before employees, and employees before equipment. An employee's `department` is the department code. Rows are matched on the natural key, so re-importing updates rows instead of duplicating them.
 
 ## Payroll export
 

@@ -8,6 +8,7 @@ import { toCsv, download } from '../lib/csv.js';
 import { Modal, ErrorNote, useLoad } from '../components/ui.jsx';
 import ScheduleJobs from './admin/ScheduleJobs.jsx';
 import Tags from './admin/Tags.jsx';
+import ListSync from './admin/ListSync.jsx';
 
 // Setup tables. key = natural key used for CSV upsert. ref = lookup by another table's key.
 const TABLES = {
@@ -18,6 +19,7 @@ const TABLES = {
       { k: 'first_name', label: 'First name', req: true },
       { k: 'last_name', label: 'Last name', req: true },
       { k: 'pay_class_id', label: 'Pay class', type: 'ref', ref: 'pay_class', refKey: 'code', csv: 'pay_class' },
+      { k: 'department_id', label: 'Department', type: 'ref', ref: 'department', refKey: 'code', csv: 'department' },
       { k: 'email', label: 'Email' },
       { k: 'phone', label: 'Phone' },
       { k: 'is_foreman', label: 'Foreman', type: 'bool' },
@@ -31,6 +33,14 @@ const TABLES = {
       { k: 'description', label: 'Description', req: true },
       { k: 'accounting_code', label: 'Accounting code' },
       { k: 'workers_comp_id', label: 'Workers comp class', type: 'ref', ref: 'workers_comp', refKey: 'code', csv: 'workers_comp' },
+      { k: 'active', label: 'Active', type: 'bool' },
+    ],
+  },
+  department: {
+    label: 'Departments', key: 'code', order: 'code',
+    fields: [
+      { k: 'code', label: 'Code', req: true },
+      { k: 'description', label: 'Description', req: true },
       { k: 'active', label: 'Active', type: 'bool' },
     ],
   },
@@ -198,7 +208,7 @@ export const RATE_TABLES = {
 const SECTIONS = [
   ['users', 'Users'], ['jobs', 'Jobs'], ['schedjobs', 'Schedule jobs'], ['tags', 'Tags'],
   ...Object.entries(TABLES).map(([k, t]) => [k, t.label]),
-  ['rates', 'Rates'],
+  ['rates', 'Rates'], ['listsync', 'List sync'],
   ['signoff', 'Sign-off questions'], ['settings', 'Settings'],
 ];
 
@@ -216,6 +226,7 @@ export default function Admin() {
       {sec === 'tags' && <Tags />}
       {TABLES[sec] && <TableAdmin key={sec} name={sec} cfg={TABLES[sec]} />}
       {sec === 'rates' && <Rates />}
+      {sec === 'listsync' && <ListSync />}
       {sec === 'signoff' && <Signoff />}
       {sec === 'settings' && <Settings />}
     </div>
@@ -293,7 +304,7 @@ export function TableAdmin({ name, cfg, readOnly = false }) {
         </>}
         {readOnly && <span className="small muted">View only. An admin changes these in Setup → Rates.</span>}
       </div>
-      <p className="muted small">Rows marked <span className="tag">test</span> are fake sample data. Rows from a later Viewpoint / HeavyJob feed will show their source.</p>
+      <p className="muted small">Rows marked <span className="tag">test</span> are fake sample data. Rows filled by the Viewpoint list sync show <span className="tag">viewpoint</span>; point at the tag to see when it was last synced.</p>
       <ErrorNote error={data.error} />
       {data.loading ? <p className="muted">Loading…</p> : (
         <div className="grid-scroll">
@@ -303,7 +314,7 @@ export function TableAdmin({ name, cfg, readOnly = false }) {
               {rows.slice(0, 500).map((r) => (
                 <tr key={r.id} className={r.active === false ? 'dim' : ''}>
                   {cfg.fields.map((f) => <td key={f.k} className={f.type === 'num' ? 'num' : ''}>{String(display(f, r, data.data.refs))}</td>)}
-                  <td><span className={`tag ${r.source === 'test' ? 'warn' : ''}`}>{r.source}</span></td>
+                  <td><span className={`tag ${r.source === 'test' ? 'warn' : ''}`} title={r.synced_at ? `Last synced ${new Date(r.synced_at).toLocaleString()}` : undefined}>{r.source}</span></td>
                   <td>{!readOnly && <button className="btn small" onClick={() => setEdit(r)}>Edit</button>}</td>
                 </tr>
               ))}
@@ -380,7 +391,8 @@ function EditRow({ name, cfg, row, refs, onClose, onSaved }) {
             </label>
           )
         ))}
-        {!isNew && <p className="muted small">Source: {row.source}{row.external_id ? ` · external id ${row.external_id}` : ''}</p>}
+        {!isNew && <p className="muted small">Source: {row.source}{row.external_id ? ` · external id ${row.external_id}` : ''}{row.synced_at ? ` · last synced ${new Date(row.synced_at).toLocaleString()}` : ''}</p>}
+        {row.source === 'viewpoint' && <p className="small warn-text">This row comes from Viewpoint. Changes to fields Viewpoint owns are replaced at the next sync; change them in Viewpoint instead.</p>}
         <ErrorNote error={err} />
         <div className="actions">
           <button className="btn primary" onClick={save}>Save</button>
