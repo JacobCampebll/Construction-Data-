@@ -10,6 +10,9 @@ import Reports from './pages/Reports.jsx';
 import Payroll from './pages/Payroll.jsx';
 import Admin from './pages/Admin.jsx';
 import Activity from './pages/Activity.jsx';
+import { AllenLogo } from './components/ui.jsx';
+
+const ROLE_TEXT = { foreman: 'Foreman', office: 'Office', admin: 'Admin' };
 
 export default function App() {
   if (!configured) {
@@ -45,21 +48,29 @@ function Shell() {
 
   return (
     <div className="app">
+      <div className="chrome">
       <header className="topbar">
-        <NavLink to="/" className="brand"><img src="/icon.svg" alt="" width="28" height="28" /> <span>Field Time</span></NavLink>
-        <nav>
-          <NavLink to="/" end>My cards</NavLink>
-          {isOffice && <NavLink to="/cards">All cards</NavLink>}
-          <NavLink to="/reports">Reports</NavLink>
-          {isOffice && <NavLink to="/payroll">Payroll</NavLink>}
-          {isOffice && <NavLink to="/activity">Activity</NavLink>}
-          {isAdmin && <NavLink to="/admin">Setup</NavLink>}
-        </nav>
+        <NavLink to="/" className="brand" aria-label="Field Time Cards home">
+          <AllenLogo />
+          <span className="brand-text">Field Time Cards</span>
+        </NavLink>
         <div className="who">
-          <span title={profile.email}>{profile.display_name}</span>
-          <button className="btn small ghost" onClick={signOut}>Sign out</button>
+          <div className="who-text">
+            <b title={profile.email}>{profile.display_name}</b>
+            <small>{ROLE_TEXT[profile.role] || profile.role}</small>
+          </div>
+          <button className="btn small on-brand" onClick={signOut}>Sign out</button>
         </div>
       </header>
+      <nav className="mainnav">
+        <NavLink to="/" end>My cards</NavLink>
+        {isOffice && <NavLink to="/cards">All cards</NavLink>}
+        <NavLink to="/reports">Reports</NavLink>
+        {isOffice && <NavLink to="/payroll">Payroll</NavLink>}
+        {isOffice && <NavLink to="/activity">Activity</NavLink>}
+        {isAdmin && <NavLink to="/admin">Setup</NavLink>}
+      </nav>
+      </div>
       <main>
         <Routes>
           <Route path="/" element={<MyCards />} />
