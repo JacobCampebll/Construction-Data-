@@ -13,6 +13,7 @@ import Activity from './pages/Activity.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Digest from './pages/Digest.jsx';
 import Files from './pages/Files.jsx';
+import ChangeOrders from './pages/ChangeOrders.jsx';
 import ScheduleJobs from './pages/admin/ScheduleJobs.jsx';
 import { AllenLogo } from './components/ui.jsx';
 
@@ -72,6 +73,7 @@ function Shell() {
         {isOffice && <NavLink to="/cards">All cards</NavLink>}
         {isOffice && <NavLink to="/digest">Digest</NavLink>}
         <NavLink to="/files">Photos & docs</NavLink>
+        {isOffice && <NavLink to="/change-orders">Change orders</NavLink>}
         <NavLink to="/reports">Reports</NavLink>
         {isOffice && <NavLink to="/payroll">Payroll</NavLink>}
         {isOffice && <NavLink to="/activity">Activity</NavLink>}
@@ -85,6 +87,7 @@ function Shell() {
           <Route path="/digest" element={isOffice ? <Digest /> : <Navigate to="/" />} />
           <Route path="/files" element={<Files />} />
           <Route path="/schedule-jobs" element={isOffice ? <div className="page"><div className="page-head"><h1>Schedule jobs</h1></div><ScheduleJobs /></div> : <Navigate to="/" />} />
+          <Route path="/change-orders/:id?" element={isOffice ? <ChangeOrders /> : <Navigate to="/" />} />
           <Route path="/new" element={<NewCard />} />
           <Route path="/card/:id" element={<CardEdit />} />
           <Route path="/cards" element={isOffice ? <CardList /> : <Navigate to="/" />} />

@@ -1,3 +1,4 @@
+import { coLabel } from './HoursTab.jsx';
 import { useEffect, useState } from 'react';
 import { db, must, friendly } from '../../lib/supabase.js';
 import { qty } from '../../lib/csv.js';
@@ -86,9 +87,10 @@ export default function MaterialsTab({ full, refs, editable, reload, setErr }) {
               <label>Cost code
                 <select defaultValue={m.card_cost_code_id || ''} disabled={!editable} onChange={(e) => update(m, 'card_cost_code_id', e.target.value)}>
                   <option value="">—</option>
-                  {costCols.map((c) => <option key={c.id} value={c.id}>{c.code} {c.description}</option>)}
+                  {costCols.map((c) => <option key={c.id} value={c.id}>{c.code} {c.description}{c.change_order_id ? ` (${coLabel(refs, c.change_order_id)})` : ''}</option>)}
                 </select>
               </label>
+              <CoPick row={m} refs={refs} editable={editable} onChange={(id) => update(m, 'change_order_id', id)} />
             </div>
             {editable && <button className="btn small ghost danger-text" onClick={async () => { try { must(await db.from('card_material').delete().eq('id', m.id)); await reload(); } catch (e) { setErr(friendly(e)); } }}>Remove</button>}
           </div>
@@ -173,9 +175,10 @@ function SubsSection({ full, refs, editable, reload, setErr, costCols }) {
               <label>Cost code
                 <select defaultValue={x.card_cost_code_id || ''} disabled={!editable} onChange={(e) => update(x, 'card_cost_code_id', e.target.value)}>
                   <option value="">—</option>
-                  {costCols.map((c) => <option key={c.id} value={c.id}>{c.code} {c.description}</option>)}
+                  {costCols.map((c) => <option key={c.id} value={c.id}>{c.code} {c.description}{c.change_order_id ? ` (${coLabel(refs, c.change_order_id)})` : ''}</option>)}
                 </select>
               </label>
+              <CoPick row={x} refs={refs} editable={editable} onChange={(id) => update(x, 'change_order_id', id)} />
             </div>
             {editable && <button className="btn small ghost danger-text" onClick={() => remove(x)}>Remove</button>}
           </div>
@@ -305,5 +308,19 @@ function PullTickets({ full, onClose, onAdded }) {
         <button className="btn" onClick={onClose}>Cancel</button>
       </div>
     </Modal>
+  );
+}
+
+// Change order for a material or sub line. Lines on a change order column belong to it already.
+function CoPick({ row, refs, editable, onChange }) {
+  const cos = (refs.changeOrders || []).filter((c) => c.status === 'open' || c.id === row.change_order_id);
+  if (!cos.length) return null;
+  return (
+    <label>Change order
+      <select defaultValue={row.change_order_id || ''} disabled={!editable} onChange={(e) => onChange(e.target.value)}>
+        <option value="">— base contract —</option>
+        {cos.map((c) => <option key={c.id} value={c.id}>{c.co_number}: {c.title}</option>)}
+      </select>
+    </label>
   );
 }
