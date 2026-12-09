@@ -245,3 +245,6 @@ table.history td { font-size: .82rem; }
 .ok-banner { background: #eaf6ec; border-color: #bfe0c5; display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
 .btn[disabled][title] { cursor: help; }
 .sub-head { display: flex; justify-content: space-between; align-items: center; margin-top: 1.2rem; }
+.tag.bad-tag { background: #fdecea; color: var(--bad); font-weight: 600; }
+.tag.ok-tag { background: #e6f4ea; color: var(--good); }
+tr.group-row th { background: #eef2f5; text-align: left; font-size: .85rem; padding: .4rem .6rem; }

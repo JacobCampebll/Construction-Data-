@@ -5,6 +5,7 @@ import { useSession } from '../lib/session.jsx';
 import { today, addDays, weekStartOf, niceDate } from '../lib/dates.js';
 import { hrs, toCsv, download } from '../lib/csv.js';
 import { Status, JobPicker, ErrorNote, STATUS_LABEL } from '../components/ui.jsx';
+import { loadForemen, whereForeman } from '../lib/foremen.js';
 
 const ALL = ['draft', 'submitted', 'approved', 'sent_to_payroll'];
 
@@ -24,7 +25,7 @@ export default function CardList() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    db.from('app_user').select('email,display_name').order('display_name').then(({ data }) => setForemen(data || []));
+    loadForemen().then(setForemen, (e) => setErr(friendly(e)));
   }, []);
 
   async function load() {
@@ -37,7 +38,7 @@ export default function CardList() {
       .limit(1000);
     if (st.length) q = q.in('status', st);
     if (job) q = q.eq('job_number', job.job_number);
-    if (foreman) q = q.eq('foreman_email', foreman);
+    q = whereForeman(q, foremen.find((f) => f.foreman_key === foreman));
     try { setRows(must(await q)); } catch (e) { setErr(friendly(e)); setRows([]); }
   }
   useEffect(() => { load(); }, [from, to, job?.job_number, foreman, [...statuses].join(), rejected]);
@@ -85,7 +86,7 @@ export default function CardList() {
           <label>Foreman
             <select value={foreman} onChange={(e) => setForeman(e.target.value)}>
               <option value="">All</option>
-              {foremen.map((f) => <option key={f.email} value={f.email}>{f.display_name}</option>)}
+              {foremen.map((f) => <option key={f.foreman_key} value={f.foreman_key}>{f.foreman_name}{f.superintendent_code ? ` (${f.superintendent_code})` : ''}</option>)}
             </select>
           </label>
         </div>
