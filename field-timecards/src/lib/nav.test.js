@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { buildNav, locate, matchScore, mobileLinks } from './nav.js';
+import { REPORT_TREE, reportsFor, findReport, legacyReportPath } from './reportList.js';
+import { SETUP_TREE, setupPages, legacySetupPath, setupTitle, findSetup } from './setupList.js';
 
 const labels = (tree) => tree.map((n) => n.label);
+const node = (tree, label) => tree.find((n) => n.label === label);
 
 describe('buildNav', () => {
   it('lists the HeavyJob order for admins', () => {
@@ -16,13 +19,87 @@ describe('buildNav', () => {
     expect(labels(tree[0].children)).toEqual(['My Cards', 'New Card']);
     expect(tree[0].children[0].to).toBe('/');
     expect(labels(tree[1].children)).toEqual(['Photos & Docs']);
-    const reportKeys = tree[2].children.flatMap((g) => g.children.map((c) => c.key));
-    expect(reportKeys).not.toContain('r-status');
-    expect(reportKeys).not.toContain('r-cost');
+    const keys = JSON.stringify(tree[2]);
+    expect(keys).not.toContain('r-schedule-vs-cards');
+    expect(keys).not.toContain('r-costs-by-tag');
+    expect(keys).not.toContain('r-job-cost');
+    expect(labels(tree[2].children)).not.toContain('Cost');
   });
 
   it('hides Setup from office users', () => {
     expect(labels(buildNav({ isOffice: true }))).not.toContain('Setup');
+  });
+});
+
+describe('Reports tree (H1–H3)', () => {
+  const reports = node(buildNav({ isOffice: true, isAdmin: true }), 'Reports');
+
+  it('follows HeavyJob order and titles, with Cost at the bottom', () => {
+    expect(labels(reports.children)).toEqual([
+      'Job Reports', 'Cost Code Reports', 'Daily Report', 'Weekly Reports', 'Time Card Reports',
+      'Signatures', 'Employee Detail', 'Equipment Detail', 'Materials and Subs', 'Cost',
+    ]);
+    expect(labels(node(reports.children, 'Job Reports').children)).toEqual(['Production Analysis', 'Job Summary', 'End-Of-Job Review']);
+    expect(labels(node(reports.children, 'Cost Code Reports').children)).toEqual(['Cost Code Summary', 'Cost Code Detail', 'Costs By Tag', 'Quantities By Tag']);
+    expect(labels(node(reports.children, 'Weekly Reports').children)).toEqual(['Weekly', 'Employee Hours', 'Equipment Hours']);
+    expect(labels(node(reports.children, 'Time Card Reports').children)).toEqual(['Time Card Status', 'Time Card History of Changes', 'Schedule vs Cards']);
+  });
+
+  it('gives every report its own route', () => {
+    const all = reportsFor(true);
+    expect(new Set(all.map((r) => r.slug)).size).toBe(all.length);
+    expect(node(reports.children, 'Daily Report').to).toBe('/reports/daily-report');
+    expect(node(node(reports.children, 'Job Reports').children, 'Production Analysis').to).toBe('/reports/production-analysis');
+  });
+
+  it('keeps office-only reports from foremen', () => {
+    expect(findReport('costs-by-tag', false)).toBeNull();
+    expect(findReport('quantities-by-tag', false).label).toBe('Quantities By Tag');
+    expect(findReport('schedule-vs-cards', true).group).toBe('Time Card Reports');
+    expect(reportsFor(false).some((r) => r.office)).toBe(false);
+    expect(REPORT_TREE.at(-1).group).toBe('Cost');
+  });
+
+  it('sends old ?r= links to the new routes', () => {
+    expect(legacyReportPath('?r=production&job=226436&from=2026-12-05')).toBe('/reports/production-analysis?job=226436&from=2026-12-05');
+    expect(legacyReportPath('?r=status')).toBe('/reports/schedule-vs-cards');
+    expect(legacyReportPath('?r=tag')).toBe('/reports/quantities-by-tag');
+    expect(legacyReportPath('')).toBeNull();
+    expect(legacyReportPath('?r=nope')).toBeNull();
+  });
+});
+
+describe('Setup tree (I1)', () => {
+  const setup = node(buildNav({ isOffice: true, isAdmin: true }), 'Setup');
+
+  it('follows HeavyJob order', () => {
+    expect(labels(setup.children)).toEqual([
+      'Jobs', 'Employees', 'Equipment', 'Materials', 'Non-Work Hour Codes', 'Export to Accounting', 'Preferences',
+      'List Sync', 'Users', 'Schedule Jobs', 'Cost Codes',
+    ]);
+    expect(labels(node(setup.children, 'Jobs').children)).toEqual(['Job List', 'Transaction Tags']);
+    expect(labels(node(setup.children, 'Employees').children).slice(0, 6)).toEqual(['Employee List', 'Rates', 'T&M Rates', 'Pay Classes', 'Cost Adjustments', "Workers' Comp"]);
+    expect(labels(node(setup.children, 'Equipment').children)).toEqual(['Equipment List', 'Rates', 'T&M Rates']);
+    expect(labels(node(setup.children, 'Materials').children).slice(0, 2)).toEqual(['Vendor List', 'Library Materials']);
+  });
+
+  it('gives every page its own route and a title', () => {
+    const pages = setupPages();
+    expect(new Set(pages.map((p) => p.slug)).size).toBe(pages.length);
+    expect(node(setup.children, 'List Sync').to).toBe('/setup/list-sync');
+    expect(setupTitle(findSetup('employee-rates'))).toBe('Employee Rates');
+    expect(setupTitle(findSetup('equipment-tm-rates'))).toBe('Equipment T&M Rates');
+    expect(setupTitle(findSetup('workers-comp'))).toBe("Workers' Comp");
+    expect(SETUP_TREE.length).toBe(11);
+  });
+
+  it('sends old /admin?tab= links to the new routes', () => {
+    expect(legacySetupPath('?tab=employee')).toBe('/setup/employees');
+    expect(legacySetupPath('')).toBe('/setup/users');
+    expect(legacySetupPath('?tab=settings&section=export')).toBe('/setup/export');
+    expect(legacySetupPath('?tab=settings&section=prefs')).toBe('/setup/preferences');
+    expect(legacySetupPath('?tab=signoff')).toBe('/setup/preferences?tab=signatures');
+    expect(legacySetupPath('?tab=schedjobs&q=Smith')).toBe('/setup/schedule-jobs?q=Smith');
   });
 });
 
@@ -31,12 +108,13 @@ describe('locate', () => {
   it.each([
     ['/', '', ['Dashboard']],
     ['/files', '', ['Tools', 'Photos & Docs']],
-    ['/admin', '?tab=employee', ['Setup', 'Employees']],
-    ['/admin', '', ['Setup', 'Users']],
-    ['/admin', '?tab=settings&section=export', ['Setup', 'Export to Accounting']],
-    ['/admin', '?tab=settings', ['Setup', 'Preferences']],
-    ['/reports', '?r=history', ['Reports', 'Time card history']],
-    ['/reports', '', ['Reports', 'Time card status (schedule vs cards)']],
+    ['/setup/employees', '', ['Setup', 'Employees', 'Employee List']],
+    ['/setup/preferences', '?tab=signatures', ['Setup', 'Preferences']],
+    ['/setup', '', ['Setup']],
+    ['/reports/time-card-history', '', ['Reports', 'Time Card History of Changes']],
+    ['/reports/daily-report', '', ['Reports', 'Daily Report']],
+    ['/reports/production-analysis', '?job=1', ['Reports', 'Production Analysis']],
+    ['/reports', '', ['Reports']],
     ['/change-orders/abc', '', ['Project Controls', 'Change Orders']],
     ['/card/123', '', ['Time Cards', 'Time Card']],
     ['/schedule-jobs', '', ['Setup', 'Schedule Jobs']],
@@ -45,31 +123,36 @@ describe('locate', () => {
   });
 
   it('opens the groups that contain the active page', () => {
-    const w = locate(tree, '/reports', '?r=emp');
-    expect(w.activeKey).toBe('r-emp');
-    expect(w.openKeys).toEqual(['reports', 'rg-Hours']);
+    const w = locate(tree, '/reports/employee-hours');
+    expect(w.activeKey).toBe('r-employee-hours');
+    expect(w.openKeys).toEqual(['reports', 'rg-weekly-reports']);
     expect(w.icon).toBe('reports');
+  });
+
+  it('highlights the list a card was opened from', () => {
+    expect(locate(tree, '/card/1', '', { cardScope: 'all' }).activeKey).toBe('all-cards');
+    expect(locate(tree, '/card/1', '', { cardScope: 'mine' }).activeKey).toBe('my-cards');
+    expect(locate(tree, '/card/1').activeKey).toBe('my-cards');
+    // Foremen have no All Cards item.
+    expect(locate(buildNav({}), '/card/1', '', { cardScope: 'all' }).activeKey).toBe('my-cards');
   });
 
   it('returns an empty trail for unknown pages', () => {
     expect(locate(tree, '/nope').trail).toEqual([]);
   });
-
-  it('foreman default report is the job summary', () => {
-    expect(locate(buildNav({}), '/reports', '').trail).toEqual(['Reports', 'Job summary']);
-  });
 });
 
 describe('matchScore and mobileLinks', () => {
-  it('rejects a mismatched query', () => {
-    expect(matchScore({ to: '/admin?tab=jobs' }, '/admin', '?tab=employee')).toBe(0);
+  it('rejects a mismatched path or query', () => {
+    expect(matchScore({ to: '/setup/jobs' }, '/setup/employees', '')).toBe(0);
+    expect(matchScore({ to: '/x?tab=a' }, '/x', '?tab=b')).toBe(0);
     expect(matchScore({ to: '/files' }, '/files', '')).toBeGreaterThan(0);
   });
 
   it('collapses Reports and Setup to one phone link each', () => {
     const links = mobileLinks(buildNav({ isOffice: true, isAdmin: true }));
     expect(links.find((l) => l.key === 'reports').to).toBe('/reports');
-    expect(links.find((l) => l.key === 'setup').to).toBe('/admin');
+    expect(links.find((l) => l.key === 'setup').to).toBe('/setup');
     expect(links.map((l) => l.label)).toContain('Photos & Docs');
   });
 });

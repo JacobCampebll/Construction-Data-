@@ -1,0 +1,240 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+
+const session = { weekStart: 1, isOffice: true, isAdmin: true, reload() {} };
+const data = {
+  v_production: [
+    { id: 'p1', card_id: 'C1', job_number: '226436', job_name: 'US 60 Resurfacing', work_date: '2026-12-07', foreman_name: 'Tom Reed', status: 'approved', code: '572100', description: 'Asphalt surface', unit: 'ton', quantity: 300, labor_hours: 40, equipment_hours: 20 },
+    { id: 'p2', card_id: 'C2', job_number: '230001', job_name: 'KY 9 Milling', work_date: '2026-12-08', foreman_name: 'Ana Lopez', status: 'submitted', code: '1001', description: 'Milling', unit: 'sy', quantity: 1000, labor_hours: 20, equipment_hours: 10 },
+  ],
+  v_cost_code_progress: [
+    { job_number: '226436', code: '572100', budget_qty: 1000, budget_hours: 100 },
+    { job_number: '230001', code: '1001', budget_qty: 4000, budget_hours: 100 },
+  ],
+  v_foremen: [{ foreman_key: 'tom', foreman_name: 'Tom Reed' }],
+  tag: [{ id: 'T1', name: 'Paving', applies_to: 'any' }],
+};
+
+vi.mock('../../../lib/supabase.js', async () => {
+  const { makeFakeDb } = await import('../../../test/fakeDb.js');
+  return { db: makeFakeDb(data), must: ({ data: d, error }) => { if (error) throw error; return d; }, friendly: (e) => String(e?.message || e), configured: true };
+});
+vi.mock('../../../lib/session.jsx', () => ({ useSession: () => session }));
+vi.mock('../../../lib/pdf.js', () => ({ dailyReportPdf: vi.fn(), showPdf: vi.fn() }));
+
+const { default: Reports } = await import('../../Reports.jsx');
+const { VarianceChart, axisTicks } = await import('../production.jsx');
+const { initialReportFilter, summarize, matchesPeople, UnitWarning } = await import('../panel.jsx');
+const { historyFilter } = await import('../history.jsx');
+const { approvedStatuses } = await import('../pages.jsx');
+
+function Where() {
+  const l = useLocation();
+  return <output data-testid="where">{l.pathname}{l.search}</output>;
+}
+const open = (path) => render(
+  <MemoryRouter initialEntries={[path]}>
+    <Routes>
+      <Route path="/reports" element={<Reports />} />
+      <Route path="/reports/:slug" element={<Reports />} />
+    </Routes>
+    <Where />
+  </MemoryRouter>,
+);
+
+beforeEach(() => { session.isOffice = true; window.history.replaceState(null, '', '/'); });
+
+describe('report filters', () => {
+  it('starts from the preset and the URL', () => {
+    const v = initialReportFilter('?job=226436&from=2026-12-05&to=2026-12-05', { preset: 'last7' }, 1, '2026-12-09');
+    expect(v.date).toEqual({ preset: 'custom', from: '2026-12-05', to: '2026-12-05' });
+    expect(v).toMatchObject({ jobs: 'custom', job: { job_number: '226436' }, foremen: 'all', codes: 'all', scope: 'active' });
+    expect(initialReportFilter('', { preset: 'thisPayWeek' }, 1, '2026-12-09').date).toEqual({ preset: 'thisPayWeek', from: '2026-12-07', to: '2026-12-13' });
+    expect(initialReportFilter('', { preset: 'today' }, 1, '2026-12-09').date).toMatchObject({ from: '2026-12-09', to: '2026-12-09' });
+  });
+
+  it('summarizes what a report shows', () => {
+    const line = summarize({ date: { preset: 'today', from: '2026-12-09', to: '2026-12-09' }, jobs: 'custom', job: { job_number: '226436', job_name: 'US 60' }, foremen: 'custom', foreman: 'Tom Reed', codes: 'custom', codeText: '5721' });
+    expect(line[0]).toMatch(/^Today \(/);
+    expect(line.slice(1)).toEqual(['Job 226436 US 60', 'Foreman Tom Reed', 'Cost codes 5721']);
+    expect(summarize({ jobs: 'all' })).toEqual(['All jobs']);
+  });
+
+  it('matches custom people filters by name or number', () => {
+    expect(matchesPeople('reed, 2002', 'Reed, Tom', '1001')).toBe(true);
+    expect(matchesPeople('2002', 'Lopez, Ana', '2002')).toBe(true);
+    expect(matchesPeople('smith', 'Reed, Tom', '1001')).toBe(false);
+    expect(matchesPeople('', 'x')).toBe(true);
+  });
+
+  it('maps Approved Yes / No / Both and the history form', () => {
+    expect(approvedStatuses('yes')).toEqual(['approved', 'sent_to_payroll']);
+    expect(approvedStatuses('no')).toEqual(['draft', 'submitted']);
+    expect(approvedStatuses('both')).toBeNull();
+    const f = historyFilter({ from: 'a', to: 'b', jobMode: 'pick', jobs: [{ job_number: '1' }], foremanMode: 'pick', foremen: ['F'], options: ['rejected'] });
+    expect(f).toMatchObject({ from: 'a', to: 'b', jobs: ['1'], foremen: ['F'], statuses: ['submitted', 'approved', 'sent_to_payroll', 'rejected'] });
+    expect(historyFilter({ from: 'a', to: 'b', jobMode: 'tag', jobs: [], foremanMode: 'all', foremen: [], options: ['drafts'] }, ['9']).jobs).toEqual(['9']);
+  });
+
+  it('shows the unit of measure warning', () => {
+    render(<UnitWarning />);
+    expect(screen.getByRole('note').textContent).toBe('▲ Quantity totals and subtotals may be incorrect if units of measure are different.');
+  });
+});
+
+describe('variance chart', () => {
+  it('draws a bar per job with rotated labels', () => {
+    const { container } = render(<VarianceChart data={[
+      { job_number: '226436', job_name: 'US 60', expected: 40, actual: 50, variance: -10 },
+      { job_number: '230001', job_name: 'KY 9', expected: 30, actual: 25, variance: 5 },
+    ]} />);
+    const bars = container.querySelectorAll('rect.hj-bar');
+    expect(bars).toHaveLength(2);
+    expect(bars[0].getAttribute('class')).toContain('neg');
+    expect(bars[1].getAttribute('class')).toContain('pos');
+    const labels = [...container.querySelectorAll('.hj-bar-label')];
+    expect(labels.map((l) => l.textContent)).toEqual(['226436', '230001']);
+    expect(labels[0].getAttribute('transform')).toMatch(/^rotate\(-45 /);
+    expect(screen.getByText(/Expected − Actual by job/)).toBeTruthy();
+  });
+
+  it('explains an empty chart and picks round ticks', () => {
+    render(<VarianceChart data={[]} />);
+    expect(screen.getByText(/Nothing to chart/)).toBeTruthy();
+    expect(axisTicks(-10, 5)).toEqual([-10, -5, 0, 5]);
+  });
+});
+
+describe('report routes', () => {
+  it('Production Analysis: title, filter strip, chart above a banded grid', async () => {
+    const { container } = open('/reports/production-analysis');
+    expect(screen.getByRole('heading', { name: 'Production Analysis Report' })).toBeTruthy();
+    const strip = container.querySelector('.hj-report-strip');
+    expect([...strip.querySelectorAll('.hj-strip-label')].map((l) => l.textContent)).toEqual(['SEARCH', 'DATE RANGE', 'JOB(S)', 'MORE FILTERS']);
+    expect(screen.getByRole('combobox', { name: 'Analyzing' }).disabled).toBe(true);
+    await waitFor(() => expect(container.querySelectorAll('rect.hj-bar')).toHaveLength(2));
+    const grid = container.querySelector('.hj-report-grid');
+    expect([...grid.querySelectorAll('.hj-band-row th')].map((t) => t.textContent).filter(Boolean)).toEqual(['Job', 'Cost Code']);
+    const heads = [...grid.querySelectorAll('thead tr:nth-child(2) th')].map((t) => t.textContent.replace(/[⇅▲▼]/g, ''));
+    expect(heads).toEqual(['Code', 'Description', 'Code', 'Description', 'Unit', 'Budgeted Quantity', 'Actual Quantity', 'Completion', 'Performance Factor', 'Expected', 'Actual']);
+    expect(within(grid).getByText('572100')).toBeTruthy();
+    expect(within(grid).getByText('30%')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /DOWNLOAD/ })).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Show totals'));
+    expect(grid.querySelector('.hj-totals').textContent).toBe('Totals5560');
+    // Chart bars follow the search box.
+    fireEvent.change(container.querySelector('.hj-strip-input'), { target: { value: 'KY 9' } });
+    expect(container.querySelectorAll('rect.hj-bar')).toHaveLength(1);
+  });
+
+  it('opens the filter panel from the strip', () => {
+    const { container } = open('/reports/production-analysis');
+    fireEvent.click(screen.getByRole('button', { name: /DATE RANGE/ }));
+    const panel = container.querySelector('.hj-filter-panel');
+    expect(panel.className).toContain('is-open');
+    expect([...panel.querySelectorAll('.hj-section-bar')].map((b) => b.textContent)).toEqual(['Date', 'Jobs', 'Foremen', 'Cost Codes', 'Time Cards']);
+  });
+
+  it('sends old ?r= links to the new route, keeping the filters', async () => {
+    open('/reports?r=production&job=226436&from=2026-12-05&to=2026-12-05');
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/reports/production-analysis?job=226436&from=2026-12-05&to=2026-12-05'));
+  });
+
+  it('lists every report on /reports', () => {
+    open('/reports');
+    expect(screen.getByRole('heading', { name: 'Reports' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Time Card History of Changes' }).getAttribute('href')).toBe('/reports/time-card-history');
+    expect(screen.getByRole('heading', { name: 'Cost' })).toBeTruthy();
+  });
+
+  it('keeps office reports from foremen', async () => {
+    session.isOffice = false;
+    open('/reports/costs-by-tag');
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/reports'));
+    expect(screen.queryByRole('heading', { name: 'Cost' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Quantities By Tag' })).toBeTruthy();
+  });
+
+  it('End-Of-Job Review needs a job before Apply', () => {
+    const { container } = open('/reports/end-of-job-review');
+    const panel = container.querySelector('.hj-filter-panel');
+    expect(panel.className).toContain('is-open');
+    expect(within(panel).getByText('No Job Selected')).toBeTruthy();
+    expect(within(panel).getByText('Job is required').tagName).toBe('EM');
+    expect(within(panel).getByRole('button', { name: /Apply/ }).disabled).toBe(true);
+    expect([...panel.querySelectorAll('.hj-section-bar')].map((b) => b.textContent)).toEqual(['Job', 'Cost Codes']);
+  });
+
+  it('Cost Code Detail and Materials and Subs carry the unit warning', () => {
+    open('/reports/cost-code-detail');
+    expect(screen.getByRole('note').textContent).toMatch(/units of measure/);
+    expect(screen.getByRole('heading', { name: 'Cost Code Detail' })).toBeTruthy();
+  });
+
+  it('Materials and Subs has Materials and Subs sections', () => {
+    const { container } = open('/reports/materials-and-subs');
+    const bars = [...container.querySelectorAll('.hj-filter-panel .hj-section-bar')].map((b) => b.textContent);
+    expect(bars).toEqual(['Date', 'Jobs', 'Foremen', 'Cost Codes', 'Materials', 'Subs']);
+    expect(screen.getByRole('radiogroup', { name: 'Materials', hidden: true }).textContent).toBe('AllNoneCustom');
+  });
+
+  it('Daily Report offers the HeavyJob options and display order', () => {
+    const { container } = open('/reports/daily-report');
+    const panel = container.querySelector('.hj-filter-panel');
+    const opts = [...panel.querySelectorAll('.hj-check-group label')].map((l) => l.textContent);
+    expect(opts).toEqual(['Use Accounting Codes', 'Diary + Pictures', 'Time Card', 'Cost Code Notes', 'Matl-Sub-Exp', 'Signatures', 'Include Equipment', 'Show Costs']);
+    expect(screen.getByRole('radiogroup', { name: 'Display Equipment', hidden: true }).textContent).toBe('As EnteredAfter Labor');
+    expect(screen.getByRole('button', { name: /Print/ })).toBeTruthy();
+  });
+
+  it('Weekly has Employees with linked equipment, Equipment and Sort by', () => {
+    const { container } = open('/reports/weekly');
+    const bars = [...container.querySelectorAll('.hj-filter-panel .hj-section-bar')].map((b) => b.textContent);
+    expect(bars).toEqual(['Date', 'Jobs', 'Foremen', 'Employees', 'Equipment', 'Sort by']);
+    expect(screen.getByLabelText('Show linked equipment')).toBeTruthy();
+    expect(screen.getByRole('radiogroup', { name: 'Equipment', hidden: true }).textContent).toBe('AllCustomNone');
+  });
+
+  it('Equipment Hours can include equipment without hours', () => {
+    open('/reports/equipment-hours');
+    expect(screen.getByLabelText('Include equipment without hours')).toBeTruthy();
+  });
+
+  it('Signatures and detail reports use the HeavyJob filters', () => {
+    const { container, unmount } = open('/reports/signatures');
+    expect(screen.getByRole('radiogroup', { name: 'Include', hidden: true }).textContent).toBe('SignedUnsignedBoth');
+    expect(screen.getByRole('radiogroup', { name: 'Employees', hidden: true }).textContent).toBe('AllActiveCustom');
+    unmount();
+    const r = open('/reports/employee-detail');
+    expect(screen.getByRole('radiogroup', { name: 'Approved', hidden: true }).textContent).toBe('ApprovedYesNoBoth');
+    expect([...r.container.querySelectorAll('.hj-filter-panel .hj-section-bar')].map((b) => b.textContent)).toEqual(['Date', 'Jobs', 'Foremen', 'Employees', 'Cost Codes', 'Status']);
+    void container;
+  });
+
+  it('Time Card Status offers the payroll revision option', () => {
+    open('/reports/time-card-status');
+    expect(screen.getByLabelText('Only time cards revised since being sent to payroll')).toBeTruthy();
+  });
+
+  it('Time Card History of Changes is a full-page form', () => {
+    open('/reports/time-card-history');
+    const form = screen.getByRole('form', { name: 'Time Card History of Changes' });
+    expect(within(form).getByRole('group', { name: 'Date range' }).textContent).toBe('This Pay WeekLast Pay WeekThis MonthLast MonthCustom');
+    expect(within(form).getByLabelText('FROM')).toBeTruthy();
+    expect(within(form).getByLabelText('TO')).toBeTruthy();
+    expect(within(form).getByRole('radiogroup', { name: 'Jobs', hidden: true }).textContent).toBe('All jobsSelect individual jobsSelect jobs by tag');
+    expect(within(form).getByRole('radiogroup', { name: 'Foremen', hidden: true }).textContent).toBe('All foremenSelect individual foremen');
+    fireEvent.click(within(form).getByRole('button', { name: 'Last Month' }));
+    expect(within(form).getByRole('button', { name: 'Last Month' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(within(form).getByLabelText('Select jobs by tag'));
+    expect(within(form).getByRole('combobox', { name: 'Job tag' })).toBeTruthy();
+    expect(within(form).getByRole('button', { name: 'CREATE REPORT' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Open filters/ })).toBeNull();
+  });
+
+  it('Schedule vs Cards stays as its own report', () => {
+    open('/reports/schedule-vs-cards');
+    expect(screen.getByRole('heading', { name: 'Schedule vs Cards' })).toBeTruthy();
+  });
+});

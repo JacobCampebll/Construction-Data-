@@ -106,7 +106,7 @@ export default function JobView({ weekStart }) {
                         </tr>
                       ))}</tbody>
                     </table>
-                    <Link className="small" to={`/reports?r=job`}>Full job summary</Link>
+                    <Link className="small" to={`/reports/job-summary?job=${encodeURIComponent(j.job_number)}`}>Full job summary</Link>
                   </div>
                 )}
               </div>

@@ -1,31 +1,27 @@
 // Left navigation tree, in HeavyJob order, plus the matching used for the
 // active item and the breadcrumb trail. Pure functions so they can be tested.
-import { REPORTS } from './reportList.js';
+import { REPORT_TREE, reportPath } from './reportList.js';
+import { SETUP_TREE, setupPath } from './setupList.js';
+
+const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
 // role: 'all' | 'office' | 'admin'
-const SETUP = [
-  ['jobs', 'Jobs', 'jobs'],
-  ['employee', 'Employees', 'users'],
-  ['pay_class', 'Pay Classes', 'code'],
-  ['department', 'Departments', 'code'],
-  ['equipment', 'Equipment', 'equipment'],
-  ['rates', 'Rates', 'code'],
-  ['hour_code', 'Hour Codes', 'timecard'],
-  ['cost_code', 'Cost Codes', 'code'],
-  ['material', 'Materials', 'file'],
-  ['vendor', 'Vendors', 'users'],
-  ['tags', 'Job Tags', 'code'],
-  ['schedjobs', 'Schedule Jobs', 'calendar'],
-  ['export', 'Export to Accounting', 'download', '/admin?tab=settings&section=export'],
-  ['listsync', 'List Sync', 'refresh'],
-  ['signoff', 'Sign-off Questions', 'status'],
-  ['users', 'Users', 'user'],
-  ['prefs', 'Preferences', 'options', '/admin?tab=settings&section=prefs'],
-];
+function reportNodes() {
+  const leaf = ([slug, label, office]) => ({ key: `r-${slug}`, label, to: reportPath(slug), role: office ? 'office' : 'all' });
+  return REPORT_TREE.map((n) => (n.leaf
+    ? leaf(n.leaf)
+    : { key: `rg-${slugify(n.group)}`, label: n.group, role: 'all', children: n.items.map(leaf) }));
+}
+
+function setupNodes() {
+  const leaf = ([slug, label]) => ({ key: `s-${slug}`, label, to: setupPath(slug), role: 'admin' });
+  return SETUP_TREE.map((n) => (n.leaf
+    ? leaf(n.leaf)
+    : { key: `sg-${slugify(n.group)}`, label: n.group, role: 'admin', children: n.items.map(leaf) }));
+}
 
 export function buildNav({ isOffice = false, isAdmin = false } = {}) {
   const allow = (role) => role === 'all' || (role === 'office' && isOffice) || (role === 'admin' && isAdmin);
-  const defaultReport = isOffice ? 'status' : 'job';
   const tree = [
     { key: 'dashboard', label: 'Dashboard', icon: 'dashboard', to: '/', role: 'office' },
     {
@@ -52,18 +48,8 @@ export function buildNav({ isOffice = false, isAdmin = false } = {}) {
         { key: 'activity', label: 'Activity', to: '/activity', role: 'office' },
       ],
     },
-    {
-      key: 'reports', label: 'Reports', icon: 'reports', role: 'all', children: REPORTS.map(([group, items]) => ({
-        key: `rg-${group}`, label: group, role: 'all', children: items.map(([k, label, office]) => ({
-          key: `r-${k}`, label, to: `/reports?r=${k}`, role: office ? 'office' : 'all', isDefault: k === defaultReport,
-        })),
-      })),
-    },
-    {
-      key: 'setup', label: 'Setup', icon: 'setup', role: 'admin', children: SETUP.map(([k, label, , to]) => ({
-        key: `s-${k}`, label, to: to || `/admin?tab=${k}`, role: 'admin', isDefault: k === 'users', soft: k === 'prefs' ? ['section'] : undefined,
-      })),
-    },
+    { key: 'reports', label: 'Reports', icon: 'reports', role: 'all', children: reportNodes() },
+    { key: 'setup', label: 'Setup', icon: 'setup', role: 'admin', children: setupNodes() },
   ];
   const prune = (items) => items
     .filter((n) => allow(n.role))
@@ -96,13 +82,19 @@ export function matchScore(leaf, pathname, search = '') {
 }
 
 // Routes that are not in the menu but still get a breadcrumb.
+// A card page highlights the list it was opened from (All Cards or My Cards).
 const EXTRA = [
-  { test: (p) => p.startsWith('/card/'), trail: ['Time Cards', 'Time Card'], active: 'my-cards' },
-  { test: (p) => p === '/schedule-jobs', trail: ['Setup', 'Schedule Jobs'], active: 's-schedjobs' },
+  { test: (p) => p.startsWith('/card/'), trail: ['Time Cards', 'Time Card'], active: ({ cardScope }) => (cardScope === 'all' ? 'all-cards' : 'my-cards') },
+  { test: (p) => p === '/schedule-jobs', trail: ['Setup', 'Schedule Jobs'], active: () => 's-schedule-jobs' },
+  { test: (p) => p === '/reports' || p === '/reports/', trail: ['Reports'], active: () => null },
+  { test: (p) => p === '/setup' || p === '/setup/', trail: ['Setup'], active: () => null },
 ];
 
+const hasKey = (nodes, key) => nodes.some((n) => n.key === key || (n.children && hasKey(n.children, key)));
+
 // Returns { trail: [labels], activeKey, openKeys: [ancestor keys], icon }.
-export function locate(tree, pathname, search = '') {
+// opts.cardScope: 'all' | 'mine', the Time Cards list a card was opened from.
+export function locate(tree, pathname, search = '', opts = {}) {
   let best = null;
   const walk = (nodes, ancestors) => {
     for (const n of nodes) {
@@ -123,14 +115,16 @@ export function locate(tree, pathname, search = '') {
   const extra = EXTRA.find((e) => e.test(pathname));
   if (extra) {
     const top = tree.find((n) => n.label === extra.trail[0]);
-    return { trail: extra.trail, activeKey: extra.active, openKeys: top ? [top.key] : [], icon: top?.icon };
+    let active = extra.active(opts);
+    if (active === 'all-cards' && !hasKey(tree, active)) active = 'my-cards';
+    return { trail: extra.trail, activeKey: active, openKeys: top ? [top.key] : [], icon: top?.icon };
   }
   return { trail: [], activeKey: null, openKeys: [], icon: null };
 }
 
 // Flat links for the phone tab strip: plain items and first-level children,
 // with deep trees (Reports, Setup) collapsed to one link each.
-const GROUP_LINK = { reports: '/reports', setup: '/admin' };
+const GROUP_LINK = { reports: '/reports', setup: '/setup' };
 export function mobileLinks(tree) {
   return tree.flatMap((n) => {
     if (!n.children) return [n];

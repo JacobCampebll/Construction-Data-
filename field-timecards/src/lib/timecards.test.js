@@ -96,7 +96,7 @@ describe('timeline', () => {
 
 describe('links and initials', () => {
   it('links to Production analysis for the card job and date', () => {
-    expect(productionLink({ job_number: '226436', work_date: '2026-12-05' })).toBe('/reports?r=production&job=226436&from=2026-12-05&to=2026-12-05');
+    expect(productionLink({ job_number: '226436', work_date: '2026-12-05' })).toBe('/reports/production-analysis?job=226436&from=2026-12-05&to=2026-12-05');
   });
   it('reads report filters from the URL', () => {
     const f = initialFilters('?r=production&job=226436&from=2026-12-05&to=2026-12-05');

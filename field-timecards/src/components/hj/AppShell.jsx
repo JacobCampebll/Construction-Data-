@@ -165,10 +165,16 @@ export function MobileNav({ tree, where }) {
 
 const COLLAPSE_KEY = 'hj.sidebar.collapsed';
 
+function lastCardScope(isOffice) {
+  if (!isOffice) return 'mine';
+  try { return sessionStorage.getItem('hj.cards.scope') || 'all'; } catch { return 'all'; }
+}
+
 export default function AppShell({ profile, isOffice, isAdmin, onSignOut, children }) {
   const loc = useLocation();
   const tree = useMemo(() => buildNav({ isOffice, isAdmin }), [isOffice, isAdmin]);
-  const where = useMemo(() => locate(tree, loc.pathname, loc.search), [tree, loc.pathname, loc.search]);
+  // The Time Cards workspace remembers which list (All Cards / My Cards) a card was opened from.
+  const where = useMemo(() => locate(tree, loc.pathname, loc.search, { cardScope: lastCardScope(isOffice) }), [tree, loc.pathname, loc.search, isOffice]);
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { return false; }
   });

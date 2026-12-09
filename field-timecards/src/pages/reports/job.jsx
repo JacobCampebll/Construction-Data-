@@ -2,7 +2,9 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { db, must } from '../../lib/supabase.js';
 import { niceDate } from '../../lib/dates.js';
-import { useFilters, Filters, common, fetchAll, useRows, GroupTable, CsvButton, Stats, Loading, n2, sum, rate } from './kit.jsx';
+import { common, fetchAll, useRows, GroupTable, CsvButton, Stats, Loading, n2, sum, rate } from './kit.jsx';
+import { fkey } from './detail.jsx';
+import { parseList } from '../../lib/reportCalc.js';
 
 // Roll rows up by a key; fields: { out: (row) => number } summed, plus first-row label fields.
 function rollup(rows, keyFn, label, fields) {
@@ -28,41 +30,24 @@ async function loadJob(f) {
   return { cards, prod, hours, mats, subs };
 }
 
-function useJobData(f) {
-  return useRows(async () => (f.job ? loadJob(f) : null), [f.job?.job_number, f.from, f.to, f.scope]);
-}
-
-function JobFilters({ f, setF, children }) {
-  return (
-    <>
-      <Filters f={f} set={setF} show={['job']} />
-      {f.job && (
-        <Filters f={f} set={setF} show={['dates', 'scope']}>
-          <button className="btn small ghost" onClick={() => setF((x) => ({ ...x, from: '2000-01-01', to: '2100-01-01' }))}>Whole job</button>
-          {children}
-        </Filters>
-      )}
-    </>
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Job summary: everything on one job for a period
 // ---------------------------------------------------------------------------
-export function JobSummary() {
-  const [f, setF] = useFilters({ from: '2000-01-01', to: '2100-01-01' });
-  const st = useJobData(f);
+export function JobSummary({ f }) {
+  const st = useRows(() => loadJob(f), [fkey(f)]);
   const d = st.rows;
+  const many = d ? new Set(d.cards.map((c) => c.job_number)).size > 1 : false;
 
-  const byCode = useMemo(() => (d ? rollup(d.prod, (r) => r.code, (r) => ({ code: r.code, description: r.description, unit: r.unit }), {
+  const byCode = useMemo(() => (d ? rollup(d.prod, (r) => `${r.job_number}|${r.code}`, (r) => ({ job_number: r.job_number, code: r.code, description: r.description, unit: r.unit }), {
     quantity: (r) => r.quantity, labor_hours: (r) => r.labor_hours, equipment_hours: (r) => r.equipment_hours,
-  }).map((x) => ({ ...x, per_hour: rate(x.quantity, x.labor_hours) })).sort((a, b) => a.code.localeCompare(b.code)) : []), [d]);
+  }).map((x) => ({ ...x, per_hour: rate(x.quantity, x.labor_hours) })).sort((a, b) => a.job_number.localeCompare(b.job_number) || a.code.localeCompare(b.code)) : []), [d]);
   const byEmp = useMemo(() => (d ? rollup(d.hours.filter((h) => h.row_type === 'employee'), (r) => r.employee_id, (r) => ({ name: `${r.employee_name} #${r.employee_no}`, pay_class: r.pay_class }), { hours: (r) => r.hours }).sort((a, b) => b.hours - a.hours) : []), [d]);
   const byEq = useMemo(() => (d ? rollup(d.hours.filter((h) => h.row_type === 'equipment'), (r) => r.equipment_id, (r) => ({ name: `${r.equipment_no} ${r.equipment_description || ''}` }), { hours: (r) => r.hours }).sort((a, b) => b.hours - a.hours) : []), [d]);
   const byMat = useMemo(() => (d ? rollup(d.mats, (r) => `${r.item}|${r.unit}`, (r) => ({ item: r.item, unit: r.unit }), { quantity: (r) => r.quantity, loads: (r) => r.loads }).sort((a, b) => b.quantity - a.quantity) : []), [d]);
   const bySub = useMemo(() => (d ? rollup(d.subs, (r) => r.subcontractor, (r) => ({ name: r.subcontractor }), { hours: (r) => r.hours, lines: () => 1 }) : []), [d]);
 
   const codeCols = [
+    ...(many ? [{ key: 'job_number', label: 'Job' }] : []),
     { key: 'code', label: 'Cost code' }, { key: 'description', label: 'Description' }, { key: 'unit', label: 'Unit' },
     { key: 'quantity', label: 'Qty', num: true }, { key: 'labor_hours', label: 'Labor hrs', num: true, total: 'sum' },
     { key: 'equipment_hours', label: 'Equip hrs', num: true, total: 'sum' }, { key: 'per_hour', label: 'Units / labor hr', num: true }, { key: 'days', label: 'Days', num: true },
@@ -72,17 +57,17 @@ export function JobSummary() {
   const matCols = [{ key: 'item', label: 'Material' }, { key: 'unit', label: 'Unit' }, { key: 'quantity', label: 'Qty', num: true }, { key: 'loads', label: 'Loads', num: true, total: 'sum' }, { key: 'days', label: 'Days', num: true }];
   const subCols = [{ key: 'name', label: 'Subcontractor' }, { key: 'days', label: 'Days', num: true }, { key: 'lines', label: 'Lines', num: true }, { key: 'hours', label: 'Sub hours', num: true, total: 'sum' }];
   const cardCols = [
+    ...(many ? [{ key: 'job_number', label: 'Job' }] : []),
     { key: 'work_date', label: 'Date', show: (r) => <Link to={`/card/${r.id}`}>{niceDate(r.work_date)}</Link>, csv: (r) => r.work_date },
     { key: 'foreman_name', label: 'Foreman' }, { key: 'status', label: 'Status', show: (r) => <span className={`status s-${r.status}`}>{r.status.replace(/_/g, ' ')}</span> },
     { key: 'crew_count', label: 'Crew', num: true }, { key: 'labor_hours', label: 'Labor hrs', num: true, total: 'sum' },
     { key: 'equipment_hours', label: 'Equip hrs', num: true, total: 'sum' }, { key: 'diary', label: 'Diary', cls: 'small' },
   ];
-  const name = `job_${f.job?.job_number}`;
+  const name = `job_${f.job?.job_number || 'all'}_${f.from}_${f.to}`;
 
   return (
-    <section className="panel stack">
-      <JobFilters f={f} setF={setF} />
-      {!f.job ? <p className="muted">Pick a job.</p> : (
+    <div className="stack">
+      {(
         <Loading st={st}>
           {d && <>
             <Stats items={[
@@ -104,15 +89,14 @@ export function JobSummary() {
           </>}
         </Loading>
       )}
-    </section>
+    </div>
   );
 }
 
 // ---------------------------------------------------------------------------
 // End of job review: budget against actual for the whole job
 // ---------------------------------------------------------------------------
-export function EndOfJob() {
-  const [f, setF] = useFilters({ from: '2000-01-01', to: '2100-01-01' });
+export function EndOfJob({ f, codes = [] }) {
   const st = useRows(async () => {
     if (!f.job) return null;
     const j = f.job.job_number;
@@ -125,7 +109,10 @@ export function EndOfJob() {
     ]);
     return { progress, phases, mmr, cards, signs };
   }, [f.job?.job_number]);
-  const d = st.rows;
+  const raw = st.rows;
+  // Cost Codes: Custom keeps codes starting with any of the entries.
+  const want = (Array.isArray(codes) ? codes : parseList(codes)).map((c) => c.toLowerCase());
+  const d = raw && want.length ? { ...raw, progress: raw.progress.filter((p) => want.some((w) => String(p.code).toLowerCase().startsWith(w))) } : raw;
   const live = d ? d.cards.filter((c) => c.status !== 'rejected') : [];
   const over = d ? d.progress.filter((p) => p.budget_hours && p.hours_to_date > p.budget_hours) : [];
 
@@ -148,9 +135,8 @@ export function EndOfJob() {
   ];
   const name = `end_of_job_${f.job?.job_number}`;
   return (
-    <section className="panel stack">
-      <Filters f={f} set={setF} show={['job']} />
-      {!f.job ? <p className="muted">Pick a job.</p> : (
+    <div className="stack">
+      {!f.job ? <p className="hj-required-note">Job is required. Pick one under JOB in the report filters.</p> : (
         <Loading st={st}>
           {d && <>
             {d.mmr && <p className="small muted">{d.mmr.job_name} · {d.mmr.customer} · Superintendent {d.mmr.superintendent}{d.mmr.pm ? ` · PM ${d.mmr.pm}` : ''}{d.mmr.completion_date ? ` · Completion ${niceDate(d.mmr.completion_date)}` : ''} · MMR of {niceDate(d.mmr.report_date)}</p>}
@@ -170,6 +156,6 @@ export function EndOfJob() {
           </>}
         </Loading>
       )}
-    </section>
+    </div>
   );
 }

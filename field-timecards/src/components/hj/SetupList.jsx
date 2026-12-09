@@ -21,7 +21,7 @@ export default function SetupList({
   onAdd, onImport, addLabel, importLabel, actions,
   columns, rows = [], loading, error, onDetails, rowKey, rowClassName,
   activeFilter = true, active: activeProp, onActiveChange, isActive,
-  exportName, notes, toolbar, paging, children,
+  exportName, notes, toolbar, paging, head, chooserLabel = 'Choose Columns', children,
 }) {
   const [activeState, setActiveState] = useState('active');
   const active = activeProp ?? activeState;
@@ -43,6 +43,7 @@ export default function SetupList({
           </select>
         )}
       </div>
+      {head}
       {notes}
       <DataGrid
         columns={columns}
@@ -55,6 +56,7 @@ export default function SetupList({
         exportName={exportName || (plural || noun || 'list').toLowerCase().replace(/\s+/g, '_')}
         toolbar={toolbar}
         paging={paging}
+        chooserLabel={chooserLabel}
         className="hj-setup-grid"
       />
       {children}

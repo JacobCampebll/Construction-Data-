@@ -2,8 +2,9 @@ import { useMemo, useState } from 'react';
 import { db } from '../../lib/supabase.js';
 import { niceDate } from '../../lib/dates.js';
 import {
-  useFilters, Filters, common, like, fetchAll, useRows, GroupTable, CsvButton, Stats, GroupBy, Loading, n2, sum, cardLink,
+  common, fetchAll, useRows, Stats, GroupBy, Loading, ResultTable, n2, sum, cardLink,
 } from './kit.jsx';
+import { fkey } from './detail.jsx';
 
 // Office only. Dollar figures come from field.v_hours_cost, which returns nothing to foremen.
 const $ = (v) => (v == null || v === '' ? '' : Number(v).toLocaleString('en-US', { style: 'currency', currency: 'USD' }));
@@ -12,11 +13,8 @@ const who = (r) => (r.row_type === 'employee' ? `${r.employee_name} #${r.employe
 const code = (r) => `${r.cost_code} ${r.cost_code_description || ''}`.trim();
 
 function useCostRows(f) {
-  return useRows(() => fetchAll(() => {
-    let q = common(db.from('v_hours_cost').select('*'), f);
-    if (f.text.trim()) q = q.or(`cost_code.ilike.${like(f.text)},employee_name.ilike.${like(f.text)},equipment_no.ilike.${like(f.text)},equipment_description.ilike.${like(f.text)}`);
-    return q.order('work_date').order('job_number');
-  }), [f.from, f.to, f.job?.job_number, f.scope, f.text]);
+  return useRows(() => fetchAll(() => common(db.from('v_hours_cost').select('*'), f, { codeCol: 'cost_code' })
+    .order('work_date').order('job_number')), [fkey(f)]);
 }
 
 function CostStats({ rows }) {
@@ -39,8 +37,7 @@ function CostStats({ rows }) {
 }
 
 // Every hours entry with its cost.
-export function JobCost() {
-  const [f, setF] = useFilters();
+export function JobCost({ f }) {
   const [g, setG] = useState('code');
   const st = useCostRows(f);
   const rows = st.rows || [];
@@ -63,26 +60,24 @@ export function JobCost() {
     { ...money('total_cost'), label: 'Total' },
   ];
   return (
-    <section className="panel stack">
-      <Filters f={f} set={setF} show={['dates', 'job', 'scope', 'text']} textLabel="Cost code, employee or equipment">
+    <div className="stack">
+      <div className="filter-row no-print">
         <GroupBy value={g} onChange={setG} options={[['code', 'Cost code'], ['who', 'Employee / equipment'], ['type', 'Labor / equipment'], ['day', 'Date'], ['job', 'Job'], ['foreman', 'Foreman'], ['co', 'Base / change order'], ['none', 'Nothing']]} />
-        <CsvButton name={`job_cost_${f.from}_${f.to}`} rows={rows} columns={columns} groupBy={groups[g]} />
-      </Filters>
+      </div>
       <p className="small muted">Cost = hours × wage or equipment rate, plus workers comp and cost adjustments. Office only. Materials and subs have no cost on the time card and are not included.</p>
       <Loading st={st}>
         <CostStats rows={rows} />
-        <GroupTable rows={rows} columns={columns} groupBy={groups[g]} />
+        <ResultTable rows={rows} columns={columns} groupBy={groups[g]} name={`job_cost_${f.from}_${f.to}`} />
       </Loading>
-    </section>
+    </div>
   );
 }
 
 // Cost per unit by cost code: quantities from the cards against labor and equipment cost.
-export function UnitCost() {
-  const [f, setF] = useFilters();
+export function UnitCost({ f }) {
   const st = useCostRows(f);
-  const prod = useRows(() => fetchAll(() => common(db.from('v_production').select('job_number,job_name,code,description,unit,quantity,status,work_date'), f).order('work_date')),
-    [f.from, f.to, f.job?.job_number, f.scope]);
+  const prod = useRows(() => fetchAll(() => common(db.from('v_production').select('job_number,job_name,code,description,unit,quantity,status,work_date,foreman_name'), f, { codeCol: 'code' }).order('work_date')),
+    [fkey(f)]);
   const rows = useMemo(() => {
     const m = new Map();
     const get = (job, c, r) => {
@@ -112,14 +107,11 @@ export function UnitCost() {
     money('per_unit', 'Cost per unit', false),
   ];
   return (
-    <section className="panel stack">
-      <Filters f={f} set={setF} show={['dates', 'job', 'scope']}>
-        <CsvButton name={`unit_cost_${f.from}_${f.to}`} rows={rows} columns={columns} />
-      </Filters>
+    <div className="stack">
       <Loading st={st}>
         <CostStats rows={st.rows || []} />
-        <GroupTable rows={rows} columns={columns} groupBy={null} />
+        <ResultTable rows={rows} columns={columns} name={`unit_cost_${f.from}_${f.to}`} />
       </Loading>
-    </section>
+    </div>
   );
 }

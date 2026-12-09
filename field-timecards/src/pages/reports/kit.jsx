@@ -5,6 +5,7 @@ import { today, addDays, niceDate } from '../../lib/dates.js';
 import { toCsv, download } from '../../lib/csv.js';
 import { JobPicker, ErrorNote } from '../../components/ui.jsx';
 import { Spinner } from '../../components/hj/Feedback.jsx';
+import DataGrid from '../../components/hj/DataGrid.jsx';
 
 // ---------------------------------------------------------------------------
 // Filters shared by the reports
@@ -67,12 +68,25 @@ export function Filters({ f, set, show, textLabel = 'Search', tags, children }) 
   );
 }
 
-// Apply the common filters to a query over a view with work_date / job_number / status columns.
-export function common(q, f, { dates = true, job = true, scope = true } = {}) {
-  if (dates) q = q.gte('work_date', f.from).lte('work_date', f.to);
+// Apply the common filters to a query over a view with work_date / job_number / status / foreman_name columns.
+// f.foreman: one foreman name; f.foremen / f.jobs: lists; f.codes: cost code prefixes (needs codeCol);
+// f.statuses: exact statuses (wins over scope).
+const clean = (s) => String(s).trim().replace(/[%*,()"]/g, ' ').trim();
+export function common(q, f, { dates = true, job = true, scope = true, foreman = true, codeCol = null } = {}) {
+  if (dates && f.from) q = q.gte('work_date', f.from);
+  if (dates && f.to) q = q.lte('work_date', f.to);
   if (job && f.job) q = q.eq('job_number', f.job.job_number);
-  if (scope && f.scope === 'active') q = q.neq('status', 'rejected');
-  if (scope && f.scope === 'approved') q = q.in('status', ['approved', 'sent_to_payroll']);
+  if (job && f.jobs?.length) q = q.in('job_number', f.jobs);
+  if (foreman && f.foreman) q = q.ilike('foreman_name', clean(f.foreman));
+  if (foreman && f.foremen?.length) q = q.in('foreman_name', f.foremen);
+  if (codeCol && f.codes?.length) {
+    q = f.codes.length === 1
+      ? q.ilike(codeCol, `${clean(f.codes[0])}%`)
+      : q.or(f.codes.map((c) => `${codeCol}.ilike.${clean(c)}*`).join(','));
+  }
+  if (scope && f.statuses) q = q.in('status', f.statuses.length ? f.statuses : ['none']);
+  else if (scope && f.scope === 'active') q = q.neq('status', 'rejected');
+  else if (scope && f.scope === 'approved') q = q.in('status', ['approved', 'sent_to_payroll']);
   return q;
 }
 
@@ -203,6 +217,36 @@ export function Loading({ st, children }) {
       <ErrorNote error={st.err} />
       {st.loading ? <Spinner /> : children}
     </>
+  );
+}
+
+// A report's rows: a DataGrid (sort, column filters, Show totals, download) when not grouped,
+// or the grouped table with subtotals when a Group by is chosen. Same column specs as GroupTable.
+export function toGridColumns(columns) {
+  return columns.map((c) => ({
+    key: c.key || c.label, label: c.label, get: c.get || ((r) => r[c.key]), render: c.show, num: c.num,
+    total: c.total, csv: c.csv, fmt: c.fmt, band: c.band, hidden: c.hidden, sortable: c.sortable,
+  }));
+}
+
+export function ResultTable({ rows, columns, groupBy, name, empty, exportLabel = 'Download', totals = true, initialSort }) {
+  const hasTotals = columns.some((c) => c.total);
+  if (groupBy) {
+    return (
+      <>
+        <div className="row-between no-print"><span /><CsvButton name={name} rows={rows} columns={columns} groupBy={groupBy} /></div>
+        <GroupTable rows={rows} columns={columns} groupBy={groupBy} empty={empty} />
+      </>
+    );
+  }
+  return (
+    <DataGrid
+      columns={toGridColumns(columns)} rows={rows} rowKey={(r, i) => r.id ?? i}
+      totals={totals && hasTotals} totalsToggle={hasTotals} exportName={name} exportLabel={exportLabel}
+      emptyText={empty || 'Nothing to display'} initialSort={initialSort}
+      paging={rows.length > 300 ? { pageSize: 100, sizes: [50, 100, 500, 1000] } : false}
+      className="hj-report-grid"
+    />
   );
 }
 
