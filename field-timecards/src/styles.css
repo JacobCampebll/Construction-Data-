@@ -249,3 +249,23 @@ table.history td { font-size: .82rem; }
 .tag.ok-tag { background: #e6f4ea; color: var(--good); }
 tr.group-row th { background: #eef2f5; text-align: left; font-size: .85rem; padding: .4rem .6rem; }
 .stack.tight { gap: .3rem; }
+
+/* reports */
+.report-head { flex-wrap: wrap; }
+.report-pick { min-width: 260px; flex: 0 1 360px; }
+.report-pick select { font-weight: 600; }
+.report-title { font-size: 1.05rem; margin: 0; color: var(--brand-2); }
+.stats { display: flex; flex-wrap: wrap; gap: .5rem; }
+.stat { background: #f6f8f9; border: 1px solid var(--line); border-radius: 8px; padding: .45rem .7rem; display: flex; flex-direction: column; min-width: 110px; }
+.stat b { font-size: 1.15rem; }
+.stat span { font-size: .75rem; color: var(--muted); }
+.stat small { font-size: .7rem; color: var(--muted); }
+table.report tr.subtotal td { font-weight: 600; background: #f8faf9; border-top: 1px solid var(--line); }
+table.report tfoot tr.total td { font-weight: 700; background: #eef4ef; border-top: 2px solid var(--brand); }
+.two-col { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+@media (min-width: 900px) { .two-col { grid-template-columns: 1fr 1fr; } }
+.chips-row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.chip.dim { opacity: .55; }
+.chip-x { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 0 0 0 .3rem; font-size: .8rem; }
+.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: .3rem .8rem; }
+@media (max-width: 560px) { .stat { flex: 1 1 40%; min-width: 0; } .stat b { font-size: 1rem; } }

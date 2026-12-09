@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { HoursDetail, Production, CostCodeDetail, CardHistory, Signatures, MaterialsSubs, ByTag } from './reports/detail.jsx';
+import { JobSummary, EndOfJob } from './reports/job.jsx';
 import { db, must, friendly } from '../lib/supabase.js';
 import { useSession } from '../lib/session.jsx';
 import { loadCard } from '../lib/cards.js';
@@ -8,28 +10,67 @@ import { today, addDays, weekStartOf, weekDays, dayLabel, niceDate } from '../li
 import { hrs, qty, toCsv, download } from '../lib/csv.js';
 import { JobPicker, ErrorNote, PdfReady } from '../components/ui.jsx';
 
-const TABS = [
-  ['status', 'Time card status', true],
-  ['emp', 'Weekly employee hours'],
-  ['eq', 'Weekly equipment hours'],
-  ['cc', 'Cost code progress'],
-  ['daily', 'Daily report PDF'],
+const REPORTS = [
+  ['Time cards', [
+    ['status', 'Time card status (schedule vs cards)', true],
+    ['history', 'Time card history'],
+    ['signatures', 'Signatures (crew sign-off)'],
+    ['daily', 'Daily report PDF'],
+  ]],
+  ['Jobs', [
+    ['job', 'Job summary'],
+    ['end', 'End of job review'],
+    ['cc', 'Cost code progress'],
+    ['ccdetail', 'Cost code detail'],
+    ['production', 'Production analysis'],
+    ['tag', 'By tag'],
+  ]],
+  ['Hours', [
+    ['emp', 'Weekly employee hours'],
+    ['eq', 'Weekly equipment hours'],
+    ['empdetail', 'Employee detail'],
+    ['eqdetail', 'Equipment detail'],
+  ]],
+  ['Materials', [
+    ['matsubs', 'Materials & subs'],
+  ]],
 ];
 
 export default function Reports() {
   const { isOffice } = useSession();
-  const [tab, setTab] = useState(isOffice ? 'status' : 'emp');
+  const [params, setParams] = useSearchParams();
+  const list = REPORTS.map(([g, items]) => [g, items.filter(([, , office]) => !office || isOffice)]);
+  const keys = list.flatMap(([, items]) => items.map(([k]) => k));
+  const tab = keys.includes(params.get('r')) ? params.get('r') : (isOffice ? 'status' : 'job');
+  const label = list.flatMap(([, items]) => items).find(([k]) => k === tab)?.[1];
   return (
     <div className="page">
-      <div className="page-head"><h1>Reports</h1></div>
-      <div className="tabs">
-        {TABS.filter(([, , office]) => !office || isOffice).map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+      <div className="page-head report-head">
+        <h1>Reports</h1>
+        <label className="report-pick">
+          <select value={tab} onChange={(e) => setParams({ r: e.target.value })}>
+            {list.map(([g, items]) => (
+              <optgroup key={g} label={g}>{items.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</optgroup>
+            ))}
+          </select>
+        </label>
       </div>
+      <h2 className="report-title">{label}</h2>
       {tab === 'status' && isOffice && <CardStatus />}
+      {tab === 'history' && <CardHistory />}
+      {tab === 'signatures' && <Signatures />}
+      {tab === 'daily' && <DailyPdf />}
+      {tab === 'job' && <JobSummary />}
+      {tab === 'end' && <EndOfJob />}
+      {tab === 'cc' && <CostCodeProgress />}
+      {tab === 'ccdetail' && <CostCodeDetail />}
+      {tab === 'production' && <Production />}
+      {tab === 'tag' && <ByTag />}
       {tab === 'emp' && <WeeklyHours kind="employee" />}
       {tab === 'eq' && <WeeklyHours kind="equipment" />}
-      {tab === 'cc' && <CostCodeProgress />}
-      {tab === 'daily' && <DailyPdf />}
+      {tab === 'empdetail' && <HoursDetail kind="employee" />}
+      {tab === 'eqdetail' && <HoursDetail kind="equipment" />}
+      {tab === 'matsubs' && <MaterialsSubs />}
     </div>
   );
 }
