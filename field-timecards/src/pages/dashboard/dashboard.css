@@ -17,3 +17,10 @@ li.unmatched-row { border-left: 4px solid #f0a530; padding-left: .5rem; backgrou
 .job-view .job-sums { margin-left: auto; color: var(--muted); }
 .job-view .job-block .grid-scroll { padding: 0 0 .6rem 1.45rem; }
 @media (max-width: 560px) { .job-view .job-sums { margin-left: 1.45rem; width: 100%; } }
+
+/* Section headings and jump links */
+.dash-jump { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin: -.4rem 0 .8rem; font-size: .9rem; }
+.dash-jump a { text-decoration: none; }
+.dash-jump a:hover { text-decoration: underline; }
+.dash-section { font-size: 1.15rem; margin: 1.4rem 0 .6rem; padding-bottom: .3rem; border-bottom: 2px solid var(--brand); scroll-margin-top: 4.5rem; }
+.job-view .sub-head h3 { margin: 0; }

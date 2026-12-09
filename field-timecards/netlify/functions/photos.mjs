@@ -30,17 +30,23 @@ export default async (req) => {
 
   try {
     if (req.method === 'GET' && url.searchParams.get('job_number')) {
-      // job gallery: photos from every card on the job the caller may see
-      let q = user.from('v_job_photos').select('*').eq('job_number', url.searchParams.get('job_number'));
-      if (url.searchParams.get('from')) q = q.gte('work_date', url.searchParams.get('from'));
-      if (url.searchParams.get('to')) q = q.lte('work_date', url.searchParams.get('to'));
-      const { data: rows, error } = await q.order('work_date', { ascending: false }).order('created_at').limit(500);
+      // Gallery: photos from every card the caller may see, on one job or on all jobs ("all").
+      const job = url.searchParams.get('job_number');
+      const day = /^\d{4}-\d{2}-\d{2}$/;
+      const from = url.searchParams.get('from');
+      const to = url.searchParams.get('to');
+      if ((from && !day.test(from)) || (to && !day.test(to))) return json(400, { error: 'Dates must be YYYY-MM-DD.' });
+      let q = user.from('v_job_photos').select('*');
+      if (job !== 'all') q = q.eq('job_number', job);
+      if (from) q = q.gte('work_date', from);
+      if (to) q = q.lte('work_date', to);
+      const { data: rows, error } = await q.order('work_date', { ascending: false }).order('job_number').order('created_at').limit(500);
       if (error) return json(403, { error: error.message });
-      if (!rows.length) return json(200, { photos: [] });
+      if (!rows?.length) return json(200, { photos: [] });
       const { data: signed, error: sErr } = await store.createSignedUrls(rows.map((r) => r.storage_path), 3600);
       if (sErr) return json(500, { error: sErr.message });
       const byPath = Object.fromEntries((signed || []).map((x) => [x.path, x.signedUrl]));
-      return json(200, { photos: rows.map((r) => ({ ...r, url: byPath[r.storage_path] })) });
+      return json(200, { photos: rows.map((r) => ({ ...r, url: byPath[r.storage_path] || null })) });
     }
 
     if (req.method === 'GET') {
@@ -48,7 +54,7 @@ export default async (req) => {
       if (!cardId) return json(400, { error: 'card_id required' });
       const { data: rows, error } = await user.from('card_photo').select('*').eq('card_id', cardId).order('created_at');
       if (error) return json(403, { error: error.message });
-      if (!rows.length) return json(200, { photos: [] });
+      if (!rows?.length) return json(200, { photos: [] });
       const { data: signed, error: sErr } = await store.createSignedUrls(rows.map((r) => r.storage_path), 3600);
       if (sErr) return json(500, { error: sErr.message });
       const byPath = Object.fromEntries((signed || []).map((s) => [s.path, s.signedUrl]));
