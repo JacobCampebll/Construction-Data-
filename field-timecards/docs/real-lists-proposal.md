@@ -1,13 +1,16 @@
 # Proposal: loading the real employee, equipment and vendor lists
 
-Status: **proposal only, nothing built.** No real data has been loaded. Jake approves the data source before anything is imported.
+Status: **decided: Viewpoint is the source.** The lists will come from a Viewpoint API sync, with CSV import as the fallback until that access is set up. The sync design, field map and access needs are in [viewpoint-sync.md](viewpoint-sync.md). No real data has been loaded yet.
+
+The rest of this page is the original proposal, kept for the record. Its option B is the one that was chosen.
 
 ## What the app needs
 
 | List | Fields the app uses | Fields it does **not** need |
 |---|---|---|
-| Pay classes (load first) | code, description, accounting code | wage rates (kept separately, office only) |
-| Employees | employee #, first name, last name, pay class code, foreman yes/no, active yes/no; email and phone are optional | SSN, date of birth, home address, bank details, pay rates |
+| Departments (new, load first) | code, description, active | — |
+| Pay classes | code, description, accounting code | wage rates (kept separately, office only) |
+| Employees | employee #, first name, last name, pay class code, department code, foreman yes/no, active yes/no; email and phone are optional | SSN, date of birth, home address, bank details, pay rates |
 | Equipment | equipment #, description, category, default operator (employee #), active | purchase cost, ownership details, rates (entered separately, office only) |
 | Vendors | vendor #, name, active | tax ids, addresses, bank details, terms |
 

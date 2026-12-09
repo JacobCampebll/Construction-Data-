@@ -30,10 +30,10 @@ export async function callFn(name, method, query = '', body, { timeout = 30000 }
     });
     const json = await res.json().catch(() => null);
     if (!res.ok) throw new Error(json?.error || `Service error ${res.status}`);
-    if (!json || typeof json !== 'object') throw new Error('The file service sent an unreadable answer. Try again.');
+    if (!json || typeof json !== 'object') throw new Error('The server sent an unreadable answer. Try again.');
     return json;
   } catch (e) {
-    if (e.name === 'AbortError') throw new Error('The file service did not answer in time. Try again.');
+    if (e.name === 'AbortError') throw new Error('The server did not answer in time. Try again.');
     throw e;
   } finally {
     clearTimeout(stop);
