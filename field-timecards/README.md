@@ -18,6 +18,17 @@ Card status: **Draft → Submitted → Approved → Sent to payroll**, or **Reje
 
 Every insert, update and delete on a `field` table is written to `field.audit_log` (who, when, before, after). Each card's History tab shows its log.
 
+## Pages
+
+| Page | Who | What |
+| --- | --- | --- |
+| Dashboard (`/`) | Office | Scheduled with no card (today and yesterday), cards waiting for approval, rejected cards, old drafts, this week's hours, schedule jobs to confirm, recent activity. Foremen land on My cards instead. |
+| Digest (`/digest`) | Office | One day across all jobs: cards, crew, hours, production, materials, subs, diary, photo counts, sign-off issues, scheduled with no card. PDF, print, or an email summary that opens in the user's mail program (nothing is sent automatically). |
+| Photos & docs (`/files`) | Everyone | Every photo from a job's cards by date, and the job's documents (plans, specs, permits…). Office uploads and deletes documents; everyone can view and download. |
+| Activity (`/activity`) | Office | The audit log, filtered by date, area, person and job. |
+
+Photos and documents are stored in the private storage bucket `field-photos` and served through the Netlify functions `photos` and `docs`, which check access with the signed-in user's own token before handing out short-lived links. Documents live in `field.job_doc`; job photos are listed through the view `field.v_job_photos`.
+
 Users are listed in `field.app_user` by sign-in email. A signed-in person with no active row there sees nothing.
 
 ## Database objects (schema `field`)

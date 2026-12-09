@@ -10,6 +10,9 @@ import Reports from './pages/Reports.jsx';
 import Payroll from './pages/Payroll.jsx';
 import Admin from './pages/Admin.jsx';
 import Activity from './pages/Activity.jsx';
+import Dashboard from './pages/Dashboard.jsx';
+import Digest from './pages/Digest.jsx';
+import Files from './pages/Files.jsx';
 import { AllenLogo } from './components/ui.jsx';
 
 const ROLE_TEXT = { foreman: 'Foreman', office: 'Office', admin: 'Admin' };
@@ -63,8 +66,11 @@ function Shell() {
         </div>
       </header>
       <nav className="mainnav">
-        <NavLink to="/" end>My cards</NavLink>
+        {isOffice && <NavLink to="/" end>Dashboard</NavLink>}
+        <NavLink to={isOffice ? '/mine' : '/'} end>My cards</NavLink>
         {isOffice && <NavLink to="/cards">All cards</NavLink>}
+        {isOffice && <NavLink to="/digest">Digest</NavLink>}
+        <NavLink to="/files">Photos & docs</NavLink>
         <NavLink to="/reports">Reports</NavLink>
         {isOffice && <NavLink to="/payroll">Payroll</NavLink>}
         {isOffice && <NavLink to="/activity">Activity</NavLink>}
@@ -73,7 +79,10 @@ function Shell() {
       </div>
       <main>
         <Routes>
-          <Route path="/" element={<MyCards />} />
+          <Route path="/" element={isOffice ? <Dashboard /> : <MyCards />} />
+          <Route path="/mine" element={<MyCards />} />
+          <Route path="/digest" element={isOffice ? <Digest /> : <Navigate to="/" />} />
+          <Route path="/files" element={<Files />} />
           <Route path="/new" element={<NewCard />} />
           <Route path="/card/:id" element={<CardEdit />} />
           <Route path="/cards" element={isOffice ? <CardList /> : <Navigate to="/" />} />

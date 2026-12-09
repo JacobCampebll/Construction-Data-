@@ -6,6 +6,7 @@ import { niceDate } from '../lib/dates.js';
 import { toCsv, download } from '../lib/csv.js';
 import { Modal, ErrorNote, useLoad } from '../components/ui.jsx';
 import ScheduleJobs from './admin/ScheduleJobs.jsx';
+import Tags from './admin/Tags.jsx';
 
 // Setup tables. key = natural key used for CSV upsert. ref = lookup by another table's key.
 const TABLES = {
@@ -87,7 +88,7 @@ const TABLES = {
 };
 
 const SECTIONS = [
-  ['users', 'Users'], ['jobs', 'Jobs'], ['schedjobs', 'Schedule jobs'],
+  ['users', 'Users'], ['jobs', 'Jobs'], ['schedjobs', 'Schedule jobs'], ['tags', 'Tags'],
   ...Object.entries(TABLES).map(([k, t]) => [k, t.label]),
   ['signoff', 'Sign-off questions'], ['settings', 'Settings'],
 ];
@@ -103,6 +104,7 @@ export default function Admin() {
       {sec === 'users' && <Users />}
       {sec === 'jobs' && <Jobs />}
       {sec === 'schedjobs' && <ScheduleJobs />}
+      {sec === 'tags' && <Tags />}
       {TABLES[sec] && <TableAdmin key={sec} name={sec} cfg={TABLES[sec]} />}
       {sec === 'signoff' && <Signoff />}
       {sec === 'settings' && <Settings />}
