@@ -1,0 +1,99 @@
+# Field Time Cards
+
+Daily crew time cards for The Allen Company: hours by employee, equipment and cost code, production quantities, materials (with ILS plant tickets pulled in), diary and photos, crew sign-off, office approval and payroll export.
+
+- **Front end:** React + Vite, hosted on Netlify.
+- **Database:** Supabase project `allen-qc`, schema `field` only. Nothing outside `field` is created or changed. Existing tables are read through views in `field`.
+- **Sign-in:** Supabase Auth. Email sign-in link now; Microsoft (Entra) once IT registers the app (switch with `VITE_AUTH_MODE`).
+
+## How it works
+
+| Who | Can do |
+| --- | --- |
+| Foreman | Create cards for their own crew, edit while Draft or Rejected, submit, pull back (Revise) before approval |
+| Office | See every card, approve, reject (with reason), revise, edit any card not yet sent to payroll, run payroll export |
+| Admin | Everything office can, plus Setup: users, reference tables, CSV import, sign-off questions, settings |
+
+Card status: **Draft → Submitted → Approved → Sent to payroll**, or **Rejected** back to the foreman. Revise reopens a card as Draft. With the setting *clear approval on edit* on (default), changing hours on an approved card sends it back to Submitted. Status changes only through the database functions `field.submit_card`, `approve_card`, `reject_card`, `revise_card` and `create_payroll_batch`. A trigger refuses any other change to status.
+
+Every insert, update and delete on a `field` table is written to `field.audit_log` (who, when, before, after). Each card's History tab shows its log.
+
+Users are listed in `field.app_user` by sign-in email. A signed-in person with no active row there sees nothing.
+
+## Database objects (schema `field`)
+
+Migrations are in `supabase/migrations/`, in order:
+
+1. `..._field_schema.sql`: tables, triggers, row level security (on every table), grants.
+2. `..._field_workflow.sql`: status workflow, copy card, payroll export functions.
+3. `..._field_views.sql`: read-only views over existing data, report views, default settings, hour codes and sign-off questions.
+4. `..._field_test_data.sql`: **fake** test rows (`source = 'test'`, job `TEST01`). Remove them with `supabase/sql/remove_test_data.sql`.
+
+**Views over existing tables** (read only; return rows only to an active `field.app_user`):
+
+| View | Source |
+| --- | --- |
+| `v_jobs` | `fabric_job` (customer `10000`, Allen's own jobs), `mmr_job`, `schedule_entry` |
+| `v_schedule` | `schedule_entry` |
+| `v_plant_tickets` | `fabric_ticket` + `fabric_product`, `fabric_site`, `fabric_hauler` |
+| `v_aggregate_tickets` | `haydon_ticket` (tied to a job by CID on `mmr_job`), `nugent_ticket` |
+| `v_phase_budget` | `mmr_phase`, latest report per job |
+
+**Report views:** `v_hours_detail` and `v_cost_code_progress`. These use the caller's own access.
+
+**Reference tables (stubs until the data feed lands):** `employee`, `pay_class`, `equipment`, `vendor`, `material`, `cost_code`, `hour_code`. Each has `source` (`manual`, `csv`, `viewpoint`, `heavyjob`, `heavybid`, `hcss_api`, `test`) and `external_id`, unique per source. A later sync should upsert on the natural key (`employee_no`, `code`, `job_number + code`, …) and set `source` and `external_id`. Rows the app created are not touched.
+
+## One-time setup
+
+1. **Apply the migrations** to `allen-qc` in order (already applied on 2026-12-08).
+2. **Serve the `field` schema through the API.** Supabase dashboard → Project Settings → Data API → *Exposed schemas*: add `field`. Until this is done the app shows "The database is not serving the field schema yet".
+3. **Auth redirect.** Supabase → Authentication → URL Configuration → *Redirect URLs*: add the Netlify site URL (and `https://deploy-preview-*--<site>.netlify.app/**` for previews).
+4. **Add users.** Add the first admin by SQL. After that, admins add users under Setup › Users:
+   ```sql
+   insert into field.app_user (email, display_name, role) values ('first.last@theallen.com', 'First Last', 'admin');
+   ```
+5. **Microsoft sign-in (when IT is ready).** IT registers an Entra app with redirect URI `https://knaeexnlyfjgpowihcel.supabase.co/auth/v1/callback`. Enter the client ID, secret and tenant URL under Supabase → Authentication → Providers → Azure. Then set `VITE_AUTH_MODE=entra` (or `both`) in Netlify and redeploy.
+6. **Photos.** Set `SUPABASE_SERVICE_ROLE_KEY` in Netlify (Functions scope). The function creates a private bucket `field-photos` on first upload. No Storage policies are added. The function checks access by reading or writing `field.card_photo` with the user's own token, so the card's RLS applies.
+
+## Environment variables
+
+Set these in Netlify → Site configuration → Environment variables. Never commit values. `.env.example` lists them.
+
+| Name | Used by | Notes |
+| --- | --- | --- |
+| `VITE_SUPABASE_URL` | browser, function | Project URL |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | browser, function | Publishable (anon) key |
+| `VITE_AUTH_MODE` | browser | `magiclink` (default), `entra`, or `both` |
+| `SUPABASE_SERVICE_ROLE_KEY` | `netlify/functions/photos.mjs` only | Secret. Functions scope only |
+| `FIELD_PHOTO_BUCKET` | function | Optional, default `field-photos` |
+
+## Local development
+
+```bash
+npm install
+cp .env.example .env.local   # fill in values
+npm run dev                  # app only
+npx netlify dev              # app + photo function
+```
+
+## Admin: loading data by hand
+
+Setup has a screen for each reference table, with **Import CSV**. Use *CSV template* for the expected headers. Lookups use codes, not ids: an employee's `pay_class` is the pay class code; equipment `default_operator` is an employee number; material `default_vendor` is a vendor number. Import pay classes before employees, and employees before equipment. Rows are matched on the natural key, so re-importing updates rows instead of duplicating them.
+
+## Payroll export
+
+Payroll lists approved cards that have not been sent. **Create batch** produces the file, marks the cards *Sent to payroll* and stores the file in `field.payroll_batch`, where it can be downloaded again. The layout (columns, order, delimiter, date format, header row) is set in Setup › Settings as JSON. It defaults to: Employee, Name, Class, Job, Phase, Hour Code, GL, Date, Shift, Hours. **Match it to the Viewpoint timecard import format before the first live run.**
+
+## Waiting on data feeds
+
+These work now with hand-loaded or fake data. They need the Viewpoint / HeavyJob / HeavyBid feed (the Fabric to Supabase sync, or an HCSS API pull):
+
+- **Employees and pay classes:** `employee_no` must match Viewpoint for payroll.
+- **Equipment**, with default operators and rates.
+- **Cost codes per job**, with budget quantity, budget hours and accounting (GL) codes. *Cost code progress* needs these.
+- **Vendors and the materials library.**
+- **Rate sets.** No table yet. Add one when the source and shape are known.
+- **Viewpoint payroll import layout:** confirm the columns and set them in Settings.
+- **Microsoft sign-in:** waiting on IT's Entra app registration.
+
+Until then, admins can load these from CSV under Setup. Delete the fake rows with `supabase/sql/remove_test_data.sql` once real data is in.
