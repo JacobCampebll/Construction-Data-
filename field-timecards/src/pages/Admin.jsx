@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { legacySetupPath } from '../lib/setupList.js';
 import Papa from 'papaparse';
-import { COST_FIELDS, DEFAULT_COST_FORMAT, checkFormat } from '../lib/costExport.js';
 import { db, must, friendly } from '../lib/supabase.js';
 import { useSession } from '../lib/session.jsx';
 import { niceDate } from '../lib/dates.js';
@@ -745,7 +744,6 @@ export function Signoff() {
   );
 }
 
-const FIELDS_HELP = 'employee_no, employee_name, pay_class, job_number, cost_code, hour_code, accounting_code, work_date, shift, hours';
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 // Settings rows as { key: value }, with a saver.
@@ -793,48 +791,6 @@ export function PayrollOptions() {
         </select>
       </label>
       <p className="small muted">The payroll file and cost export column layouts are set in <Link to="/setup/export">Setup → Export to Accounting</Link>.</p>
-      <Saved st={st} />
-    </section>
-  );
-}
-
-// Export to Accounting: payroll and cost export file layouts.
-export function ExportLayouts() {
-  const st = useSettings();
-  const [fmt, setFmt] = useState('');
-  const [costFmt, setCostFmt] = useState('');
-  useEffect(() => {
-    if (!st.s) return;
-    setFmt(JSON.stringify(st.s.payroll_format, null, 2));
-    setCostFmt(JSON.stringify(st.s.cost_export_format || DEFAULT_COST_FORMAT, null, 2));
-  }, [st.s]);
-  function saveCostFmt() {
-    try {
-      const v = JSON.parse(costFmt);
-      const problem = checkFormat(v);
-      if (problem) throw new Error(problem);
-      st.put('cost_export_format', v);
-    } catch (e) { st.setErr(`Cost export layout: ${e.message}`); }
-  }
-  function saveFmt() {
-    try {
-      const v = JSON.parse(fmt);
-      if (!Array.isArray(v.columns) || !v.columns.length) throw new Error('"columns" must be a list.');
-      for (const c of v.columns) if (!c.header || (!c.field && !('value' in c))) throw new Error('Each column needs "header" and either "field" or "value".');
-      st.put('payroll_format', v);
-    } catch (e) { st.setErr(`Payroll format: ${e.message}`); }
-  }
-  if (!st.s) return <section className="panel"><ErrorNote error={st.error} /></section>;
-  return (
-    <section className="panel stack">
-      <h2>Payroll file layout</h2>
-      <p className="muted small">JSON. Set <code>delimiter</code>, <code>header</code> (true/false), <code>date_format</code> (e.g. MM/DD/YYYY or YYYY-MM-DD), <code>extension</code>, and <code>columns</code> in order. Each column has a <code>header</code> and either a <code>field</code> ({FIELDS_HELP}) or a fixed <code>value</code>. Match this to the Viewpoint timecard import once payroll confirms the layout.</p>
-      <textarea className="mono" rows={18} value={fmt} onChange={(e) => setFmt(e.target.value)} aria-label="Payroll file layout" />
-      <div className="actions"><button className="btn primary" onClick={saveFmt}>Save layout</button></div>
-      <h2>Cost export layout</h2>
-      <p className="muted small">JSON, same idea as the payroll layout, for Cost export. <code>group_by</code> is <code>job_cost_code</code> or <code>job_cost_code_day</code>. Each column has a <code>header</code> and either a <code>field</code> ({COST_FIELDS.join(', ')}) or a fixed <code>value</code>. Dates use <code>date_format</code>.</p>
-      <textarea className="mono" rows={18} value={costFmt} onChange={(e) => setCostFmt(e.target.value)} aria-label="Cost export layout" />
-      <div className="actions"><button className="btn primary" onClick={saveCostFmt}>Save cost layout</button></div>
       <Saved st={st} />
     </section>
   );

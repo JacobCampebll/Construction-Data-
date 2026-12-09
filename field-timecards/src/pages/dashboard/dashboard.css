@@ -24,3 +24,26 @@ li.unmatched-row { border-left: 4px solid #f0a530; padding-left: .5rem; backgrou
 .dash-jump a:hover { text-decoration: underline; }
 .dash-section { font-size: 1.15rem; margin: 1.4rem 0 .6rem; padding-bottom: .3rem; border-bottom: 2px solid var(--brand); scroll-margin-top: 4.5rem; }
 .job-view .sub-head h3 { margin: 0; }
+
+/* ---------- Run report bar ---------- */
+.dash-run { display: flex; align-items: stretch; gap: .6rem; margin: 0 0 .8rem; flex-wrap: wrap; }
+.dash-run-btn { align-self: center; letter-spacing: .02em; }
+.dash-strip-wrap { position: relative; flex: 1 1 auto; min-width: 0; }
+.dash-strip { margin: 0; }
+.dash-view { font: inherit; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 1px 4px; background: var(--panel-bg); }
+.dash-search { display: inline-flex; align-items: center; gap: .3rem; }
+.dash-tag-pop {
+  position: absolute; z-index: 30; top: 100%; left: 0; margin-top: 2px; min-width: 15rem; max-height: 18rem; overflow: auto;
+  background: var(--panel-bg); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: 0 4px 14px rgba(0, 0, 0, .15); padding: .5rem .7rem;
+}
+.dash-tag-pop ul { list-style: none; margin: 0 0 .4rem; padding: 0; }
+.dash-tag-pop li label { min-height: var(--tap); display: flex; align-items: center; gap: .4rem; }
+.dash-tag-actions { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.dash-applied { margin: -.4rem 0 .6rem; }
+@media (max-width: 767.98px) {
+  .dash-run { flex-direction: column; align-items: stretch; }
+  .dash-run-btn { width: 100%; justify-content: center; }
+  .dash-strip .hj-strip-cell { flex: 1 1 100%; border-right: 0; }
+  .dash-strip .hj-strip-input { width: 100%; }
+  .dash-search { width: 100%; }
+}

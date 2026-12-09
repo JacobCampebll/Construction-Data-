@@ -14,8 +14,9 @@ import Tags from '../admin/Tags.jsx';
 import ListSync from '../admin/ListSync.jsx';
 import {
   TABLES, RatePage, TableAdmin, EditRow, ImportCsv, Users, Jobs, Signoff, loadRefMaps,
-  TimeCardOptions, PayrollOptions, ExportLayouts, useSettings,
+  TimeCardOptions, PayrollOptions, useSettings,
 } from '../Admin.jsx';
+import ExportAccounting from './ExportAccounting.jsx';
 
 // ---------------------------------------------------------------------------
 // Library Materials: big title, Add / Export to Excel, search and filters, a checkbox column.
@@ -204,7 +205,7 @@ export const SETUP_PAGES = {
   materials: () => <LibraryMaterials />,
   'material-costs': () => <RatePage tables={['material_rate']} />,
   'hour-codes': () => <HourCodes />,
-  export: () => <ExportLayouts />,
+  export: () => <ExportAccounting />,
   preferences: () => <Preferences />,
   'list-sync': () => <ListSync />,
   users: () => <Users />,

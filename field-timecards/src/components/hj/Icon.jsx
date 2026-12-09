@@ -50,6 +50,7 @@ const P = {
   copy: <><rect x="8" y="8" width="13" height="13" /><path d="M16 8V3H3v13h5" /></>,
   trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14" />,
   back: <path d="M15 6l-6 6 6 6" />,
+  cone: <><path d="M10 3h4l5 16H5z" /><path d="M8.2 10h7.6M7 14.5h10M3 21h18" /></>,
   photo: <><rect x="3" y="5" width="18" height="14" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-8 8" /></>,
 };
 

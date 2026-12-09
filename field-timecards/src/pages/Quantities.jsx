@@ -1,14 +1,196 @@
-import { NothingToDisplay } from '../components/hj/Feedback.jsx';
+import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { db, must } from '../lib/supabase.js';
+import { today, addDays, niceDate } from '../lib/dates.js';
+import { useLoad, ErrorNote, JobPicker } from '../components/ui.jsx';
+import DataGrid from '../components/hj/DataGrid.jsx';
+import Icon from '../components/hj/Icon.jsx';
+import { NothingToDisplay, Spinner } from '../components/hj/Feedback.jsx';
+import { fetchAll, n2 } from './reports/kit.jsx';
+import { axisTicks } from './reports/production.jsx';
+import { quantitySeries, quantityDetails, dayRange, isWeekend, shiftRange } from '../lib/quantities.js';
 
-// Placeholder route. The Quantities workspace is built in a later phase.
+export const SHOW_OPTIONS = [['percent', 'Quantity Percent Complete'], ['quantity', 'Installed Quantity']];
+const COLORS = ['#1f6fb2', '#e07b00', '#3c9a4c', '#c0392b', '#8e44ad', '#16a085', '#d35400', '#2c3e50', '#b8860b', '#7f8c8d'];
+const iso = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
+
+/*
+ * Line chart: one line per cost code across the days in range, weekends shaded.
+ * show 'percent' draws a dashed 100% (budgeted) line.
+ */
+export function QuantityChart({ series = [], days = [], show = 'percent', height = 300 }) {
+  if (!series.length || !days.length) {
+    return <div className="hj-hatched"><NothingToDisplay>{show === 'percent' ? 'Nothing to chart: no budgeted cost codes with quantities in this range.' : 'Nothing to chart.'}</NothingToDisplay></div>;
+  }
+  const top = 14; const bottom = 54; const left = 56; const right = 14;
+  const step = Math.max(18, Math.min(48, 760 / days.length));
+  const width = left + right + step * Math.max(1, days.length - 1) + step;
+  const plotH = height - top - bottom;
+  const vals = series.flatMap((s) => s.points.map((p) => p.value));
+  const ticks = axisTicks(0, Math.max(show === 'percent' ? 100 : 0, ...vals, 1));
+  const hi = Math.max(...ticks);
+  const x = (i) => left + step / 2 + i * step;
+  const y = (v) => top + ((hi - v) / (hi || 1)) * plotH;
+  const labelEvery = Math.ceil(days.length / 16);
+  return (
+    <figure className="hj-chart qt-chart">
+      <figcaption className="hj-chart-title">{show === 'percent' ? 'Actual Qty / Budgeted Qty' : 'Installed quantity'} <span className="muted">by day</span></figcaption>
+      <div className="hj-chart-scroll">
+        <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" aria-label="Quantities by day">
+          {days.map((d, i) => (isWeekend(d) ? <rect key={`w${d}`} className="qt-weekend" data-weekend={d} x={x(i) - step / 2} y={top} width={step} height={plotH} /> : null))}
+          {ticks.map((t) => (
+            <g key={t} className="hj-tick">
+              <line x1={left} x2={width - right} y1={y(t)} y2={y(t)} />
+              <text x={left - 6} y={y(t)} dy="0.32em" textAnchor="end">{show === 'percent' ? `${n2(t)}%` : n2(t)}</text>
+            </g>
+          ))}
+          {show === 'percent' && <line className="qt-line qt-budget" x1={left} x2={width - right} y1={y(100)} y2={y(100)} />}
+          {series.map((s, si) => (
+            <polyline key={s.code} className="qt-line" data-code={s.code} stroke={COLORS[si % COLORS.length]}
+              points={s.points.map((p, i) => `${x(i)},${y(p.value)}`).join(' ')}>
+              <title>{`${s.code} ${s.description}`}</title>
+            </polyline>
+          ))}
+          {days.map((d, i) => (i % labelEvery === 0 ? (
+            <text key={`l${d}`} className="hj-bar-label" x={x(i)} y={height - bottom + 14} textAnchor="end" transform={`rotate(-40 ${x(i)} ${height - bottom + 14})`}>{d.slice(5).replace('-', '/')}</text>
+          ) : null))}
+        </svg>
+      </div>
+    </figure>
+  );
+}
+
+// Series list beside the chart: search, Select All / Deselect All, one checkbox per cost code.
+export function SeriesPicker({ series, hidden, setHidden }) {
+  const [q, setQ] = useState('');
+  const s = q.trim().toLowerCase();
+  const shown = s ? series.filter((x) => `${x.code} ${x.description}`.toLowerCase().includes(s)) : series;
+  return (
+    <aside className="qt-series" aria-label="Series">
+      <input type="search" aria-label="Search series" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="actions">
+        <button type="button" className="hj-link-btn" onClick={() => setHidden(new Set([...hidden].filter((c) => !shown.some((x) => x.code === c))))}>Select All</button>
+        <button type="button" className="hj-link-btn" onClick={() => setHidden(new Set([...hidden, ...shown.map((x) => x.code)]))}>Deselect All</button>
+      </div>
+      <ul>
+        {shown.map((x) => {
+          const i = series.indexOf(x);
+          return (
+            <li key={x.code}>
+              <label>
+                <input type="checkbox" checked={!hidden.has(x.code)} onChange={() => { const n = new Set(hidden); if (n.has(x.code)) n.delete(x.code); else n.add(x.code); setHidden(n); }} />
+                <i style={{ background: COLORS[i % COLORS.length] }} aria-hidden="true" />{x.code} <span className="muted">{x.description}</span>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+    </aside>
+  );
+}
+
+const pct = (v) => (v == null ? '' : `${n2(v)}%`);
+export const DETAIL_COLUMNS = [
+  { key: 'code', label: 'Cost Code' },
+  { key: 'description', label: 'Description' },
+  { key: 'unit', label: 'Unit' },
+  { key: 'budget_qty', label: 'Budgeted Quantity', num: true, render: (r) => n2(r.budget_qty) },
+  { key: 'qty_to_date', label: 'To-Date Quantity', num: true, render: (r) => n2(r.qty_to_date) },
+  { key: 'remaining', label: 'Remaining Quantity', num: true, render: (r) => n2(r.remaining) },
+  { key: 'pct', label: '% Complete', num: true, render: (r) => pct(r.pct) },
+];
+
+// Quantities → Progress and Planning.
 export default function Quantities() {
+  const [params, setParams] = useSearchParams();
+  const now = today();
+  // Applied filter (job and cost code) lives in the URL; the bar edits a draft until Apply Filter.
+  const jobNo = params.get('job') || '';
+  const code = params.get('code') || '';
+  const [draftJob, setDraftJob] = useState(jobNo ? { job_number: jobNo, job_name: '' } : null);
+  const [draftCode, setDraftCode] = useState(code);
+  const [range, setRange] = useState(() => ({ from: iso(params.get('from')) || addDays(now, -13), to: iso(params.get('to')) || now }));
+  const [show, setShow] = useState('percent');
+  const [cumulative, setCumulative] = useState(true);
+  const [sub, setSub] = useState('chart');
+  const [hidden, setHidden] = useState(() => new Set());
+
+  const progress = useLoad(async () => (jobNo ? fetchAll(() => db.from('v_cost_code_progress').select('*').eq('job_number', jobNo).order('code')) : []), [jobNo]);
+  const draftCodes = useLoad(async () => (draftJob ? must(await db.from('v_cost_code_progress').select('code,description').eq('job_number', draftJob.job_number).order('code')) : []), [draftJob?.job_number]);
+  const prod = useLoad(async () => (jobNo ? fetchAll(() => db.from('v_production').select('code,description,unit,work_date,quantity')
+    .eq('job_number', jobNo).lte('work_date', range.to).neq('status', 'rejected').order('work_date')) : []), [jobNo, range.to]);
+
+  const codes = code ? [code] : undefined;
+  const days = useMemo(() => dayRange(range.from, range.to), [range]);
+  const series = useMemo(() => quantitySeries(prod.data || [], progress.data || [], { from: range.from, to: range.to, show, cumulative, codes }), [prod.data, progress.data, range, show, cumulative, code]); // eslint-disable-line react-hooks/exhaustive-deps
+  const visible = series.filter((x) => !hidden.has(x.code));
+  const details = useMemo(() => quantityDetails(progress.data || [], codes), [progress.data, code]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const apply = () => {
+    const next = {};
+    if (draftJob) next.job = draftJob.job_number;
+    if (draftJob && draftCode) next.code = draftCode;
+    setHidden(new Set());
+    setParams(next);
+  };
+  const move = (dir) => setRange(shiftRange(range.from, range.to, dir));
+
   return (
     <div className="page">
       <div className="page-head"><h1>Quantities</h1></div>
-      <section className="panel">
-        <NothingToDisplay />
-        <p className="muted small">Installed quantities by job and cost code will show here. For now, see Reports → Cost code progress and Production analysis.</p>
-      </section>
+      <div className="hj-tabs" role="tablist" aria-label="Quantities">
+        <button role="tab" aria-selected="true" className="on">Progress and Planning</button>
+      </div>
+      <div className="qt-bar" role="group" aria-label="Quantity filters">
+        <label className="grow"><span><Icon name="cone" size={12} /> Job</span>
+          <JobPicker value={draftJob} onChange={(j) => { setDraftJob(j); setDraftCode(''); }} placeholder="Select job" />
+        </label>
+        <label><span><Icon name="dollar" size={12} /> Cost Codes</span>
+          <select aria-label="Cost codes" value={draftCode} onChange={(e) => setDraftCode(e.target.value)} disabled={!draftJob}>
+            <option value="">All Cost Codes</option>
+            {(draftCodes.data || []).map((c) => <option key={c.code} value={c.code}>{c.code} {c.description || ''}</option>)}
+          </select>
+        </label>
+        <button type="button" className="btn hj-btn outline" onClick={apply} disabled={!draftJob}>Apply Filter</button>
+      </div>
+
+      {!jobNo ? (
+        <section className="panel"><div className="hj-hatched"><NothingToDisplay>Select a job and Apply Filter to see its quantities.</NothingToDisplay></div></section>
+      ) : (
+        <section className="panel stack">
+          <div className="qt-range">
+            <button type="button" className="btn arrow" aria-label="Earlier dates" onClick={() => move(-1)}>◀</button>
+            <label>From <input type="date" value={range.from} max={range.to} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} /></label>
+            <label>To <input type="date" value={range.to} min={range.from} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} /></label>
+            <button type="button" className="btn arrow" aria-label="Later dates" onClick={() => move(1)}>▶</button>
+            <label>Show
+              <select aria-label="Show" value={show} onChange={(e) => setShow(e.target.value)}>
+                {SHOW_OPTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select>
+            </label>
+            <label className="check"><input type="checkbox" checked={cumulative} onChange={(e) => setCumulative(e.target.checked)} /> Cumulative</label>
+          </div>
+          <div className="hj-tabs" role="tablist" aria-label="Chart or details">
+            <button role="tab" aria-selected={sub === 'chart'} className={sub === 'chart' ? 'on' : ''} onClick={() => setSub('chart')}>Chart</button>
+            <button role="tab" aria-selected={sub === 'details'} className={sub === 'details' ? 'on' : ''} onClick={() => setSub('details')}>Details</button>
+          </div>
+          <ErrorNote error={progress.error || prod.error || draftCodes.error} />
+          {(progress.loading || prod.loading) ? <Spinner /> : sub === 'chart' ? (
+            <>
+              <div className="qt-layout">
+                <QuantityChart series={visible} days={days} show={show} />
+                {series.length > 0 && <SeriesPicker series={series} hidden={hidden} setHidden={setHidden} />}
+              </div>
+              <p className="small muted">{niceDate(range.from)} – {niceDate(range.to)}. {cumulative ? 'Cumulative from the start of the job.' : 'Each day on its own.'} Quantities come from time cards that are not rejected; budgets from Setup → Cost Codes. Weekends are shaded.</p>
+            </>
+          ) : (
+            <DataGrid
+              columns={DETAIL_COLUMNS} rows={details} rowKey="code" initialSort={{ key: 'code', dir: 'asc' }}
+              exportName={`quantities_${jobNo}`} emptyText="No data" className="qt-details"
+            />
+          )}
+        </section>
+      )}
     </div>
   );
 }

@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { db, must, friendly } from '../lib/supabase.js';
 import { niceDate } from '../lib/dates.js';
 import { STATUS_TEXT } from '../lib/status.js';
 import { toCsv, download } from '../lib/csv.js';
 import { changeOrderPdf, showPdf } from '../lib/pdf.js';
 import { JobPicker, ErrorNote, Modal, PdfReady, useLoad } from '../components/ui.jsx';
-import { Spinner } from '../components/hj/Feedback.jsx';
+import { Spinner, NothingToDisplay } from '../components/hj/Feedback.jsx';
+import DataGrid from '../components/hj/DataGrid.jsx';
+import Icon from '../components/hj/Icon.jsx';
+import { CO_STATUS, CO_LEGEND, coBucket, coTab, coStatusTotals } from '../lib/changeOrders.js';
 
 export const LINE_TYPES = [['labor', 'Labor'], ['equipment', 'Equipment'], ['material', 'Materials'], ['sub', 'Subcontractors'], ['other', 'Other']];
 const MARKUP = { labor: 'labor_markup_pct', equipment: 'equipment_markup_pct', material: 'material_markup_pct', sub: 'sub_markup_pct' };
-const CO_STATUS = { open: 'Open', closed: 'Closed', void: 'Void' };
 export const money = (v) => (v == null || v === '' ? '' : Number(v).toLocaleString('en-US', { style: 'currency', currency: 'USD' }));
 
 // Totals for one change order: subtotal, markup and total per line type.
@@ -30,15 +32,52 @@ export default function ChangeOrders() {
   return id ? <ChangeOrder id={id} /> : <ChangeOrderList />;
 }
 
+const coDate = (c) => (c.created_at ? String(c.created_at).slice(0, 10) : '');
+
+export const CO_COLUMNS = (sel, toggle) => [
+  {
+    key: 'pick', label: '', sortable: false, filterable: false, csv: () => '', width: '2rem',
+    render: (c) => <input type="checkbox" aria-label={`Select change order ${c.co_number}`} checked={sel.has(c.id)} onChange={() => toggle(c.id)} />,
+  },
+  { key: 'co_number', label: 'PCO #', render: (c) => <Link to={`/change-orders/${c.id}`}><b>{c.co_number}</b></Link> },
+  { key: 'title', label: 'Subject', render: (c) => <Link to={`/change-orders/${c.id}`}>{c.title}</Link> },
+  { key: 'description', label: 'Description', render: (c) => <span className="co-desc">{c.description || ''}</span> },
+  {
+    key: 'status', label: 'Status', get: (c) => CO_STATUS[c.status] || c.status,
+    render: (c) => { const b = CO_LEGEND.find((l) => l.key === coBucket(c.status)); return <span className="co-status"><i style={{ background: b.color }} aria-hidden="true" />{CO_STATUS[c.status] || c.status} <span className="muted small">({b.label})</span></span>; },
+  },
+  { key: 'customer_ref', label: 'Change Order', get: (c) => c.customer_ref || '' },
+  { key: 'job_number', label: 'Code', band: 'Job' },
+  { key: 'job_name', label: 'Description', band: 'Job', get: (c) => c.job_name || '' },
+  { key: 'created', label: 'Date', band: 'Identification', get: coDate, render: (c) => (coDate(c) ? niceDate(coDate(c)) : '') },
+  { key: 'lines', label: 'Lines', num: true, hidden: true, render: (c) => <>{c.lines}{c.missing > 0 && <span className="tag bad-tag" title="Lines with no price">{c.missing} unpriced</span>}</> },
+  { key: 'amount', label: 'Amount', num: true, total: 'sum', fmt: money, render: (c) => money(c.amount) },
+];
+
+// Legend with $ totals per status bucket and the original value.
+export function CoLegend({ totals }) {
+  return (
+    <div className="co-legend" aria-label="Change order totals">
+      {CO_LEGEND.map((l) => (
+        <span key={l.key} className="co-legend-item" data-bucket={l.key}>
+          <i style={{ background: l.color }} aria-hidden="true" />{l.label} <b>{money(totals[l.key])}</b>
+        </span>
+      ))}
+      <span className="co-legend-item co-original">Original value <b>{money(totals.original)}</b></span>
+    </div>
+  );
+}
+
 function ChangeOrderList() {
   const nav = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') === 'executed' ? 'executed' : 'potential';
   const [job, setJob] = useState(null);
-  const [status, setStatus] = useState('open');
   const [adding, setAdding] = useState(false);
+  const [sel, setSel] = useState(() => new Set());
   const data = useLoad(async () => {
     let q = db.from('change_order').select('*').order('job_number', { ascending: false }).order('co_number').limit(1000);
     if (job) q = q.eq('job_number', job.job_number);
-    if (status) q = q.eq('status', status);
     const cos = must(await q);
     const ids = cos.map((c) => c.id);
     const lines = ids.length ? must(await db.from('v_co_lines').select('change_order_id,amount,price_missing').in('change_order_id', ids).limit(20000)) : [];
@@ -47,42 +86,55 @@ function ChangeOrderList() {
       const t = (tot[l.change_order_id] ||= { amount: 0, lines: 0, missing: 0 });
       t.amount += Number(l.amount || 0); t.lines += 1; if (l.price_missing) t.missing += 1;
     }
-    return cos.map((c) => ({ ...c, ...(tot[c.id] || { amount: 0, lines: 0, missing: 0 }) }));
-  }, [job?.job_number, status]);
+    const jobNums = [...new Set(cos.map((c) => c.job_number))];
+    const names = jobNums.length ? (await db.from('v_jobs').select('job_number,job_name').in('job_number', jobNums)).data || [] : [];
+    const nameOf = Object.fromEntries(names.map((j) => [j.job_number, j.job_name]));
+    return cos.map((c) => ({ ...c, job_name: nameOf[c.job_number] || '', ...(tot[c.id] || { amount: 0, lines: 0, missing: 0 }) }));
+  }, [job?.job_number]);
+
+  const all = data.data || [];
+  const totals = useMemo(() => coStatusTotals(all), [all]);
+  const rows = useMemo(() => all.filter((c) => coTab(c.status) === tab), [all, tab]);
+  const toggle = (id) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const columns = useMemo(() => CO_COLUMNS(sel, toggle), [sel]);
+  const setTab = (t) => { setSel(new Set()); setParams(t === 'executed' ? { tab: t } : {}); };
+
+  function downloadAll() {
+    const picked = sel.size ? rows.filter((c) => sel.has(c.id)) : rows;
+    download(`change_orders_${tab}.csv`, toCsv(picked, [
+      { label: 'PCO #', key: 'co_number' }, { label: 'Subject', key: 'title' }, { label: 'Description', key: 'description' },
+      { label: 'Status', get: (c) => CO_STATUS[c.status] || c.status }, { label: 'Change Order', key: 'customer_ref' },
+      { label: 'Job', key: 'job_number' }, { label: 'Job Description', key: 'job_name' }, { label: 'Date', get: coDate },
+      { label: 'Lines', key: 'lines' }, { label: 'Amount', key: 'amount' },
+    ]));
+  }
 
   return (
     <div className="page">
       <div className="page-head">
-        <h1>Change orders</h1>
+        <h1>Change Orders</h1>
         <button className="btn primary" onClick={() => setAdding(true)}>+ New change order</button>
       </div>
+      <div className="hj-tabs" role="tablist" aria-label="Change order type">
+        <button role="tab" aria-selected={tab === 'potential'} className={tab === 'potential' ? 'on' : ''} onClick={() => setTab('potential')}>Potential Changes</button>
+        <button role="tab" aria-selected={tab === 'executed'} className={tab === 'executed' ? 'on' : ''} onClick={() => setTab('executed')}>Executed Changes</button>
+      </div>
       <section className="panel stack">
-        <div className="filter-row">
-          <label className="grow">Job<JobPicker value={job} onChange={setJob} /></label>
+        <div className="co-top">
+          <button type="button" className="hj-link-btn" onClick={downloadAll} disabled={!rows.length}><Icon name="download" size={13} />DOWNLOAD ALL</button>
+          <label className="grow co-job">Job<JobPicker value={job} onChange={setJob} placeholder="All jobs (type to pick one)" /></label>
           {job && <button className="btn small ghost" onClick={() => setJob(null)}>All jobs</button>}
-          <label>Status
-            <select value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">All</option>{Object.entries(CO_STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-            </select>
-          </label>
         </div>
-        <p className="small muted">Foremen charge time card columns, materials and subs to an open change order. Amounts below are before markup.</p>
+        <CoLegend totals={totals} />
+        {!data.loading && rows.length === 0 && <div className="hj-hatched"><NothingToDisplay /></div>}
+        <p className="small muted">Potential changes are open (pending) or void (rejected). Executed changes are closed (approved). Foremen charge time card columns, materials and subs to an open change order. Amounts are before markup.</p>
         <ErrorNote error={data.error} />
-        {data.loading ? <Spinner /> : (data.data || []).length === 0 ? <p className="muted">No change orders{status ? ` that are ${CO_STATUS[status].toLowerCase()}` : ''}.</p> : (
-          <div className="grid-scroll">
-            <table className="data">
-              <thead><tr><th>Job</th><th>CO</th><th>Title</th><th>Status</th><th className="num">Lines</th><th className="num">Amount</th><th /></tr></thead>
-              <tbody>{data.data.map((c) => (
-                <tr key={c.id}>
-                  <td>{c.job_number}</td><td><b>{c.co_number}</b></td><td><Link to={`/change-orders/${c.id}`}>{c.title}</Link></td>
-                  <td><span className={`tag ${c.status === 'open' ? 'ok-tag' : ''}`}>{CO_STATUS[c.status]}</span></td>
-                  <td className="num">{c.lines}{c.missing > 0 && <span className="tag bad-tag" title="Lines with no price">{c.missing} unpriced</span>}</td>
-                  <td className="num">{money(c.amount)}</td>
-                  <td><Link className="btn small" to={`/change-orders/${c.id}`}>Open</Link></td>
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
+        {data.loading ? <Spinner /> : rows.length > 0 && (
+          <DataGrid
+            columns={columns} rows={rows} rowKey="id" chooserLabel="Choose Columns" totalsToggle
+            exportName={`change_orders_${tab}`} emptyText="Nothing to display" className="co-grid"
+            paging={rows.length > 100 ? { pageSize: 50, sizes: [25, 50, 100] } : false}
+          />
         )}
       </section>
       {adding && <EditCo co={{ job_number: job?.job_number, job_name: job?.job_name }} onClose={() => setAdding(false)} onSaved={(c) => nav(`/change-orders/${c.id}`)} />}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { db, must } from '../../lib/supabase.js';
+import { db } from '../../lib/supabase.js';
 import { today, niceDate } from '../../lib/dates.js';
 import { toCsv, download } from '../../lib/csv.js';
 import { useLoad, ErrorNote } from '../../components/ui.jsx';
@@ -9,26 +9,28 @@ import { Spinner } from '../../components/hj/Feedback.jsx';
 
 const norm = (s) => String(s || '').toLowerCase();
 
-// Hours and quantities by job and cost code for a date range (rejected cards left out).
-export default function JobView({ weekStart }) {
+/*
+ * Hours and quantities by job and cost code for a date range (rejected cards left out).
+ * The Dashboard strip supplies the filters: tagJobs (Set of job numbers, or null for every job),
+ * search (job, job name or cost code), view ('total' = jobs closed with sums, 'detail' = every job open)
+ * and runKey (bumped by RUN REPORT to reload).
+ */
+export default function JobView({ weekStart, tagJobs = null, search = '', view = 'total', runKey = 0 }) {
   const [from, setFrom] = useState(weekStart);
   const [to, setTo] = useState(today());
-  const [tagId, setTagId] = useState('');
-  const [q, setQ] = useState('');
+  const q = search;
   const [open, setOpen] = useState({});
 
-  const tags = useLoad(async () => must(await db.from('tag').select('id,name').eq('active', true).in('applies_to', ['any', 'job']).order('name')), []);
-  const tagJobs = useLoad(async () => (tagId ? new Set(must(await db.from('job_tag').select('job_number').eq('tag_id', tagId)).map((r) => r.job_number)) : null), [tagId]);
   const prod = useLoad(() => fetchAll(() => db.from('v_production')
     .select('job_number,job_name,card_id,code,description,unit,quantity,labor_hours,equipment_hours')
     .gte('work_date', from).lte('work_date', to).neq('status', 'rejected')
-    .order('job_number').order('code')), [from, to]);
+    .order('job_number').order('code')), [from, to, runKey]);
 
   const jobs = useMemo(() => {
     const s = norm(q.trim());
     const byJob = new Map();
     for (const r of prod.data || []) {
-      if (tagJobs.data && !tagJobs.data.has(r.job_number)) continue;
+      if (tagJobs && !tagJobs.has(r.job_number)) continue;
       const jobHit = !s || norm(r.job_number).includes(s) || norm(r.job_name).includes(s);
       const codeHit = !s || norm(r.code).includes(s) || norm(r.description).includes(s);
       if (!jobHit && !codeHit) continue;
@@ -45,12 +47,12 @@ export default function JobView({ weekStart }) {
       c.equip += Number(r.equipment_hours || 0);
     }
     return [...byJob.values()].map((j) => ({ ...j, codes: [...j.codes.values()].sort((a, b) => a.code.localeCompare(b.code)) }));
-  }, [prod.data, tagJobs.data, q]);
+  }, [prod.data, tagJobs, q]);
 
-  // A search or a short list opens every job; otherwise each job starts closed.
-  const autoOpen = q.trim() !== '' || jobs.length <= 4;
+  // Detail view, a search or a short list opens every job; otherwise each job starts closed.
+  const autoOpen = view === 'detail' || q.trim() !== '' || jobs.length <= 4;
   const isOpen = (jn) => open[jn] ?? autoOpen;
-  useEffect(() => setOpen({}), [q, tagId, from, to]);
+  useEffect(() => setOpen({}), [q, tagJobs, from, to, view]);
 
   const totals = jobs.reduce((t, j) => ({ labor: t.labor + j.labor, equip: t.equip + j.equip, cards: t.cards + j.cards.size }), { labor: 0, equip: 0, cards: 0 });
 
@@ -63,7 +65,7 @@ export default function JobView({ weekStart }) {
   }
 
   return (
-    <section className="panel stack job-view">
+    <section className="panel stack job-view" data-testid="job-view">
       <div className="sub-head">
         <h3>Labor and equipment hours and quantities by job and cost code</h3>
         <button className="btn small" onClick={csv} disabled={!jobs.length}>CSV</button>
@@ -71,17 +73,10 @@ export default function JobView({ weekStart }) {
       <div className="filter-row">
         <label>From<input type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
         <label>To<input type="date" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
-        <label>Job tag
-          <select value={tagId} onChange={(e) => setTagId(e.target.value)}>
-            <option value="">All jobs</option>
-            {(tags.data || []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-        </label>
-        <label className="grow">Search<input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Job number, job name or cost code" /></label>
       </div>
-      <ErrorNote error={prod.error || tags.error || tagJobs.error} />
+      <ErrorNote error={prod.error} />
       {prod.loading ? <Spinner /> : jobs.length === 0 ? (
-        <p className="muted">No time card hours {q || tagId ? 'match these filters' : 'in these dates'} ({niceDate(from)} to {niceDate(to)}).</p>
+        <p className="muted">No time card hours {q || tagJobs ? 'match these filters' : 'in these dates'} ({niceDate(from)} to {niceDate(to)}).</p>
       ) : (
         <>
           <p className="small muted">{jobs.length} job{jobs.length === 1 ? '' : 's'} · {totals.cards} card{totals.cards === 1 ? '' : 's'} · {n2(totals.labor)} labor h · {n2(totals.equip)} equipment h · rejected cards left out</p>
