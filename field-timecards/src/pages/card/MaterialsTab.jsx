@@ -62,7 +62,7 @@ export default function MaterialsTab({ full, refs, editable, reload, setErr }) {
         </div>
       )}
       <h3>Materials</h3>
-      {mats.length === 0 && <p className="muted">No materials. Add a line, or pull the plant tickets for this job and date.</p>}
+      {mats.length === 0 && <p className="muted tc-empty-row">No matching records found.</p>}
       <div className="mat-list">
         {mats.map((m) => (
           <div key={m.id} className="mat-card">
@@ -156,7 +156,7 @@ function SubsSection({ full, refs, editable, reload, setErr, costCols }) {
         <h3>Subcontractors</h3>
         {editable && <button className="btn small" onClick={addLine}>+ Sub line</button>}
       </div>
-      {subs.length === 0 && <p className="muted">No subcontractor work on this card.</p>}
+      {subs.length === 0 && <p className="muted tc-empty-row">No matching records found.</p>}
       <div className="mat-list">
         {subs.map((x) => (
           <div key={x.id} className="mat-card">

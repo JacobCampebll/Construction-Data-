@@ -15,8 +15,21 @@ export const STATUS_SCOPE = [
   ['all', 'Everything'],
 ];
 
+// ?from=, ?to= and ?job= in the URL (e.g. More Actions → Analyze Production) set the starting filters.
+export function initialFilters(search = '', extra = {}) {
+  const p = new URLSearchParams(search);
+  const iso = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
+  const job = p.get('job');
+  return {
+    from: iso(p.get('from')) || addDays(today(), -29),
+    to: iso(p.get('to')) || today(),
+    job: job ? { job_number: job, job_name: '' } : null,
+    scope: 'active', text: '', tag: '', ...extra,
+  };
+}
+
 export function useFilters(extra = {}) {
-  return useState({ from: addDays(today(), -29), to: today(), job: null, scope: 'active', text: '', tag: '', ...extra });
+  return useState(() => initialFilters(typeof window === 'undefined' ? '' : window.location.search, extra));
 }
 
 // show: list of filter names to offer — dates, job, scope, text (with textLabel), tag

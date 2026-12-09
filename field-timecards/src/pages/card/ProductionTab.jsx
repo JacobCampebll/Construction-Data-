@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { db, must, friendly } from '../../lib/supabase.js';
 import { qty } from '../../lib/csv.js';
 
+// Notes and budget progress per cost code. Quantity and unit are entered in the
+// grid's Quantity row.
 export default function ProductionTab({ full, editable, setErr }) {
   const cols = full.cols.filter((c) => !c.hour_code_id);
   const [prog, setProg] = useState({});
@@ -26,10 +28,10 @@ export default function ProductionTab({ full, editable, setErr }) {
     } catch (e) { setErr(friendly(e)); }
   }
 
-  if (!cols.length) return <section className="panel"><p className="muted">Add cost codes on the Hours tab first.</p></section>;
+  if (!cols.length) return <p className="muted small">Add cost codes to the grid first.</p>;
 
   return (
-    <section className="panel stack">
+    <div className="stack">
       {cols.map((c) => {
         const p = prog[c.code];
         return (
@@ -40,14 +42,6 @@ export default function ProductionTab({ full, editable, setErr }) {
                 <div className="small muted">Budget {qty(p.budget_qty)} {c.unit} · to date {qty(p.qty_to_date)} · {p.pct_complete ?? 0}%</div>
               )}
             </div>
-            <div className="grid-prod">
-              <label>Quantity
-                <input inputMode="decimal" defaultValue={c.quantity ?? ''} disabled={!editable} onBlur={(e) => save(c, 'quantity', e.target.value)} />
-              </label>
-              <label>Unit
-                <input defaultValue={c.unit ?? ''} disabled={!editable} onBlur={(e) => save(c, 'unit', e.target.value)} />
-              </label>
-            </div>
             <label>Internal notes
               <textarea rows={2} defaultValue={c.internal_note ?? ''} disabled={!editable} onBlur={(e) => save(c, 'internal_note', e.target.value)} />
             </label>
@@ -57,6 +51,6 @@ export default function ProductionTab({ full, editable, setErr }) {
           </div>
         );
       })}
-    </section>
+    </div>
   );
 }

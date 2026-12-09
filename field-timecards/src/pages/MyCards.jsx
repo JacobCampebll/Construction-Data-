@@ -1,13 +1,15 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { db, must } from '../lib/supabase.js';
 import { useSession } from '../lib/session.jsx';
 import { today, addDays, niceDate } from '../lib/dates.js';
-import { Status, useLoad, ErrorNote } from '../components/ui.jsx';
-import { Spinner } from '../components/hj/Feedback.jsx';
+import { useLoad, ErrorNote } from '../components/ui.jsx';
+import StatusIcon from '../components/hj/StatusIcon.jsx';
+import { STATUS_LINE } from '../lib/timecards.js';
 
-export default function MyCards() {
+// A foreman's scheduled jobs for today and tomorrow, and cards that need fixing.
+// Shown under the Time Cards landing; the card list itself is the pinned list.
+export function MySchedule() {
   const { profile } = useSession();
-  const nav = useNavigate();
   const d = today();
 
   const sched = useLoad(async () => {
@@ -28,16 +30,12 @@ export default function MyCards() {
   const needs = mine.filter((c) => c.status === 'draft' || c.status === 'rejected');
 
   return (
-    <div className="page">
-      <div className="page-head">
-        <h1>My time cards</h1>
-        <button className="btn primary" onClick={() => nav('/new')}>+ New card</button>
-      </div>
-
+    <>
+      <ErrorNote error={cards.error || sched.error} />
       {(sched.data || []).length > 0 && (
-        <section className="panel">
-          <h2>On the schedule</h2>
-          <ul className="list">
+        <section className="tc-panel">
+          <div className="tc-bar">On the schedule</div>
+          <ul className="list tc-panel-body">
             {sched.data.map((s) => {
               const existing = mine.find((c) => c.job_number === s.job_number && c.work_date === s.work_date);
               return (
@@ -57,36 +55,24 @@ export default function MyCards() {
       )}
 
       {needs.length > 0 && (
-        <section className="panel attention">
-          <h2>Needs your attention</h2>
-          <CardRows rows={needs} />
+        <section className="tc-panel attention">
+          <div className="tc-bar">Needs your attention</div>
+          <ul className="list tc-panel-body">
+            {needs.map((c) => (
+              <li key={c.id}>
+                <Link to={`/card/${c.id}`} className="row-between link-row">
+                  <div>
+                    <b>{niceDate(c.work_date)}</b>{c.shift > 1 ? ` · shift ${c.shift}` : ''}
+                    <div className="small">{c.job_number} {c.job_name}</div>
+                    {c.status === 'rejected' && c.reject_reason && <div className="small error-text">Rejected: {c.reject_reason}</div>}
+                  </div>
+                  <span className="nowrap"><StatusIcon status={c.status} /> {STATUS_LINE[c.status]}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
-
-      <section className="panel">
-        <h2>Last 45 days</h2>
-        <ErrorNote error={cards.error || sched.error} />
-        {cards.loading ? <Spinner /> : mine.length === 0 ? <p className="muted">No cards yet. Start one with “New card”.</p> : <CardRows rows={mine} />}
-      </section>
-    </div>
-  );
-}
-
-function CardRows({ rows }) {
-  return (
-    <ul className="list">
-      {rows.map((c) => (
-        <li key={c.id}>
-          <Link to={`/card/${c.id}`} className="row-between link-row">
-            <div>
-              <b>{niceDate(c.work_date)}</b>{c.shift > 1 ? ` · shift ${c.shift}` : ''}
-              <div className="small">{c.job_number} {c.job_name}</div>
-              {c.status === 'rejected' && c.reject_reason && <div className="small error-text">Rejected: {c.reject_reason}</div>}
-            </div>
-            <Status value={c.status} />
-          </Link>
-        </li>
-      ))}
-    </ul>
+    </>
   );
 }
