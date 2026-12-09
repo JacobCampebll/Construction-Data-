@@ -2,10 +2,7 @@ import { Route, Routes, Navigate } from 'react-router-dom';
 import { configured } from './lib/supabase.js';
 import { SessionProvider, useSession } from './lib/session.jsx';
 import SignIn from './pages/SignIn.jsx';
-import MyCards from './pages/MyCards.jsx';
-import NewCard from './pages/NewCard.jsx';
-import CardEdit from './pages/CardEdit.jsx';
-import CardList from './pages/CardList.jsx';
+import TimeCards from './pages/timecards/Workspace.jsx';
 import Reports from './pages/Reports.jsx';
 import Payroll from './pages/Payroll.jsx';
 import Admin from './pages/Admin.jsx';
@@ -57,8 +54,8 @@ function Shell() {
   return (
     <AppShell profile={profile} isOffice={isOffice} isAdmin={isAdmin} onSignOut={signOut}>
       <Routes>
-        <Route path="/" element={isOffice ? <Dashboard /> : <MyCards />} />
-        <Route path="/mine" element={<MyCards />} />
+        <Route path="/" element={isOffice ? <Dashboard /> : <TimeCards scope="mine" />} />
+        <Route path="/mine" element={<TimeCards scope="mine" />} />
         <Route path="/digest" element={isOffice ? <Digest /> : <Navigate to="/" />} />
         <Route path="/files" element={<Files />} />
         <Route path="/quantities" element={isOffice ? <Quantities /> : <Navigate to="/" />} />
@@ -67,9 +64,9 @@ function Shell() {
         <Route path="/tm-tickets/:id?" element={isOffice ? <TmTickets /> : <Navigate to="/" />} />
         <Route path="/tm-rates" element={isOffice ? <TmRates /> : <Navigate to="/" />} />
         <Route path="/cost-export" element={isOffice ? <CostExport /> : <Navigate to="/" />} />
-        <Route path="/new" element={<NewCard />} />
-        <Route path="/card/:id" element={<CardEdit />} />
-        <Route path="/cards" element={isOffice ? <CardList /> : <Navigate to="/" />} />
+        <Route path="/new" element={<TimeCards />} />
+        <Route path="/card/:id" element={<TimeCards />} />
+        <Route path="/cards" element={isOffice ? <TimeCards scope="all" /> : <Navigate to="/" />} />
         <Route path="/reports/*" element={<Reports />} />
         <Route path="/payroll" element={isOffice ? <Payroll /> : <Navigate to="/" />} />
         <Route path="/activity" element={isOffice ? <Activity /> : <Navigate to="/" />} />

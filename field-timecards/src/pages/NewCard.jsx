@@ -88,10 +88,9 @@ export default function NewCard() {
     }
   }
 
-  return (
-    <div className="page narrow">
-      <h1>New time card</h1>
-      <section className="panel stack">
+  const copyFirst = params.get('mode') === 'copy';
+  const blank = (
+      <section className="panel stack" key="blank">
         <label>Job<JobPicker value={job} onChange={setJob} autoFocus={!job} /></label>
         <div className="grid2">
           <label>Work date<input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
@@ -132,9 +131,10 @@ export default function NewCard() {
         )}
         <button className="btn primary block" disabled={busy} onClick={() => create('blank')}>Start a blank card</button>
       </section>
-
-      <section className="panel stack">
-        <h2>Or copy a previous card</h2>
+  );
+  const copy = (
+      <section className="panel stack" key="copy">
+        <h2>{copyFirst ? 'Copy a previous card' : 'Or copy a previous card'}</h2>
         <p className="muted small">Brings over the crew, equipment and cost codes. The job above is used if you picked one; otherwise the copied card’s job.</p>
         {recent.length === 0 ? <p className="muted">No recent cards to copy.</p> : (
           <ul className="list pick">
@@ -150,8 +150,15 @@ export default function NewCard() {
           </ul>
         )}
         <label className="check"><input type="checkbox" checked={withHours} onChange={(e) => setWithHours(e.target.checked)} /> Copy hours too</label>
-        <button className="btn block" disabled={busy || !copyFrom} onClick={() => create('copy')}>Copy to {niceDate(date)}</button>
+        <button className={`btn block ${copyFirst ? 'primary' : ''}`} disabled={busy || !copyFrom} onClick={() => create('copy')}>Copy to {niceDate(date)}</button>
       </section>
+  );
+
+  return (
+    <div className="page narrow tc-new">
+      <h1>{copyFirst ? 'Copy a Time Card to Today' : 'Create a New Time Card'}</h1>
+      {copyFirst && <p className="muted small">Pick the card to copy and the job, date and shift for the new one.</p>}
+      {copyFirst ? [copy, blank] : [blank, copy]}
       <ErrorNote error={err} />
     </div>
   );

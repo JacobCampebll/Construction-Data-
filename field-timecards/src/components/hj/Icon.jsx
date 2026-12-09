@@ -38,6 +38,18 @@ const P = {
   refresh: <path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4" />,
   equipment: <><path d="M3 17h13l-2-6H6z" /><circle cx="7" cy="18" r="2" /><circle cx="14" cy="18" r="2" /><path d="M16 13l4-6 1 1" /></>,
   file: <><path d="M6 3h9l4 4v14H6z" /><path d="M15 3v4h4" /></>,
+  plane: <path d="M21 3L10 14M21 3l-7 18-4-7-7-4z" />,
+  dollar: <path d="M12 3v18M16.5 7.5C16 6 14.3 5 12 5c-2.8 0-4.5 1.4-4.5 3.3 0 4.4 9 2.6 9 7.2 0 1.9-1.9 3.5-4.5 3.5-2.5 0-4.3-1.1-4.8-2.8" />,
+  circle: <circle cx="12" cy="12" r="8" />,
+  x: <><circle cx="12" cy="12" r="9" /><path d="M9 9l6 6M15 9l-6 6" /></>,
+  pin: <path d="M9 4h6l-1 6 4 4H6l4-4zM12 14v7" />,
+  unpin: <><path d="M9 4h6l-1 6 4 4H6l4-4zM12 14v7" /><path d="M3 3l18 18" /></>,
+  more: <path d="M6 9l6 6 6-6" />,
+  chart: <><path d="M3 21h18M5 17l4-6 4 3 6-8" /></>,
+  phone: <path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z" />,
+  copy: <><rect x="8" y="8" width="13" height="13" /><path d="M16 8V3H3v13h5" /></>,
+  trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14" />,
+  back: <path d="M15 6l-6 6 6 6" />,
   photo: <><rect x="3" y="5" width="18" height="14" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-8 8" /></>,
 };
 

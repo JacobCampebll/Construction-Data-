@@ -26,7 +26,7 @@ export default function SignoffTab({ full, refs, editable, setErr }) {
   }
 
   if (!qs.length) return <section className="panel"><p className="muted">No sign-off questions are set up.</p></section>;
-  if (!emps.length) return <section className="panel"><p className="muted">Add employees on the Hours tab first.</p></section>;
+  if (!emps.length) return <section className="panel"><p className="muted">Add employees to the grid first.</p></section>;
 
   const missing = emps.reduce((n, e) => n + qs.filter((q) => !ans[`${e.id}|${q.id}`]).length, 0);
 

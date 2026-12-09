@@ -38,15 +38,18 @@ export const RADIO_ACTIVE_TAGS_CUSTOM = [['active', 'Active'], ['tags', 'By Job 
  *   type 'radio'  -> options [[v, label]].     value[key] = v  (or { mode, ... } via renderCustom)
  *                    renderCustom(draft, setField) shown when the 'custom' option is picked.
  *   type 'checks' -> options [[v, label]].     value[key] = [v, ...]
+ *   type 'tristate' -> items [[k, label]], Yes / No / Both per item. value[key] = { k: 'yes'|'no'|'both' }
  *   type 'custom' -> render(draft, setField)
  * value: applied filter values. onApply(next) fires on the Apply button.
  * variant: 'default' | 'report' (orange outline for reports).
+ * inline: render in place (no handle, not fixed), e.g. inside the Time Cards side panel.
+ *   onClose fires from the X; header shows `backLabel` as a link when given.
  */
 export default function FilterPanel({
   sections = [], value = {}, onApply, open: openProp, onOpenChange, defaultOpen = false,
-  title = 'Filters', variant = 'default', weekStart = 1, today,
+  title = 'Filters', variant = 'default', weekStart = 1, today, inline = false, onClose, backLabel,
 }) {
-  const [openState, setOpenState] = useState(defaultOpen);
+  const [openState, setOpenState] = useState(defaultOpen || inline);
   const open = openProp ?? openState;
   const setOpen = (v) => { if (openProp == null) setOpenState(v); onOpenChange?.(v); };
   const [draft, setDraft] = useState(value);
@@ -55,7 +58,37 @@ export default function FilterPanel({
 
   function apply() {
     onApply?.(draft);
-    setOpen(false);
+    if (inline) onClose?.(); else setOpen(false);
+  }
+  const close = () => (inline ? onClose?.() : setOpen(false));
+
+  const body = (
+    <>
+      {inline && backLabel && (
+        <button type="button" className="hj-link-btn hj-filter-back" onClick={close}><Icon name="back" size={12} />{backLabel}</button>
+      )}
+      <div className="hj-filter-head">
+        <span><Icon name="funnel" size={13} /> {title}</span>
+        <button type="button" className="hj-filter-close" aria-label="Close" onClick={close}><Icon name="close" size={14} /></button>
+      </div>
+      <div className="hj-filter-body">
+        {sections.map((s) => (
+          <section key={s.key} className="hj-filter-section">
+            <div className="hj-section-bar">{s.icon && <Icon name={s.icon} size={12} />}{s.label}</div>
+            <div className="hj-filter-fields">
+              <SectionBody section={s} draft={draft} setField={setField} weekStart={weekStart} today={today} />
+            </div>
+          </section>
+        ))}
+      </div>
+      <div className="hj-filter-foot">
+        <button type="button" className="btn hj-btn primary block" onClick={apply}><Icon name="check" size={13} /> Apply</button>
+      </div>
+    </>
+  );
+
+  if (inline) {
+    return <aside className={`hj-filter-panel inline is-open ${variant === 'report' ? 'report' : ''}`} aria-label={title}>{body}</aside>;
   }
 
   return (
@@ -70,23 +103,7 @@ export default function FilterPanel({
         <Icon name="funnel" size={16} />
       </button>
       <aside className={`hj-filter-panel ${variant === 'report' ? 'report' : ''} ${open ? 'is-open' : ''}`} aria-label={title} aria-hidden={!open}>
-        <div className="hj-filter-head">
-          <span><Icon name="funnel" size={13} /> {title}</span>
-          <button type="button" className="hj-filter-close" aria-label="Close" onClick={() => setOpen(false)}><Icon name="close" size={14} /></button>
-        </div>
-        <div className="hj-filter-body">
-          {sections.map((s) => (
-            <section key={s.key} className="hj-filter-section">
-              <div className="hj-section-bar">{s.icon && <Icon name={s.icon} size={12} />}{s.label}</div>
-              <div className="hj-filter-fields">
-                <SectionBody section={s} draft={draft} setField={setField} weekStart={weekStart} today={today} />
-              </div>
-            </section>
-          ))}
-        </div>
-        <div className="hj-filter-foot">
-          <button type="button" className="btn hj-btn primary block" onClick={apply}><Icon name="check" size={13} /> Apply</button>
-        </div>
+        {body}
       </aside>
     </>
   );
@@ -133,6 +150,24 @@ function SectionBody({ section: s, draft, setField, weekStart, today }) {
           <label key={k} className="hj-radio">
             <input type="checkbox" checked={cur.has(k)} onChange={() => { const n = new Set(cur); n.has(k) ? n.delete(k) : n.add(k); setField(s.key, [...n]); }} />{l}
           </label>
+        ))}
+      </div>
+    );
+  }
+  if (s.type === 'tristate') {
+    const cur = v || {};
+    return (
+      <div className="hj-tristate">
+        {(s.items || []).map(([k, l]) => (
+          <div key={k} className="hj-tristate-row" role="radiogroup" aria-label={l}>
+            <span className="hj-tristate-label">{l}</span>
+            {[['yes', 'Yes'], ['no', 'No'], ['both', 'Both']].map(([opt, ol]) => (
+              <label key={opt} className="hj-radio">
+                <input type="radio" name={`hj-${s.key}-${k}`} checked={(cur[k] || 'both') === opt}
+                  onChange={() => setField(s.key, { ...cur, [k]: opt })} />{ol}
+              </label>
+            ))}
+          </div>
         ))}
       </div>
     );

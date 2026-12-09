@@ -4,14 +4,21 @@ import { db, must, rpc, friendly } from '../lib/supabase.js';
 import { useSession } from '../lib/session.jsx';
 import { loadCard } from '../lib/cards.js';
 import { dailyReportPdf, showPdf } from '../lib/pdf.js';
-import { niceDate, niceTime, addDays } from '../lib/dates.js';
-import { Status, Modal, ErrorNote, PdfReady } from '../components/ui.jsx';
+import { niceTime, addDays } from '../lib/dates.js';
+import { Modal, ErrorNote, PdfReady } from '../components/ui.jsx';
 import HoursTab from './card/HoursTab.jsx';
 import ProductionTab from './card/ProductionTab.jsx';
 import MaterialsTab from './card/MaterialsTab.jsx';
 import DiaryTab from './card/DiaryTab.jsx';
 import SignoffTab from './card/SignoffTab.jsx';
-import HistoryTab from './card/HistoryTab.jsx';
+import { Section, ActivitySection, ContactCard } from './card/CardSections.jsx';
+import { useWorkspace } from './timecards/context.js';
+import Icon from '../components/hj/Icon.jsx';
+import StatusIcon from '../components/hj/StatusIcon.jsx';
+import MenuButton from '../components/hj/MenuButton.jsx';
+import { RejectButton, ReviseButton } from '../components/hj/Buttons.jsx';
+import { Spinner } from '../components/hj/Feedback.jsx';
+import { cardTitleDate, headerStatusLines, productionLink, STATUS_LINE } from '../lib/timecards.js';
 
 async function loadRefs(job) {
   const q = (p) => p.then(must);
@@ -29,14 +36,6 @@ async function loadRefs(job) {
   return { employees, payClasses, equipment, costCodes, hourCodes, materials, vendors, questions, changeOrders };
 }
 
-const TABS = [
-  ['hours', 'Hours'],
-  ['production', 'Production'],
-  ['materials', 'Materials & subs'],
-  ['diary', 'Diary & photos'],
-  ['signoff', 'Sign-off'],
-  ['history', 'History'],
-];
 
 export default function CardEdit() {
   const { id } = useParams();
@@ -44,7 +43,7 @@ export default function CardEdit() {
   const { profile, isOffice, isAdmin, settings } = useSession();
   const [full, setFull] = useState(null);
   const [refs, setRefs] = useState(null);
-  const [tab, setTab] = useState('hours');
+  const { refreshList } = useWorkspace();
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState(null);
@@ -77,7 +76,7 @@ export default function CardEdit() {
   }, [full?.card.job_number]);
 
   if (err && !full) return <div className="page"><ErrorNote error={err} /><Link to="/">Back</Link></div>;
-  if (!full || !refs) return <div className="loading">Loading card…</div>;
+  if (!full || !refs) return <div className="loading"><Spinner label="Loading card" /></div>;
 
   const { card } = full;
   const mine = card.foreman_email === profile.email;
@@ -99,7 +98,7 @@ export default function CardEdit() {
 
   async function act(fn, after) {
     setBusy(true); setErr('');
-    try { await fn(); await (after ? after() : reload()); }
+    try { await fn(); await (after ? after() : reload()); refreshList(); }
     catch (e) { setErr(friendly(e)); }
     setBusy(false);
   }
@@ -114,16 +113,43 @@ export default function CardEdit() {
 
   const ctx = { full, refs, editable, reload, reloadHeader, setErr, isOffice, profile, settings };
 
+  const statusLines = headerStatusLines(card);
+  const moreItems = [
+    { key: 'analyze', label: 'Analyze Production', icon: 'chart', to: productionLink(card) },
+    { key: 'pdf', label: 'Daily report PDF', icon: 'print', onClick: pdf },
+    { key: 'copy', label: 'Copy to another day', icon: 'copy', onClick: () => setDialog('copy') },
+    {
+      key: 'delete', label: 'Delete', icon: 'trash', danger: true, disabled: busy || !canDelete,
+      title: canDelete ? 'Delete this draft' : 'Only a draft can be deleted, by its foreman or an admin.',
+      onClick: () => setDialog('delete'),
+    },
+  ];
+
   return (
-    <div className="page card-page">
-      <div className="card-head">
-        <div>
-          <div className="muted small"><Link to={isOffice && !mine ? '/cards' : '/'}>← Back</Link></div>
-          <h1>{card.job_number} <span className="job-name">{card.job_name}</span></h1>
-          <div className="muted">{niceDate(card.work_date)} · Shift {card.shift} · {card.foreman_name}</div>
+    <div className="card-page tc-card">
+      <Link className="tc-phone-back" to={isOffice && !mine ? '/cards' : '/'}><Icon name="back" size={12} /> Back to time cards</Link>
+      <section className="tc-panel tc-head" aria-label="Card header">
+        <div className="tc-head-main">
+          <h1 className="tc-date-title">{cardTitleDate(card.work_date)}</h1>
+          <div className="tc-head-job"><Icon name="jobs" size={13} /> <b>{card.job_number}</b> {card.job_name}</div>
+          <div className="tc-head-meta"><Icon name="user" size={12} /> {card.foreman_name} · Shift {card.shift}</div>
+          <ul className="tc-status-lines">
+            <li className="tc-status-current"><StatusIcon status={card.status} /> <b>{STATUS_LINE[card.status]}</b></li>
+            {statusLines.map((l) => (
+              <li key={l.kind}><StatusIcon status={{ sent: 'sent_to_payroll', approved: 'approved', submitted: 'submitted', rejected: 'rejected' }[l.kind]} label={false} /> {l.text} <span className="muted">{niceTime(l.at)}</span></li>
+            ))}
+          </ul>
         </div>
-        <Status value={card.status} />
-      </div>
+        <div className="tc-head-actions">
+          {canSubmit && <button className="btn primary" disabled={busy} onClick={() => act(() => rpc('submit_card', { p_card: card.id }))}>Submit</button>}
+          {canApprove && <button className="btn primary" disabled={busy} onClick={() => act(() => rpc('approve_card', { p_card: card.id }))}>Approve</button>}
+          <MenuButton label="More Actions" items={moreItems} />
+          {isOffice && (
+            <RejectButton disabled={busy || !canReject} title={canReject ? 'Send back to the foreman with a reason' : rejectWhy} onClick={() => setDialog('reject')} />
+          )}
+          {canRevise && <ReviseButton disabled={busy} onClick={() => act(() => rpc('revise_card', { p_card: card.id }))} />}
+        </div>
+      </section>
 
       {card.status === 'rejected' && card.reject_reason && (
         <div className="banner bad">Rejected by {card.rejected_by} {niceTime(card.rejected_at)}: <b>{card.reject_reason}</b></div>
@@ -133,35 +159,22 @@ export default function CardEdit() {
       )}
       {card.status === 'sent_to_payroll' && <div className="banner">Sent to payroll {niceTime(card.sent_to_payroll_at)}. Locked.</div>}
       {!editable && card.status === 'submitted' && !isOffice && <div className="banner">Submitted. Use Revise to make changes before the office approves it.</div>}
-
-      <div className="actions">
-        {canSubmit && <button className="btn primary" disabled={busy} onClick={() => act(() => rpc('submit_card', { p_card: card.id }))}>Submit</button>}
-        {canApprove && <button className="btn primary" disabled={busy} onClick={() => act(() => rpc('approve_card', { p_card: card.id }))}>Approve</button>}
-        {isOffice && (
-          <button className="btn danger" disabled={busy || !canReject} title={canReject ? 'Send back to the foreman with a reason' : rejectWhy}
-            onClick={() => setDialog('reject')}>Reject</button>
-        )}
-        {canRevise && <button className="btn" disabled={busy} onClick={() => act(() => rpc('revise_card', { p_card: card.id }))}>Revise</button>}
-        <button className="btn" onClick={pdf}>Daily report PDF</button>
-        <button className="btn" onClick={() => setDialog('copy')}>Copy to another day</button>
-        {canDelete && <button className="btn ghost danger-text" disabled={busy} onClick={() => setDialog('delete')}>Delete</button>}
-      </div>
       {isOffice && !canReject && rejectWhy && <p className="muted small">Reject: {rejectWhy}</p>}
       <ErrorNote error={err} />
       <PdfReady pdf={pdfOut} onClose={() => setPdfOut(null)} />
 
-      <div className="tabs" role="tablist">
-        {TABS.map(([k, label]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
-        ))}
-      </div>
-
-      {tab === 'hours' && <HoursTab {...ctx} />}
-      {tab === 'production' && <ProductionTab {...ctx} />}
-      {tab === 'materials' && <MaterialsTab {...ctx} />}
-      {tab === 'diary' && <DiaryTab {...ctx} />}
-      {tab === 'signoff' && <SignoffTab {...ctx} />}
-      {tab === 'history' && <HistoryTab {...ctx} />}
+      <Section title="Hours & Production" icon="timecard" className="tc-grid-panel">
+        <HoursTab {...ctx} />
+        <details className="tc-prod-notes">
+          <summary>Cost code notes and budget progress</summary>
+          <ProductionTab {...ctx} />
+        </details>
+      </Section>
+      <Section title="Materials and Subcontract Items" icon="file"><MaterialsTab {...ctx} /></Section>
+      <Section title="Diary and Photos" icon="photo" collapsible defaultOpen={false}><DiaryTab {...ctx} /></Section>
+      <Section title="Sign-off" icon="status"><SignoffTab {...ctx} /></Section>
+      <ActivitySection full={full} />
+      <ContactCard card={card} />
 
       {dialog === 'reject' && <RejectDialog onClose={() => setDialog(null)} onReject={(reason) => act(() => rpc('reject_card', { p_card: card.id, p_reason: reason }), async () => { setDialog(null); await reload(); })} />}
       {dialog === 'copy' && <CopyDialog card={card} onClose={() => setDialog(null)} onDone={(newId) => { setDialog(null); nav(`/card/${newId}`); }} />}
@@ -169,7 +182,7 @@ export default function CardEdit() {
         <Modal title="Delete this draft?" onClose={() => setDialog(null)}>
           <p>This removes the card and everything on it. It cannot be undone.</p>
           <div className="actions">
-            <button className="btn danger" onClick={() => act(async () => must(await db.from('time_card').delete().eq('id', card.id)), async () => nav('/'))}>Delete card</button>
+            <button className="btn danger" onClick={() => act(async () => must(await db.from('time_card').delete().eq('id', card.id)), async () => nav(isOffice ? '/cards' : '/'))}>Delete card</button>
             <button className="btn" onClick={() => setDialog(null)}>Cancel</button>
           </div>
         </Modal>

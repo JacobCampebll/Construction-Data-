@@ -4,14 +4,11 @@ import Icon from './Icon.jsx';
 import Breadcrumb from './Breadcrumb.jsx';
 import { AllenLogo } from '../ui.jsx';
 import { buildNav, locate, mobileLinks, matchScore } from '../../lib/nav.js';
+import { initials } from '../../lib/people.js';
 
 const ROLE_TEXT = { foreman: 'Foreman', office: 'Office', admin: 'Admin' };
 
-export function initials(name = '') {
-  const parts = String(name).trim().split(/[\s@._-]+/).filter(Boolean);
-  if (!parts.length) return '?';
-  return ((parts[0][0] || '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
-}
+export { initials };
 
 function usePopover() {
   const [open, setOpen] = useState(false);

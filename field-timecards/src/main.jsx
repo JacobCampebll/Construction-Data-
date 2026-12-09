@@ -5,6 +5,7 @@ import App from './App.jsx';
 import './tokens.css';
 import './styles.css';
 import './components/hj/hj.css';
+import './pages/timecards/timecards.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
