@@ -111,9 +111,8 @@ Set these in Netlify → Site configuration → Environment variables. Never com
 | `VITE_AUTH_MODE` | browser | `magiclink` (default), `entra`, or `both` |
 | `SUPABASE_SERVICE_ROLE_KEY` | `netlify/functions/photos.mjs` only | Secret. Functions scope only |
 | `FIELD_PHOTO_BUCKET` | function | Optional, default `field-photos` |
-| `VIEWPOINT_PR_COMPANY`, `VIEWPOINT_EM_COMPANY`, `VIEWPOINT_VENDOR_GROUP` | `netlify/functions/list-sync.mjs` | Viewpoint company numbers for the list sync. Not secret. Not needed until the connection is set up |
 
-The Viewpoint connection's address and credentials will also be Netlify variables (secret, Functions scope). They are not used yet; [docs/viewpoint-sync.md](docs/viewpoint-sync.md) lists them.
+The Viewpoint company numbers and pay class code format are a setting (Setup → List sync), not variables. The Viewpoint connection's address and credentials will be Netlify variables (secret, Functions scope). They are not used yet; [docs/viewpoint-sync.md](docs/viewpoint-sync.md) lists them.
 
 ## Local development
 

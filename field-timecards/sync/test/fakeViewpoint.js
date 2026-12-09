@@ -36,7 +36,9 @@ export function fakeViewpointClient(data = fakeViewpointData()) {
     data,
     async fetchRecords(resource, params) {
       calls.push({ resource, params });
-      return structuredClone(data[resource] || []);
+      const co = String(params.company ?? params.vendorGroup);
+      const of = (r) => String(r.PRCo ?? r.EMCo ?? r.VendorGroup);
+      return structuredClone((data[resource] || []).filter((r) => of(r) === co));
     },
   };
 }
