@@ -1,14 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { db, must, rpc, friendly } from '../lib/supabase.js';
-import { useSession } from '../lib/session.jsx';
-import { today, addDays, weekStartOf, niceDate } from '../lib/dates.js';
+import { Link } from 'react-router-dom';
+import { rpc, friendly } from '../lib/supabase.js';
+import { niceDate } from '../lib/dates.js';
 import { hrs, toCsv, download } from '../lib/csv.js';
-import { Status, JobPicker, ErrorNote, STATUS_LABEL } from '../components/ui.jsx';
-import { loadForemen, whereForeman } from '../lib/foremen.js';
+import { Status, ErrorNote, STATUS_LABEL } from '../components/ui.jsx';
 import { Spinner } from '../components/hj/Feedback.jsx';
-
-const ALL = ['draft', 'submitted', 'approved', 'sent_to_payroll'];
+import { useHideTestData, withoutTest } from '../lib/testData.js';
 
 // HeavyJob time card list order: Date, Foreman, Job, Job Description, Shift, Status, Hours.
 export const LIST_COLUMNS = [
@@ -16,46 +13,23 @@ export const LIST_COLUMNS = [
   ['shift', 'Shift'], ['status', 'Status'], ['hours', 'Labor Hours'],
 ];
 
-export default function CardList() {
-  const { weekStart } = useSession();
-  const ws = weekStartOf(today(), weekStart);
-  // ?status= comes from the dashboard, which looks back 60 days.
-  const [params] = useSearchParams();
-  const wanted = params.get('status');
-  const [from, setFrom] = useState(wanted ? addDays(today(), -60) : ws);
-  const [to, setTo] = useState(wanted ? today() : addDays(ws, 6));
-  const [job, setJob] = useState(null);
-  const [foreman, setForeman] = useState('');
-  const [statuses, setStatuses] = useState(new Set(wanted === 'rejected' ? [] : [ALL.includes(wanted) ? wanted : 'submitted']));
-  const [rejected, setRejected] = useState(!wanted || wanted === 'rejected');
-  const [foremen, setForemen] = useState([]);
-  const [rows, setRows] = useState(null);
+/*
+ * Table view of the Time Cards list (/cards?view=table). It shows the same cards as the
+ * right-hand list: the workspace fetches them with the list's filter and passes them in,
+ * so the list's Filter drives both. Office extras: select + Approve selected, Download list.
+ */
+export default function CardList({ cards = null, loading = false, error = '', filter = {}, onRefresh }) {
+  const [hideTest] = useHideTestData();
+  const rows = loading || cards === null ? null : withoutTest(cards, hideTest);
   const [sel, setSel] = useState(new Set());
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const rowKey = (rows || []).map((r) => r.id).join();
+  useEffect(() => { setSel(new Set()); }, [rowKey]);
+  const from = filter.date?.from || '';
+  const to = filter.date?.to || '';
 
-  useEffect(() => {
-    loadForemen().then(setForemen, (e) => setErr(friendly(e)));
-  }, []);
-
-  async function load() {
-    setErr(''); setRows(null); setSel(new Set());
-    const st = [...statuses, ...(rejected ? ['rejected'] : [])];
-    let q = db.from('time_card')
-      .select('id,job_number,job_name,work_date,shift,foreman_name,foreman_email,status,submitted_at,approved_by,reject_reason,card_hours(hours,card_employee_id)')
-      .gte('work_date', from).lte('work_date', to)
-      .order('work_date', { ascending: false }).order('foreman_name').order('job_number')
-      .limit(1000);
-    if (st.length) q = q.in('status', st);
-    if (job) q = q.eq('job_number', job.job_number);
-    q = whereForeman(q, foremen.find((f) => f.foreman_key === foreman));
-    try { setRows(must(await q)); } catch (e) { setErr(friendly(e)); setRows([]); }
-  }
-  useEffect(() => { load(); }, [from, to, job?.job_number, foreman, [...statuses].join(), rejected]);
-
-  const setWeek = (d) => { const s = weekStartOf(d, weekStart); setFrom(s); setTo(addDays(s, 6)); };
-  const toggleStatus = (s) => setStatuses((x) => { const n = new Set(x); n.has(s) ? n.delete(s) : n.add(s); return n; });
-  const labor = (c) => c.card_hours.filter((h) => h.card_employee_id).reduce((s, h) => s + Number(h.hours), 0);
+  const labor = (c) => (c.card_hours || []).filter((h) => h.card_employee_id).reduce((s, h) => s + Number(h.hours), 0);
   const submittedSel = (rows || []).filter((r) => sel.has(r.id) && r.status === 'submitted');
 
   async function approveSelected() {
@@ -66,11 +40,11 @@ export default function CardList() {
     }
     if (fails.length) setErr(fails.join('\n'));
     setBusy(false);
-    load();
+    onRefresh?.();
   }
 
   function exportList() {
-    download(`time_cards_${from}_${to}.csv`, toCsv(rows, [
+    download(`time_cards_${from || 'list'}_${to || ''}.csv`, toCsv(rows, [
       { label: 'Date', key: 'work_date' }, { label: 'Shift', key: 'shift' }, { label: 'Job', key: 'job_number' },
       { label: 'Job name', key: 'job_name' }, { label: 'Foreman', key: 'foreman_name' },
       { label: 'Status', get: (r) => STATUS_LABEL[r.status] }, { label: 'Labor hours', get: labor },
@@ -79,38 +53,8 @@ export default function CardList() {
 
   return (
     <div className="page">
-      <div className="page-head"><h1>Time cards</h1></div>
-      <section className="panel filters">
-        <div className="filter-row">
-          <label>From<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
-          <label>To<input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
-          <div className="seg small">
-            <button onClick={() => setWeek(addDays(from, -7))}>◀ Week</button>
-            <button onClick={() => setWeek(today())}>This pay week</button>
-            <button onClick={() => setWeek(addDays(from, 7))}>Week ▶</button>
-          </div>
-        </div>
-        <div className="filter-row">
-          <label className="grow">Job<JobPicker value={job} onChange={setJob} /></label>
-          {job && <button className="btn small ghost" onClick={() => setJob(null)}>Clear job</button>}
-          <label>Foreman
-            <select value={foreman} onChange={(e) => setForeman(e.target.value)}>
-              <option value="">All</option>
-              {foremen.map((f) => <option key={f.foreman_key} value={f.foreman_key}>{f.foreman_name}{f.superintendent_code ? ` (${f.superintendent_code})` : ''}</option>)}
-            </select>
-          </label>
-        </div>
-        <div className="filter-row chips">
-          {ALL.map((s) => (
-            <label key={s} className={`chip ${statuses.has(s) ? 'on' : ''}`}>
-              <input type="checkbox" hidden checked={statuses.has(s)} onChange={() => toggleStatus(s)} />{STATUS_LABEL[s]}
-            </label>
-          ))}
-          <label className={`chip ${rejected ? 'on' : ''}`}><input type="checkbox" hidden checked={rejected} onChange={(e) => setRejected(e.target.checked)} />Include rejected</label>
-        </div>
-      </section>
-
-      <ErrorNote error={err} />
+      <div className="page-head"><h1>Time cards</h1><span className="muted small">{from && to ? `${niceDate(from)} – ${niceDate(to)} · ` : ''}Use Filter in the Time Cards list to change what shows.</span></div>
+      <ErrorNote error={err || error} />
       <div className="actions">
         <button className="btn primary" disabled={busy || !submittedSel.length} onClick={approveSelected}>Approve selected ({submittedSel.length})</button>
         <button className="btn" disabled={!rows?.length} onClick={exportList}>Download list</button>

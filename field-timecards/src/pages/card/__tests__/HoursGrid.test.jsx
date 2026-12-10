@@ -20,7 +20,11 @@ describe('Hours & Production grid', () => {
     const cell = container.querySelector('.tc-foreman-cell');
     expect(cell.textContent).toContain('Tom Reed');
     expect(cell.textContent).toContain('Shift 1');
-    expect(cell.querySelector('.hj-avatar').textContent).toBe('TR');
+    // D7: dark gray people avatar stacked over the name, then a clock + Shift link.
+    expect(cell.querySelector('.tc-foreman-avatar svg')).toBeTruthy();
+    expect(cell.querySelector('.hj-avatar')).toBeNull();
+    expect(cell.querySelector('.tc-foreman-name').textContent).toBe('Tom Reed');
+    expect(cell.querySelector('.tc-shift-link svg')).toBeTruthy();
   });
 
   it('black job bar spans the cost code columns (C5)', () => {

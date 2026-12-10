@@ -6,7 +6,6 @@ import { useSession } from '../../lib/session.jsx';
 import { hrs } from '../../lib/csv.js';
 import { Modal, ErrorNote } from '../../components/ui.jsx';
 import Icon from '../../components/hj/Icon.jsx';
-import { initials } from '../../lib/people.js';
 import { interleaveRows, columnBadges, quantityLabel, gridStep } from '../../lib/timecards.js';
 
 // Hours & Production grid: foreman block, job bar over the cost code columns,
@@ -243,13 +242,11 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
               <tr className="tc-jobbar-row">
                 <th className="sticky tc-foreman-cell" rowSpan={2}>
                   <div className="tc-foreman">
-                    <span className="hj-avatar small" aria-hidden="true">{initials(card.foreman_name)}</span>
-                    <div>
-                      <b>{card.foreman_name}</b>
-                      {editable
-                        ? <button type="button" className="tc-shift-link" onClick={() => setShiftOpen(true)}>Shift {card.shift}</button>
-                        : <span className="tc-shift-link static">Shift {card.shift}</span>}
-                    </div>
+                    <span className="tc-foreman-avatar" aria-hidden="true"><Icon name="people" size={32} /></span>
+                    <span className="tc-foreman-name">{card.foreman_name}</span>
+                    {editable
+                      ? <button type="button" className="tc-shift-link" onClick={() => setShiftOpen(true)}><Icon name="timecard" size={12} />Shift {card.shift}</button>
+                      : <span className="tc-shift-link static"><Icon name="timecard" size={12} />Shift {card.shift}</span>}
                   </div>
                 </th>
                 <th colSpan={cols.length} className="tc-jobbar">{card.job_number}: {(card.job_name || '').toUpperCase()}</th>

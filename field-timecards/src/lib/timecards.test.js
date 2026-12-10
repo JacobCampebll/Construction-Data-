@@ -2,15 +2,30 @@ import { describe, it, expect } from 'vitest';
 import {
   cardTitleDate, dateBarLabel, allowedStatuses, statusFlags, groupByDate, interleaveRows,
   columnBadges, quantityLabel, cardTimeline, headerStatusLines, productionLink, defaultListFilter,
+  reviewedFilter, filterFromQuery, sortOrder, maxResults, copyRowLabel,
 } from './timecards.js';
 import { initials } from './people.js';
 import { initialFilters } from '../pages/reports/kit.jsx';
 
 describe('dates', () => {
+  const T = '2026-12-10';
   it('formats the card title and the list date bar', () => {
-    expect(cardTitleDate('2026-12-05')).toBe('SATURDAY, December 05');
-    expect(cardTitleDate('2026-01-14')).toBe('WEDNESDAY, January 14');
-    expect(dateBarLabel('2026-12-05')).toBe('SAT, Dec 5');
+    expect(cardTitleDate('2026-12-05', T)).toBe('SATURDAY, December 05');
+    expect(cardTitleDate('2026-01-14', T)).toBe('WEDNESDAY, January 14');
+    expect(dateBarLabel('2026-12-05', T)).toBe('SAT, Dec 5');
+  });
+  it('says TODAY and YESTERDAY for those two days (B4, D1)', () => {
+    expect(dateBarLabel('2026-12-10', T)).toBe('TODAY, Dec 10');
+    expect(dateBarLabel('2026-12-09', T)).toBe('YESTERDAY, Dec 9');
+    expect(dateBarLabel('2026-12-08', T)).toBe('TUE, Dec 8');
+    expect(cardTitleDate('2026-12-10', T)).toBe('TODAY, December 10');
+    expect(cardTitleDate('2026-12-09', T)).toBe('YESTERDAY, December 09');
+    expect(cardTitleDate('2026-12-11', T)).toBe('FRIDAY, December 11');
+    // Across a month end.
+    expect(dateBarLabel('2026-11-30', '2026-12-01')).toBe('YESTERDAY, Nov 30');
+  });
+  it('labels Copy Previous rows', () => {
+    expect(copyRowLabel({ work_date: '2026-12-07', job_number: '226436', job_name: 'US 60' })).toBe('Mon, Dec 7 · 226436: US 60');
   });
 });
 
@@ -30,9 +45,36 @@ describe('status filter', () => {
     expect(allowedStatuses({ sent: 'yes' }, true)).toEqual(['sent_to_payroll', 'rejected']);
     expect(allowedStatuses({ submitted: 'no', sent: 'yes' }, false)).toEqual([]);
   });
-  it('defaults: 45 days for my cards, two weeks for all', () => {
+  it('defaults: This Pay Week for the office, 45 days (Custom) for my cards (B8)', () => {
     expect(defaultListFilter('mine', '2026-12-09').date).toEqual({ preset: 'custom', from: '2026-10-26', to: '2026-12-10' });
-    expect(defaultListFilter('all', '2026-12-09').date.from).toBe('2026-11-26');
+    expect(defaultListFilter('all', '2026-12-10', 0).date).toEqual({ preset: 'thisPayWeek', from: '2026-12-06', to: '2026-12-12' });
+    expect(defaultListFilter('all', '2026-12-10', 1).date).toEqual({ preset: 'thisPayWeek', from: '2026-12-07', to: '2026-12-13' });
+    const f = defaultListFilter('all', '2026-12-10');
+    expect(f.status).toEqual({ submitted: 'both', approved: 'both', reviewed: 'both', sent: 'both' });
+    expect(f).toMatchObject({ jobs: 'active', rejected: true, max: 100, sort: 'date' });
+  });
+  it('Reviewed (C5): a column test, and Yes drops drafts', () => {
+    expect(reviewedFilter({ reviewed: 'yes' })).toBe('yes');
+    expect(reviewedFilter({ reviewed: 'no' })).toBe('no');
+    expect(reviewedFilter({ reviewed: 'both' })).toBeNull();
+    expect(allowedStatuses({ reviewed: 'yes' }, false)).toEqual(['submitted', 'approved', 'sent_to_payroll']);
+    expect(allowedStatuses({ reviewed: 'no' }, true)).toEqual(['draft', 'submitted', 'approved', 'sent_to_payroll', 'rejected']);
+    expect(statusFlags('approved', { accounting_reviewed_at: '2026-12-09' }).reviewed).toBe(true);
+  });
+  it('Options (C6): sort keys and Max Results', () => {
+    expect(sortOrder('job').map(([c]) => c)).toEqual(['job_number', 'work_date', 'foreman_name']);
+    expect(sortOrder('foreman')[0]).toEqual(['foreman_name', true]);
+    expect(sortOrder('nope')[0]).toEqual(['work_date', false]);
+    expect([maxResults(25), maxResults(''), maxResults(0), maxResults(5000)]).toEqual([25, 100, 100, 1000]);
+  });
+  it('a ?status= link from the Dashboard seeds the filter (B7)', () => {
+    const base = defaultListFilter('all', '2026-12-10');
+    const sub = filterFromQuery(new URLSearchParams('status=submitted'), base, '2026-12-10');
+    expect(sub.date).toEqual({ preset: 'custom', from: '2026-10-11', to: '2026-12-10' });
+    expect(allowedStatuses(sub.status, sub.rejected)).toEqual(['submitted', 'rejected']);
+    const rej = filterFromQuery(new URLSearchParams('status=rejected'), base, '2026-12-10');
+    expect(allowedStatuses(rej.status, rej.rejected)).toEqual(['rejected']);
+    expect(filterFromQuery(new URLSearchParams(''), base)).toBe(base);
   });
 });
 
@@ -89,8 +131,18 @@ describe('timeline', () => {
     expect(cardTimeline(card).map((e) => e.text)).toEqual(['Approved by o', 'Submitted by a', 'Rejected by o', 'Created by a']);
   });
   it('header shows only lines that still apply', () => {
-    expect(headerStatusLines(card).map((e) => e.kind)).toEqual(['approved', 'submitted']);
+    // D2: one line per status; a sent card shows Approved then Sent to Payroll.
+    expect(headerStatusLines(card).map((e) => e.kind)).toEqual(['approved']);
+    expect(headerStatusLines({ ...card, status: 'submitted' }).map((e) => e.kind)).toEqual(['submitted']);
+    expect(headerStatusLines({ ...card, status: 'sent_to_payroll', sent_to_payroll_at: '2026-12-08T14:35:00Z' }).map((e) => e.text))
+      .toEqual(['Approved by o', 'Sent to Payroll']);
     expect(headerStatusLines({ ...card, status: 'rejected' }).map((e) => e.kind)).toEqual(['rejected']);
+    expect(headerStatusLines({ status: 'draft' }).map((e) => e.text)).toEqual(['Pending']);
+  });
+  it('drops test names instead of printing them (D2)', () => {
+    const t = { status: 'approved', approved_at: '2026-12-06T14:00:00Z', approved_by: 'test.foreman@example.invalid' };
+    expect(headerStatusLines(t).map((e) => e.text)).toEqual(['Approved']);
+    expect(headerStatusLines(t, { 'test.foreman@example.invalid': 'Test Data' }).map((e) => e.text)).toEqual(['Approved']);
   });
 });
 

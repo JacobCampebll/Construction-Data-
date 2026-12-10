@@ -74,12 +74,17 @@ describe('Approved card opens read-only (P0-01, P0-02)', () => {
     await screen.findByText('Hours & Production');
     const lines = [...container.querySelectorAll('.tc-status-lines li')].map((l) => l.textContent.replace(/\s+/g, ' ').trim());
     await waitFor(() => expect(container.querySelector('.tc-status-lines').textContent).toContain('Chris Frazier'));
-    expect(lines.length).toBeLessThanOrEqual(3);
+    // D2: an approved card has exactly one line, "Approved by …" with check + ring icons.
+    expect(lines).toHaveLength(1);
     const head = container.querySelector('.tc-head').textContent;
     expect(head).toContain('Approved by Chris Frazier');
-    expect(head).toContain('Sunday, December 6, 2026 at 9:00 AM');
-    expect(head).toContain('Submitted by Reed');
-    expect(head).not.toMatch(/not yet|@/);
+    expect(container.querySelector('.tc-status-lines .tc-status-when').textContent).toBe('Sunday, December 6, 2026 at 9:00 AM');
+    expect(head).not.toContain('Submitted by');
+    expect(head).not.toMatch(/not yet|@|by test/i);
+    expect(container.querySelectorAll('.tc-status-lines li:first-child .tc-status-icons svg')).toHaveLength(2);
+    // D1/D3: date title only; no job or foreman meta lines in the header.
+    expect(container.querySelector('.tc-head-job')).toBeNull();
+    expect(head).not.toContain('Shift 1');
   });
 
   it('Revise asks first, then reopens the card through revise_card', async () => {
@@ -104,7 +109,7 @@ describe('Approved card opens read-only (P0-01, P0-02)', () => {
     expect(screen.getByRole('button', { name: '+ Employee' })).toBeTruthy();
     expect(screen.getByLabelText('572100.01.10 hours for Reed, Tom').disabled).toBe(false);
     expect([...container.querySelectorAll('.tc-status-lines li')]).toHaveLength(1);
-    expect(container.querySelector('.tc-status-lines li b').textContent).toBe('Pending');
+    expect(container.querySelector('.tc-status-lines li .tc-status-text').textContent).toBe('Pending');
   });
 });
 
@@ -187,5 +192,52 @@ describe('Card lower page and action cluster (P1-04, P1-05, P1-06)', () => {
     expect(btns).toEqual(['More Actions', 'Reject', 'Revise']);
     expect(screen.getByRole('button', { name: /More Actions/ }).className).toContain('hj-link-btn');
     expect(screen.getByRole('button', { name: 'Revise' }).querySelector('.hj-icon')).toBeTruthy();
+  });
+
+  it('D5: an approved card\'s More Actions holds Analyze Production, then the Allen extras; no disabled Delete', async () => {
+    state.session = officeSession;
+    state.full = makeFull();
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /More Actions/ }));
+    const items = screen.getAllByRole('menuitem').map((m) => m.textContent.trim());
+    expect(items).toEqual(['Analyze Production', 'Daily report PDF', 'Copy to another day']);
+    expect(document.querySelector('.hj-menu .hj-menu-sep')).toBeTruthy();
+  });
+
+  it('D4: a submitted card shows More Actions, a green Approve split button, Reject, Revise', async () => {
+    state.session = officeSession;
+    state.full = makeFull({ card: { status: 'submitted', approved_at: null, approved_by: null } });
+    const { container } = open();
+    await screen.findByText('Hours & Production');
+    const order = [...container.querySelectorAll('.tc-head-actions button')].map((b) => b.getAttribute('aria-label') || b.textContent.trim());
+    expect(order).toEqual(['More Actions', 'Approve', 'Approve options', 'Reject', 'Revise']);
+    const approve = screen.getByRole('button', { name: 'Approve' });
+    expect(approve.className).toContain('approve');
+    fireEvent.click(screen.getByRole('button', { name: 'Approve options' }));
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent.trim())).toEqual(['Approve', 'Approve & open next submitted card']);
+    fireEvent.click(approve);
+    await waitFor(() => expect(state.rpc).toHaveBeenCalledWith('approve_card', { p_card: 'C1' }));
+    // Exactly one status line for a submitted card.
+    expect(container.querySelectorAll('.tc-status-lines li')).toHaveLength(1);
+  });
+
+  it('D4: Reject is not rendered on a draft (no disabled button, no explanation)', async () => {
+    state.session = officeSession;
+    state.full = makeFull({ card: { status: 'draft', approved_at: null, approved_by: null } });
+    const { container } = open();
+    await screen.findByText('Hours & Production');
+    expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull();
+    expect(container.textContent).not.toMatch(/Reject:/);
+    // Delete is hidden (not disabled) for someone who cannot delete this draft.
+    fireEvent.click(screen.getByRole('button', { name: /More Actions/ }));
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent.trim())).not.toContain('Delete');
+  });
+
+  it('D5: the foreman sees Delete on their own draft', async () => {
+    state.session = foremanSession;
+    state.full = makeFull({ card: { status: 'draft', approved_at: null, approved_by: null } });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /More Actions/ }));
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent.trim())).toContain('Delete');
   });
 });

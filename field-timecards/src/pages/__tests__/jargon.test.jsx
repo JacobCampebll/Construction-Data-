@@ -82,7 +82,9 @@ describe('plain words for people (P0-07)', () => {
     const panel = container.querySelector('#activity');
     expect(panel.textContent).toContain('Crew job link added');
     expect(panel.textContent).toContain('System sync');
-    expect(panel.textContent).toContain('Test Foreman');
+    // Test accounts (.invalid addresses) never show as a person.
+    expect(panel.textContent).toContain('Someone');
+    expect(panel.textContent).not.toContain('Test Foreman');
     await waitFor(() => expectClean(panel));
     expect(panel.textContent).not.toMatch(/@/);
   });
@@ -100,7 +102,11 @@ describe('audit and people helpers', () => {
     expect(actorName('postgres')).toBe('System sync');
     expect(actorName(null)).toBe('System sync');
     expect(actorName('service_role')).toBe('System sync');
-    expect(actorName('test.foreman@example.invalid')).toBe('Test Foreman');
+    expect(actorName('test.foreman@example.invalid')).toBe('Someone');
+    expect(personName('test.foreman@example.invalid')).toBe('');
+    expect(personName('x@x.com', { 'x@x.com': 'Test Data' })).toBe('X');
+    expect(personName('Test Data')).toBe('');
+    expect(personName('pat.lee@allen.com')).toBe('Pat Lee');
     expect(personName('cf@x.com', { 'cf@x.com': 'Chris Frazier' })).toBe('Chris Frazier');
     expect(personName('Chris Frazier')).toBe('Chris Frazier');
   });
