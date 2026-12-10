@@ -15,6 +15,7 @@ const iso = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
  * Starting filter value for a report page.
  * opts.preset: the Date preset ('last7', 'thisPayWeek', 'today', …); opts.value: extra fields.
  * ?from=, ?to= and ?job= in the URL (More Actions → Analyze Production) override the defaults.
+ * ?foreman= (Daily Digest › View Daily Report) narrows to that foreman (Foremen: Custom).
  */
 export function initialReportFilter(search = '', opts = {}, weekStart = 1, today) {
   const p = new URLSearchParams(search);
@@ -28,6 +29,8 @@ export function initialReportFilter(search = '', opts = {}, weekStart = 1, today
     date, jobs: job ? 'custom' : 'all', job: job ? { job_number: job, job_name: '' } : null,
     foremen: 'all', foreman: '', codes: 'all', codeText: '', scope: 'active', ...(opts.value || {}),
   };
+  const foreman = (p.get('foreman') || '').trim();
+  if (foreman) Object.assign(out, { foremen: 'custom', foreman });
   // ?employee= (the card's Weekly Hours names) narrows a report with an Employees section.
   const person = (p.get('employee') || '').trim();
   if (person && 'who' in (opts.value || {})) Object.assign(out, { who: 'custom', whoText: person });

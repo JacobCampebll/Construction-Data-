@@ -163,8 +163,9 @@ describe('Daily Digest PM / Superintendent feeds', () => {
   });
 
   it('offers PMs and superintendents with their job counts', async () => {
-    show('/digest?d=2026-12-08', <Digest />, '/digest');
-    fireEvent.click(screen.getByRole('button', { name: 'Change PM or superintendent' }));
+    show('/digest?d=2026-12-08&job=226436', <Digest />, '/digest');
+    fireEvent.click(screen.getByRole('button', { name: 'Change foreman' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'PM / Superintendent feed…' }));
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Superintendent' }).textContent).toContain('Bob Lee (2)'));
     expect(screen.getByRole('combobox', { name: 'PM' }).textContent).toContain('Jane Smith (1)');
   });

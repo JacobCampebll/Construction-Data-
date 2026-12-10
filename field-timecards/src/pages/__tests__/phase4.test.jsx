@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { today } from '../../lib/dates.js';
@@ -298,60 +298,168 @@ describe('Photos & Docs (E1–E5)', () => {
 });
 
 // ---------------------------------------------------------------------------
-describe('Daily Digest (F1–F4)', () => {
-  it('shows the gray selector band with All Jobs / All Foremen and the action buttons', async () => {
-    show('/digest?d=2026-12-08', <Digest />);
+describe('Daily Digest (HeavyJob layout)', () => {
+  afterEach(() => { localStorage.clear(); sessionStorage.clear(); });
+  const prodOn = (rows, fn) => async () => {
+    const saved = data.v_production;
+    data.v_production = rows;
+    try { await fn(); } finally { data.v_production = saved; }
+  };
+
+  it('band has exactly Job / Foreman / Date and the orange gear tab, no buttons (A2)', async () => {
+    show('/digest?d=2026-12-08&job=226436', <Digest />, '/digest');
+    expect(screen.getByRole('heading', { name: 'Daily Digest' })).toBeTruthy();
     const band = screen.getByRole('group', { name: 'Digest filters' });
-    expect(within(band).getByText('All Jobs')).toBeTruthy();
+    expect(within(band).getAllByRole('button').map((b) => b.getAttribute('aria-label')))
+      .toEqual(['Change job', 'Change foreman', 'Change start date', 'Cost Code Options']);
+    expect(within(band).getByText('Dec 8, 2026')).toBeTruthy();
     expect(within(band).getByText('All Foremen')).toBeTruthy();
-    expect(within(band).getByRole('button', { name: 'Change job' })).toBeTruthy();
-    expect(within(band).getByRole('button', { name: 'Change foreman' })).toBeTruthy();
-    expect(within(band).getByRole('button', { name: 'Change start date' })).toBeTruthy();
-    for (const b of ['PDF', 'Print', 'Email summary']) expect(within(band).getByRole('button', { name: b })).toBeTruthy();
+    await within(band).findByText('226436: US 60 Resurfacing');
+    for (const b of ['PDF', 'Print', 'Email summary']) expect(within(band).queryByRole('button', { name: b })).toBeNull();
   });
 
-  it('builds the feed newest first with orange badges and empty days', async () => {
-    const { container } = show('/digest?d=2026-12-08', <Digest />);
+  it('always lands on a job and remembers it (A3)', async () => {
+    show('/digest?d=2026-12-08', <Digest />, '/digest');
+    await waitFor(() => expect(where()).toContain('job=226436'));
+    await waitFor(() => expect(localStorage.getItem('hj:last-job')).toBe('226436'));
+  });
+
+  it('opens on two day blocks with month / day / weekday and adds two per LOAD MORE (A12, B1)', async () => {
+    const { container } = show('/digest?d=2026-12-08&job=226436', <Digest />, '/digest');
     await screen.findByText('Paved lane 1');
-    const badges = [...container.querySelectorAll('.dg-badge')].map((b) => b.textContent);
-    expect(badges).toHaveLength(7);
-    expect(badges[0]).toMatch(/^December 8, /);
-    expect(badges[1]).toMatch(/^December 7, /);
-    const days = container.querySelectorAll('.dg-day');
-    expect(within(days[0]).getByText('Tom Reed')).toBeTruthy();
-    expect(within(days[1]).getByText('Ann Cole')).toBeTruthy();
-    expect(within(days[2]).getByText('No entries found.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'LOAD MORE ENTRIES' }));
-    await waitFor(() => expect(container.querySelectorAll('.dg-badge')).toHaveLength(14));
+    const blocks = [...container.querySelectorAll('.dg-date')];
+    expect(blocks).toHaveLength(2);
+    expect(blocks[0].textContent).toBe('December8TUESDAY');
+    expect(blocks[1].textContent).toBe('December7MONDAY');
+    expect([...container.querySelectorAll('.dg-weather')[0].querySelectorAll('.dg-w-hour')].map((h) => h.textContent))
+      .toEqual(['6 PM', '10 PM', '2 AM', '6 AM', '10 AM', '2 PM', '6 PM', '10 PM', '2 AM', '6 AM']);
+    fireEvent.click(screen.getByRole('button', { name: /LOAD MORE ENTRIES/ }));
+    await waitFor(() => expect(container.querySelectorAll('.dg-date')).toHaveLength(4));
+    expect(within(container.querySelectorAll('.dg-day')[2]).getByText('No entries found.')).toBeTruthy();
   });
 
-  it('meta line parts are separated, with plural sign-offs (P0-08)', async () => {
-    const { container } = show('/digest?d=2026-12-08', <Digest />);
+  it('shows one ribbon per foreman with diary, time card bar and View Daily Report (C1, C2, C8)', async () => {
+    const { container } = show('/digest?d=2026-12-08&job=226436', <Digest />, '/digest');
     await screen.findByText('Paved lane 1');
-    const meta = container.querySelector('.dg-meta').textContent;
-    expect(meta).toBe('Crew 3 · 10 labor h · 4 equipment h');
+    const day = within(container.querySelector('.dg-day'));
+    expect(container.querySelector('.dg-ribbon').textContent).toBe('Tom Reed');
+    expect(day.getByText('Time Card: Shift 1')).toBeTruthy();
+    expect(day.getByText('Submitted')).toBeTruthy();
+    expect(day.getByRole('link', { name: 'View' }).getAttribute('href')).toBe('/card/c1');
+    expect(day.getByRole('link', { name: 'View Daily Report' }).getAttribute('href'))
+      .toBe('/reports/daily-report?job=226436&from=2026-12-08&to=2026-12-08&foreman=Tom+Reed');
+    expect(day.getByText('No Safety data available')).toBeTruthy();
+    // No crew / sign-off meta line in the digest (C19).
+    expect(container.querySelector('.dg-meta')).toBeNull();
   });
 
-  it('steps to the previous and next job', async () => {
+  it('cost code section shows the metrics box and notes (C9)', prodOn([
+    { id: 'cc1', job_number: '226436', card_id: 'c1', code: '511300.01.410', description: 'CLEARING & GRUBBING', unit: 'ACR', quantity: 2, labor_hours: 10, equipment_hours: 19, work_date: '2026-12-08', internal_note: 'Cleared an stacked brush', inspector_note: 'Looks good' },
+  ], async () => {
+    const { container } = show('/digest?d=2026-12-08&job=226436', <Digest />, '/digest');
+    await screen.findByText('Cost Code 511300.01.410: CLEARING & GRUBBING');
+    const box = container.querySelector('.dg-metrics');
+    expect([...box.querySelectorAll('small')].map((s) => s.textContent)).toEqual(['total cost', 'production quantity', 'labor hours', 'equipment hours']);
+    expect(box.textContent).toContain('2.00 ACR');
+    expect(box.textContent).toContain('10.0 hrs');
+    expect(screen.getByText('Cleared an stacked brush')).toBeTruthy();
+    expect(screen.getByText('INSPECTOR NOTE:')).toBeTruthy();
+  }));
+
+  it('Cost Code Options toggles a metric at once and keeps it (C11)', prodOn([
+    { id: 'cc1', job_number: '226436', card_id: 'c1', code: '100', description: 'Surface', unit: 'TON', quantity: 5, labor_hours: 4, equipment_hours: 1, work_date: '2026-12-08' },
+  ], async () => {
+    const { container } = show('/digest?d=2026-12-08&job=226436', <Digest />, '/digest');
+    await screen.findByText('Cost Code 100: Surface');
+    fireEvent.click(screen.getByRole('button', { name: 'Cost Code Options' }));
+    const panel = screen.getByRole('complementary', { name: 'Cost Code Options' });
+    expect(within(panel).getByRole('button', { name: 'Supplies' }).disabled).toBe(true);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Labor Cost' }));
+    expect(container.querySelector('.dg-m-labor_cost')).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem('hj:digest-cc-options'))).toContain('labor_cost');
+  }));
+
+  it('Previous / Next Job sit in the footer and hide at the ends (A11)', async () => {
     show('/digest?d=2026-12-08&job=229900', <Digest />, '/digest');
     await screen.findByText('Ann Cole');
-    await waitFor(() => expect(screen.getByRole('button', { name: '← Previous Job' }).disabled).toBe(false));
-    expect(screen.getByRole('button', { name: 'Next Job →' }).disabled).toBe(true);
+    await waitFor(() => expect(screen.getByRole('button', { name: '← Previous Job' })).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Next Job →' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '← Previous Job' }));
     expect(where()).toContain('job=226436');
   });
 
-  it('+ ADD DIARY appends an entry to the chosen card', async () => {
+  it('More ▾ holds Digest PDF, Print and Email summary (A13)', async () => {
     show('/digest?d=2026-12-08&job=226436', <Digest />, '/digest');
     await screen.findByText('Paved lane 1');
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    for (const m of ['Digest PDF', 'Print', 'Email summary']) expect(screen.getByRole('menuitem', { name: m })).toBeTruthy();
+  });
+
+  it('Select Job modal pages, sorts and picks with OK (A4)', async () => {
+    show('/digest?d=2026-12-08&job=229900', <Digest />, '/digest');
+    fireEvent.click(screen.getByRole('button', { name: 'Change job' }));
+    const dlg = await screen.findByRole('dialog', { name: 'Select Job' });
+    await within(dlg).findByText('US 60 Resurfacing');
+    expect(within(dlg).getByText('Showing 1 to 1 of 1 entries')).toBeTruthy();
+    expect(within(dlg).getByRole('button', { name: /OK/ }).disabled).toBe(true);
+    fireEvent.click(within(dlg).getByText('US 60 Resurfacing'));
+    fireEvent.click(within(dlg).getByRole('button', { name: /OK/ }));
+    expect(where()).toContain('job=226436');
+    expect(screen.queryByRole('dialog', { name: 'Select Job' })).toBeNull();
+  });
+
+  it('Foreman menu → Select Foreman filters Active vs All and sets ?foreman (A6, A7)', async () => {
+    data.employee = [
+      { id: 'e1', employee_no: '42980', first_name: 'Tom', last_name: 'Reed', active: true, is_foreman: true },
+      { id: 'e2', employee_no: '6333', first_name: 'Old', last_name: 'Hand', active: false, is_foreman: true },
+    ];
+    try {
+      show('/digest?d=2026-12-08&job=226436', <Digest />, '/digest');
+      fireEvent.click(screen.getByRole('button', { name: 'Change foreman' }));
+      expect(screen.getByRole('menuitem', { name: 'All Foremen' })).toBeTruthy();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Select Foreman' }));
+      const dlg = await screen.findByRole('dialog', { name: 'Select Foreman' });
+      await within(dlg).findByText('Showing 1 to 1 of 1 entries');
+      fireEvent.click(within(dlg).getByRole('radio', { name: 'All Foreman' }));
+      expect(within(dlg).getByText('Showing 1 to 2 of 2 entries')).toBeTruthy();
+      fireEvent.change(within(dlg).getByRole('searchbox', { name: 'Search' }), { target: { value: '429' } });
+      fireEvent.doubleClick(within(dlg).getByText('Reed'));
+      expect(where()).toContain('foreman=Tom+Reed');
+    } finally { delete data.employee; }
+  });
+
+  it('start date calendar picks a day (A8)', async () => {
+    show('/digest?d=2026-12-08&job=226436', <Digest />, '/digest');
+    fireEvent.click(screen.getByRole('button', { name: 'Change start date' }));
+    expect(screen.getByRole('button', { name: '2026-12-08' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: '2026-12-07' }));
+    expect(where()).toContain('d=2026-12-07');
+  });
+
+  it('+ ADD DIARY on a card with a diary opens Edit Diary prefilled and saves the formatted text (D1-D7)', async () => {
+    show('/digest?d=2026-12-08&job=226436&foreman=Tom%20Reed', <Digest />, '/digest');
+    await screen.findByText('Paved lane 1');
     fireEvent.click(screen.getByRole('button', { name: /ADD DIARY/ }));
-    const dlg = await screen.findByRole('dialog');
-    await within(dlg).findByRole('combobox', { name: 'Time card' });
-    fireEvent.change(within(dlg).getByRole('textbox', { name: 'Diary entry' }), { target: { value: 'Rain at 2 pm' } });
-    fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
+    const dlg = await screen.findByRole('dialog', { name: 'Edit Diary' });
+    await waitFor(() => expect(within(dlg).getByRole('textbox', { name: 'Notes' }).value).toBe('Old note'));
+    expect(within(dlg).getByText('8/7500 characters')).toBeTruthy();
+    expect(within(dlg).getByText('No tags selected')).toBeTruthy();
+    fireEvent.change(within(dlg).getByRole('textbox', { name: 'Working conditions' }), { target: { value: 'Sunny, 40F' } });
+    expect(within(dlg).getByText('10/200 characters')).toBeTruthy();
+    fireEvent.click(within(dlg).getByRole('button', { name: 'SUBMIT' }));
     await waitFor(() => expect(fake.db.calls.some((c) => c.table === 'time_card' && c.ops.some((o) => o[0] === 'update'))).toBe(true));
     const up = fake.db.calls.find((c) => c.table === 'time_card' && c.ops.some((o) => o[0] === 'update'));
-    expect(up.ops.find((o) => o[0] === 'update')[1]).toEqual({ diary: 'Old note\n\nRain at 2 pm' });
+    expect(up.ops.find((o) => o[0] === 'update')[1]).toEqual({ diary: 'Working conditions: Sunny, 40F\n\nOld note' });
+  });
+
+  it('Add Diary with no card for the foreman links to Start a card and keeps SUBMIT off (D3)', async () => {
+    show('/digest?d=2026-12-08&job=226436&foreman=Nobody%20Here', <Digest />, '/digest');
+    fireEvent.click(screen.getByRole('button', { name: /ADD DIARY/ }));
+    const dlg = await screen.findByRole('dialog', { name: 'Add Diary' });
+    await within(dlg).findByText(/No time card for this foreman, job and date yet/);
+    expect(within(dlg).getByRole('link', { name: 'Start a card' }).getAttribute('href')).toContain('/new?job=226436');
+    fireEvent.change(within(dlg).getByRole('textbox', { name: 'Notes' }), { target: { value: 'x' } });
+    expect(within(dlg).getByRole('button', { name: 'SUBMIT' }).disabled).toBe(true);
   });
 });
 

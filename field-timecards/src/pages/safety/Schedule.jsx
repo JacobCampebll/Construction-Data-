@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import MiniCalendar from '../../components/hj/MiniCalendar.jsx';
 import { useNavigate } from 'react-router-dom';
 import { db, must, friendly } from '../../lib/supabase.js';
 import { today as todayFn, addDays } from '../../lib/dates.js';
@@ -191,33 +192,6 @@ export default function Schedule({ me }) {
           onClose={() => setAdding(false)} onSaved={() => { setAdding(false); saved.reload(); }} />
       )}
     </SafetyPage>
-  );
-}
-
-function MiniCalendar({ month, today, week, onMonth, onPick }) {
-  const weeks = monthGrid(month);
-  return (
-    <section className="panel sf-mini" aria-label="Month">
-      <div className="sf-mini-head">
-        <button type="button" aria-label="Previous month" onClick={() => onMonth(addMonths(month, -1))}>←</button>
-        <b>{monthLabel(month)}</b>
-        <button type="button" aria-label="Next month" onClick={() => onMonth(addMonths(month, 1))}>→</button>
-      </div>
-      <table className="sf-mini-cal">
-        <thead><tr>{DAY_SHORT.map((d) => <th key={d}>{d}</th>)}</tr></thead>
-        <tbody>
-          {weeks.map((w) => (
-            <tr key={w[0]} className={w[0] === week[0] ? 'sel' : ''}>
-              {w.map((d) => (
-                <td key={d} className={`${d === today ? 'today' : ''}${d.slice(0, 7) !== month.slice(0, 7) ? ' out' : ''}`.trim()}>
-                  <button type="button" onClick={() => onPick(d)} aria-label={d}>{Number(d.slice(8))}</button>
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
   );
 }
 
