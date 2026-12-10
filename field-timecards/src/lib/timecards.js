@@ -1,5 +1,6 @@
 // Pure helpers for the Time Cards workspace. No database calls here.
 import { parse, addDays, today as todayFn } from './dates.js';
+import { personName } from './people.js';
 
 const DAY_LONG = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 const DAY_SHORT = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
@@ -108,26 +109,38 @@ export function quantityLabel(col) {
  * Workflow events on a card, newest first. Built from the card's own
  * submitted/approved/rejected/payroll fields.
  */
-export function cardTimeline(card) {
+export function cardTimeline(card, names = {}) {
   if (!card) return [];
+  const n = (w) => personName(w, names);
   const ev = [];
   if (card.sent_to_payroll_at) ev.push({ kind: 'sent', icon: 'dollar', text: 'Sent to Payroll', at: card.sent_to_payroll_at });
-  if (card.approved_at && card.approved_by) ev.push({ kind: 'approved', icon: 'check', text: `Approved by ${card.approved_by}`, at: card.approved_at });
-  if (card.rejected_at && card.rejected_by) ev.push({ kind: 'rejected', icon: 'x', text: `Rejected by ${card.rejected_by}`, at: card.rejected_at, note: card.reject_reason || '' });
-  if (card.submitted_at && card.submitted_by) ev.push({ kind: 'submitted', icon: 'plane', text: `Submitted by ${card.submitted_by}`, at: card.submitted_at });
-  if (card.created_at) ev.push({ kind: 'created', icon: 'plus', text: `Created${card.created_by ? ` by ${card.created_by}` : ''}`, at: card.created_at });
+  if (card.approved_at && card.approved_by) ev.push({ kind: 'approved', icon: 'check', text: `Approved by ${n(card.approved_by)}`, at: card.approved_at });
+  if (card.rejected_at && card.rejected_by) ev.push({ kind: 'rejected', icon: 'x', text: `Rejected by ${n(card.rejected_by)}`, at: card.rejected_at, note: card.reject_reason || '' });
+  if (card.submitted_at && card.submitted_by) ev.push({ kind: 'submitted', icon: 'plane', text: `Submitted by ${n(card.submitted_by)}`, at: card.submitted_at });
+  if (card.created_at) ev.push({ kind: 'created', icon: 'plus', text: `Created${card.created_by ? ` by ${n(card.created_by)}` : ''}`, at: card.created_at });
   return ev.sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 
-// Status lines for the card header: the events that still apply to its current status.
-export function headerStatusLines(card) {
+/*
+ * Status lines for the card header, HeavyJob style: the events ARE the status.
+ * Approved card: "Approved by Name" then "Submitted by Name"; sent card leads with
+ * "Sent to Payroll"; a draft shows a single "Pending" line. Always at least one line.
+ */
+export function headerStatusLines(card, names = {}) {
+  if (!card) return [];
+  if (card.status === 'draft') return [{ kind: 'pending', status: 'draft', text: STATUS_LINE.draft, at: null }];
   const f = statusFlags(card.status);
-  return cardTimeline(card).filter((e) => (
+  const kindStatus = { sent: 'sent_to_payroll', approved: 'approved', submitted: 'submitted', rejected: 'rejected' };
+  const lines = cardTimeline(card, names).filter((e) => (
     (e.kind === 'sent' && f.sent)
     || (e.kind === 'approved' && f.approved)
-    || (e.kind === 'submitted' && f.submitted)
+    || (e.kind === 'submitted' && f.submitted && !f.sent)
     || (e.kind === 'rejected' && f.rejected)
-  ));
+  )).map((e) => ({ ...e, status: kindStatus[e.kind] }));
+  if (!lines.length || lines[0].status !== card.status) {
+    lines.unshift({ kind: card.status, status: card.status, text: STATUS_LINE[card.status] || card.status, at: null });
+  }
+  return lines;
 }
 
 // Default list range: two weeks for the office, 45 days for a foreman's own cards.

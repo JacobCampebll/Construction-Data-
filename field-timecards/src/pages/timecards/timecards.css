@@ -196,3 +196,18 @@ a.hj-menu-item { text-decoration: none; }
 .tc-tl-time { color: var(--muted); font-size: var(--fs-small); }
 .tc-contact { display: flex; gap: .7rem; align-items: flex-start; font-size: var(--fs-grid); }
 .tc-contact a { display: inline-flex; align-items: center; gap: .25rem; min-height: 24px; }
+
+/* Header status lines: "Approved by Name  Monday, December 7, 2026 at 6:35 AM" */
+.tc-status-lines .tc-status-when { color: var(--muted); margin-left: .6rem; }
+.tc-status-stage .hj-icon { color: var(--good); }
+.tc-head-meta { flex-wrap: wrap; }
+.tc-stage-btn { white-space: nowrap; }
+
+/* Read-only card (submitted, approved, sent): values read as plain bold text, like HeavyJob's grid. */
+.tc-readonly input:disabled, .tc-readonly select:disabled, .tc-readonly textarea:disabled {
+  border: 0; background: transparent; appearance: none; -webkit-appearance: none;
+  color: var(--ink-strong); font-weight: 700; text-align: center; padding: 0; box-shadow: none; opacity: 1;
+  -webkit-text-fill-color: var(--ink-strong); cursor: default;
+}
+.tc-readonly textarea:disabled { text-align: left; resize: none; font-weight: 400; }
+.tc-readonly select:disabled::-ms-expand { display: none; }

@@ -151,15 +151,17 @@ describe('Time card: ground conditions and approval stages', () => {
     expect(payload('time_card', 'update')).toEqual({ ground_conditions: 'Wet' });
   });
 
-  it('shows a superintendent the button for their stage only', async () => {
-    const { ApprovalStages } = await import('../CardEdit.jsx');
-    const act = vi.fn(async (fn) => fn());
-    const card = { id: 'c1', status: 'submitted', pm_approved_by: 'pm@x.com', pm_approved_at: '2026-12-10T12:00:00Z' };
-    render(<ApprovalStages card={card} me={{ caps: ['superintendent'], isOffice: true, email: 'sup@x.com' }} busy={false} act={act} reload={() => {}} />);
-    expect(screen.getByText('pm@x.com')).toBeTruthy();
+  it('shows a superintendent the button for their stage only, and done stages as lines', async () => {
+    const { StageLines, StageButtons } = await import('../CardEdit.jsx');
+    const onSet = vi.fn();
+    const card = { id: 'c1', status: 'submitted', pm_approved_by: 'pat.moore@x.com', pm_approved_at: '2026-12-07T11:35:00Z' };
+    const me = { caps: ['superintendent'], isOffice: true, email: 'sup@x.com' };
+    const { container } = render(<div><ul><StageLines card={card} me={me} names={{}} /></ul><StageButtons card={card} me={me} busy={false} onSet={onSet} /></div>);
+    expect(container.textContent).toContain('PM approved by Pat Moore');
+    expect(container.textContent).toContain('Monday, December 7, 2026 at 6:35 AM');
+    expect(container.textContent).not.toMatch(/not yet|@/);
     expect(screen.queryByRole('button', { name: 'PM approve' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Superintendent approve' }));
-    await waitFor(() => expect(writes('time_card', 'update')).toHaveLength(1));
-    expect(payload('time_card', 'update')).toMatchObject({ super_approved_by: 'sup@x.com' });
+    expect(onSet).toHaveBeenCalledWith(expect.objectContaining({ key: 'super' }));
   });
 });
