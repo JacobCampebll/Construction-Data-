@@ -1,6 +1,6 @@
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import { useSession } from '../lib/session.jsx';
-import { REPORT_TREE, findReport, legacyReportPath, reportPath } from '../lib/reportList.js';
+import { REPORT_TREE, findReport, legacyReportPath, reportPath, navLabelOf } from '../lib/reportList.js';
 import ProductionAnalysis from './reports/production.jsx';
 import DailyReport from './reports/daily.jsx';
 import ScheduleVsCards from './reports/schedule.jsx';
@@ -55,18 +55,19 @@ export default function Reports() {
 // Every report, grouped as in the sidebar (also the phone's way in).
 export function ReportIndex({ isOffice }) {
   const visible = (items) => items.filter(([, , office]) => !office || isOffice);
+  // Same groups and menu labels as the sidebar; a single report shows its page title.
   return (
     <div className="page hj-index-page">
       <div className="page-head"><h1>Reports</h1></div>
       <div className="hj-index-grid">
         {REPORT_TREE.map((n) => {
-          const items = visible(n.leaf ? [n.leaf] : n.items);
+          const items = (n.office && !isOffice) ? [] : visible(n.leaf ? [n.leaf] : n.items);
           if (!items.length) return null;
           return (
             <section key={n.group || n.leaf[0]} className="hj-index-group">
               <h2>{n.group || n.leaf[1]}</h2>
               <ul>
-                {items.map(([slug, label]) => <li key={slug}><Link to={reportPath(slug)}>{label}</Link></li>)}
+                {items.map((t) => <li key={t[0]}><Link to={reportPath(t[0])}>{n.leaf ? t[1] : navLabelOf(t)}</Link></li>)}
               </ul>
             </section>
           );

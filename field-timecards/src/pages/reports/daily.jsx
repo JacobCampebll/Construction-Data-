@@ -8,9 +8,9 @@ import { cardTitleDate, interleaveRows, STATUS_LINE } from '../../lib/timecards.
 import { dayLabel } from '../../lib/dates.js';
 import { ErrorNote, PdfReady } from '../../components/ui.jsx';
 import StatusIcon from '../../components/hj/StatusIcon.jsx';
-import { useRows, Loading, n2 } from './kit.jsx';
-import { ReportPage, useReportFilter, useForemen, sec } from './panel.jsx';
-import { toKit } from '../../lib/reportCalc.js';
+import { useRows, Loading, n2, common, PENDING } from './kit.jsx';
+import { fkey } from './detail.jsx';
+import { ReportPage, useReportFilter, useForemen, useKit, sec } from './panel.jsx';
 
 export const DAILY_OPTIONS = [
   ['accounting', 'Use Accounting Codes'],
@@ -26,11 +26,12 @@ const MAX_CARDS = 30;
 const $ = (v) => Number(v || 0).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 
 async function loadDaily(f, isOffice) {
-  let q = db.from('time_card').select('id,status').gte('work_date', f.from).lte('work_date', f.to).neq('status', 'rejected')
+  // Date, Jobs (Active / tags / custom) and Foremen as on every report (common).
+  const q = common(db.from('time_card').select('id,status,job_number'), f, { scope: false }).neq('status', 'rejected')
     .order('work_date').order('job_number').order('foreman_name').limit(500);
-  if (f.job) q = q.eq('job_number', f.job.job_number);
-  if (f.foreman) q = q.ilike('foreman_name', f.foreman);
-  const ids = must(await q).map((c) => c.id);
+  if (q.pending) throw PENDING;
+  const keep = q.keepJobs;
+  const ids = must(await q).filter((c) => !keep || keep.has(c.job_number)).map((c) => c.id);
   const fulls = (await Promise.all(ids.slice(0, MAX_CARDS).map((id) => loadCard(id)))).filter(Boolean);
   const shown = fulls.map((x) => x.card.id);
   const codeIds = [...new Set(fulls.flatMap((x) => x.cols.map((c) => c.cost_code_id)).filter(Boolean))];
@@ -193,9 +194,9 @@ export default function DailyReport({ title = 'Daily Report' }) {
   const { isOffice } = useSession();
   const foremen = useForemen();
   const [v, setV] = useReportFilter({ preset: 'today', value: { options: DAILY_DEFAULTS, eqOrder: 'entered' } });
-  const f = toKit(v);
+  const f = useKit(v);
   const opts = [...(v.options || []), ...(v.eqOrder === 'after' ? ['after'] : [])].filter((o) => o !== 'costs' || isOffice);
-  const st = useRows(() => loadDaily(f, isOffice), [f.from, f.to, f.job?.job_number, f.foreman, isOffice]);
+  const st = useRows(() => loadDaily(f, isOffice), [fkey(f), isOffice]);
   const [off, setOff] = useState(new Set());
   const [pdf, setPdf] = useState(null);
   const [err, setErr] = useState('');
@@ -213,7 +214,7 @@ export default function DailyReport({ title = 'Daily Report' }) {
 
   return (
     <ReportPage
-      title={title} value={v} onApply={setV} onPrint={print} firstVisit="daily-report"
+      title={title} value={v} onApply={setV} onPrint={print} firstVisit="daily-report" templates={false} printTab
       sections={[
         sec.date(), sec.jobs(), sec.foremen(foremen),
         sec.checks('options', 'Options', [...DAILY_OPTIONS, ...(isOffice ? [['costs', 'Show Costs']] : [])]),
@@ -229,7 +230,7 @@ export default function DailyReport({ title = 'Daily Report' }) {
           <>
             <p className="small muted no-print">
               {d.total > d.fulls.length ? `Showing the first ${d.fulls.length} of ${d.total} time cards; narrow the filters to see the rest. ` : `${d.fulls.length} time card${d.fulls.length === 1 ? '' : 's'}. `}
-              The purple Print button makes the daily report PDF of the cards ticked “In PDF”.
+              The Print button makes the daily report PDF of the cards ticked “In PDF”.
             </p>
             {d.fulls.map((full) => (
               <DailyCard

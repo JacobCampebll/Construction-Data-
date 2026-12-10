@@ -28,7 +28,7 @@ describe('buildNav', () => {
     expect(keys).not.toContain('r-costs-by-tag');
     expect(keys).not.toContain('r-job-cost');
     expect(keys).not.toContain('r-tm-report');
-    expect(labels(tree[3].children)).not.toContain('Cost');
+    expect(labels(tree[3].children)).not.toContain('Allen Reports');
   });
 
   it('hides Setup from office users', () => {
@@ -39,15 +39,32 @@ describe('buildNav', () => {
 describe('Reports tree (H1–H3)', () => {
   const reports = node(buildNav({ isOffice: true, isAdmin: true }), 'Reports');
 
-  it('follows HeavyJob order and titles, with Cost at the bottom', () => {
+  // A1/A2: HeavyJob's exact menu labels, then one office-only "Allen Reports" group at the bottom.
+  it('follows HeavyJob menu labels and order, with Allen Reports at the bottom (A1, A2)', () => {
     expect(labels(reports.children)).toEqual([
       'Job Reports', 'Cost Code Reports', 'Daily Report', 'Weekly Reports', 'Time Card Reports',
-      'Signatures', 'Employee Detail', 'Equipment Detail', 'Materials and Subs', 'T&M Report', 'Cost',
+      'Signatures', 'Employee Detail', 'Equipment Detail', 'Materials and Subs', 'Allen Reports',
     ]);
     expect(labels(node(reports.children, 'Job Reports').children)).toEqual(['Production Analysis', 'Job Summary', 'End-Of-Job Review']);
-    expect(labels(node(reports.children, 'Cost Code Reports').children)).toEqual(['Cost Code Summary', 'Cost Code Detail', 'Costs By Tag', 'Quantities By Tag']);
+    expect(labels(node(reports.children, 'Cost Code Reports').children)).toEqual(['Summary', 'Detail', 'Costs By Tag', 'Quantities By Tag']);
     expect(labels(node(reports.children, 'Weekly Reports').children)).toEqual(['Weekly', 'Employee Hours', 'Equipment Hours']);
-    expect(labels(node(reports.children, 'Time Card Reports').children)).toEqual(['Time Card Status', 'Time Card History of Changes', 'Schedule vs Cards']);
+    expect(labels(node(reports.children, 'Time Card Reports').children)).toEqual(['Status', 'Time Card History']);
+    expect(labels(node(reports.children, 'Allen Reports').children)).toEqual(['Schedule vs Cards', 'T&M Report', 'Job Cost Detail', 'Cost Per Unit By Cost Code']);
+    // The 17 HeavyJob reports (13 leaves under groups + 4 single reports), in order.
+    const hj = reports.children.filter((n) => n.label !== 'Allen Reports').flatMap((n) => (n.children ? n.children : [n])).map((n) => n.label);
+    expect(hj).toEqual([
+      'Production Analysis', 'Job Summary', 'End-Of-Job Review', 'Summary', 'Detail', 'Costs By Tag', 'Quantities By Tag',
+      'Daily Report', 'Weekly', 'Employee Hours', 'Equipment Hours', 'Status', 'Time Card History',
+      'Signatures', 'Employee Detail', 'Equipment Detail', 'Materials and Subs',
+    ]);
+  });
+
+  it('keeps full page titles for the pages (A1)', () => {
+    expect(findReport('cost-code-summary', true).label).toBe('Cost Code Summary');
+    expect(findReport('quantities-by-tag', true).label).toBe('Quantities By Tag Report');
+    expect(findReport('time-card-history', true).label).toBe('Time Card History of Changes');
+    expect(findReport('weekly', true).label).toBe('Weekly Report');
+    expect(findReport('cost-code-summary', true).navLabel).toBe('Summary');
   });
 
   it('gives every report its own route', () => {
@@ -59,10 +76,12 @@ describe('Reports tree (H1–H3)', () => {
 
   it('keeps office-only reports from foremen', () => {
     expect(findReport('costs-by-tag', false)).toBeNull();
-    expect(findReport('quantities-by-tag', false).label).toBe('Quantities By Tag');
-    expect(findReport('schedule-vs-cards', true).group).toBe('Time Card Reports');
+    expect(findReport('quantities-by-tag', false).label).toBe('Quantities By Tag Report');
+    expect(findReport('schedule-vs-cards', true).group).toBe('Allen Reports');
+    expect(findReport('schedule-vs-cards', false)).toBeNull();
     expect(reportsFor(false).some((r) => r.office)).toBe(false);
-    expect(REPORT_TREE.at(-1).group).toBe('Cost');
+    expect(REPORT_TREE.at(-1).group).toBe('Allen Reports');
+    expect(REPORT_TREE.at(-1).office).toBe(true);
   });
 
   it('sends old ?r= links to the new routes', () => {
@@ -122,6 +141,12 @@ describe('locate', () => {
     ['/reports/daily-report', '', ['Reports', 'Daily Report']],
     ['/reports/production-analysis', '?job=1', ['Reports', 'Production Analysis']],
     ['/reports', '', ['Reports']],
+    // A3: HeavyJob keeps the group only for Cost Code Reports and Weekly Reports.
+    ['/reports/job-summary', '', ['Reports', 'Job Summary']],
+    ['/reports/cost-code-summary', '', ['Reports', 'Cost Code Reports', 'Cost Code Summary']],
+    ['/reports/employee-hours', '', ['Reports', 'Weekly Reports', 'Employee Hours']],
+    ['/reports/time-card-status', '', ['Reports', 'Time Card Status']],
+    ['/reports/job-cost', '', ['Reports', 'Job Cost Detail']],
     ['/change-orders/abc', '', ['Project Controls', 'Change Orders']],
     ['/card/123', '', ['Time Cards', 'Time Card']],
     ['/schedule-jobs', '', ['Setup', 'Schedule Jobs']],

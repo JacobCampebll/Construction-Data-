@@ -38,7 +38,17 @@ describe('AppShell', () => {
   it('marks a report route in the Reports tree', () => {
     shell('/reports/production-analysis');
     expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ReportsProduction Analysis');
-    expect(document.querySelector('.hj-sidebar .is-active').textContent).toBe('Production Analysis');
+    expect(document.querySelector('.hj-sidebar .is-active').textContent).toBe('» Production Analysis');
+    expect(document.querySelector('.hj-sidebar .is-active .hj-nav-label').textContent).toBe('Production Analysis');
+  });
+
+  it('shows HeavyJob menu labels and the full title in the breadcrumb (A1, A3, A4)', () => {
+    shell('/reports/cost-code-summary');
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('ReportsCost Code ReportsCost Code Summary');
+    const active = document.querySelector('.hj-sidebar .is-active');
+    expect(active.textContent).toBe('» Summary');
+    // The active report's group opens on load.
+    expect(screen.getByRole('button', { name: /Cost Code Reports/ }).getAttribute('aria-expanded')).toBe('true');
   });
 
   it('opens the avatar menu with name, role and Sign out', () => {

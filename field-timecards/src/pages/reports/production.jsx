@@ -5,8 +5,8 @@ import DataGrid from '../../components/hj/DataGrid.jsx';
 import Icon from '../../components/hj/Icon.jsx';
 import { common, fetchAll, useRows, Loading, n2 } from './kit.jsx';
 import { fkey, ProductionDetail } from './detail.jsx';
-import { ReportPage, useReportFilter, useForemen, sec, summarize } from './panel.jsx';
-import { toKit, productionSummary, varianceByJob, parseList } from '../../lib/reportCalc.js';
+import { ReportPage, useReportFilter, useForemen, useKit, sec, summarize } from './panel.jsx';
+import { productionSummary, varianceByJob, parseList } from '../../lib/reportCalc.js';
 
 // Evenly spaced axis ticks covering lo..hi, including zero.
 export function axisTicks(lo, hi, count = 4) {
@@ -144,7 +144,7 @@ export default function ProductionAnalysis({ title = 'Production Analysis Report
   const [v, setV] = useReportFilter({ preset: 'last7' });
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const f = toKit(v);
+  const f = useKit(v);
   const st = useRows(async () => {
     const prod = await fetchAll(() => common(db.from('v_production').select('*'), f, { codeCol: 'code' }).order('work_date'));
     const jobs = [...new Set(prod.map((r) => r.job_number))];
@@ -176,7 +176,7 @@ export default function ProductionAnalysis({ title = 'Production Analysis Report
 
   return (
     <ReportPage
-      title={title} value={v} onApply={setV} open={open} onOpenChange={setOpen} strip={strip}
+      title={title} value={v} onApply={setV} open={open} onOpenChange={setOpen} strip={strip} templates={false}
       titleRow={(
         <div className="hj-page-title-row">
           <h1>{title}</h1>
@@ -190,9 +190,10 @@ export default function ProductionAnalysis({ title = 'Production Analysis Report
         <VarianceChart data={chart} />
         <p className="small muted">Expected = actual quantity × budgeted hours per unit. Performance factor = expected ÷ actual labor hours (above 1 is better than budget). Budgets come from Setup → Cost Codes.</p>
         <DataGrid
-          columns={PRODUCTION_COLUMNS} rows={shown} rowKey="id" totalsToggle exportName={`production_analysis_${f.from}_${f.to}`}
-          exportLabel="DOWNLOAD" emptyText="No production for these filters." className="hj-report-grid" rightTools rowGroups
-          paging={shown.length > 300 ? { pageSize: 100, sizes: [50, 100, 500] } : false}
+          variant="hjReport" columns={PRODUCTION_COLUMNS} rows={shown} rowKey="id" totalsToggle exportName={`production_analysis_${f.from}_${f.to}`}
+          pdfTitle={title} emptyText="No production for these filters." className="hj-report-grid" rowGroups
+          initialSort={[{ key: 'job_number', dir: 'asc' }, { key: 'code', dir: 'asc' }]}
+          paging={shown.length > 1000 ? { pageSize: 500, sizes: [100, 500, 1000] } : false}
         />
         <details className="hj-report-more">
           <summary>Detail by day</summary>

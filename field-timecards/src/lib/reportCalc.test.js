@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   parseList, toKit, dateList, productionSummary, varianceByJob, weeklyTable, sortPeople, signaturePivot,
-  mergeMatSubs, mixedUnits, revisedSincePayroll, costCodeSummary,
+  mergeMatSubs, mixedUnits, revisedSincePayroll, costCodeSummary, activeJobNumbers, jobListOf,
 } from './reportCalc.js';
 
 describe('filters', () => {
@@ -14,6 +14,43 @@ describe('filters', () => {
     const v = { date: { preset: 'last7', from: '2026-12-01', to: '2026-12-07' }, jobs: 'custom', job: { job_number: '226436' }, foremen: 'custom', foreman: 'Tom Reed', codes: 'custom', codeText: '5721, 5722' };
     expect(toKit(v)).toMatchObject({ from: '2026-12-01', to: '2026-12-07', job: { job_number: '226436' }, foreman: 'Tom Reed', codes: ['5721', '5722'], scope: 'active' });
     expect(toKit({ ...v, jobs: 'all', foremen: 'all', codes: 'all' })).toMatchObject({ job: null, foreman: '', codes: [] });
+  });
+
+  it('Jobs: Active / By Job Tags / Custom (A7)', () => {
+    const d = { date: { from: 'a', to: 'b' } };
+    // Active waits for the list, then filters to it.
+    expect(toKit({ ...d, jobs: 'active' })).toMatchObject({ pending: true, job: null });
+    expect(toKit({ ...d, jobs: 'active' }, { activeJobs: ['1', '2'] })).toMatchObject({ jobs: ['1', '2'], jobsActive: true });
+    expect(toKit({ ...d, jobs: 'active' }, { activeJobs: ['1'] }).pending).toBeUndefined();
+    // Custom: one job stays a single job; several become a list.
+    expect(toKit({ ...d, jobs: 'custom', jobList: [{ job_number: '9' }] })).toMatchObject({ job: { job_number: '9' } });
+    expect(toKit({ ...d, jobs: 'custom', jobList: [{ job_number: '9' }, { job_number: '10' }] })).toMatchObject({ job: null, jobs: ['9', '10'] });
+    expect(jobListOf({ job: { job_number: '5' } })).toEqual([{ job_number: '5' }]);
+    // By Job Tags resolves through job_tag; a tag with no jobs matches nothing.
+    expect(toKit({ ...d, jobs: 'tags', jobTags: ['T1'] })).toMatchObject({ pending: true });
+    expect(toKit({ ...d, jobs: 'tags', jobTags: ['T1'] }, { tagJobs: ['7'] }).jobs).toEqual(['7']);
+    expect(toKit({ ...d, jobs: 'tags', jobTags: ['T1'] }, { tagJobs: [] }).jobs).toEqual(['(none)']);
+    // All (reports without a Jobs section) adds nothing.
+    expect(toKit({ ...d, jobs: 'all' }).jobs).toBeUndefined();
+  });
+
+  it('Foremen Custom checklist and Cost Code tags (A9, A11)', () => {
+    expect(toKit({ foremen: 'custom', foremenList: ['A', 'B'] })).toMatchObject({ foremen: ['A', 'B'], foreman: '' });
+    expect(toKit({ foremen: 'custom', foreman: 'Tom' })).toMatchObject({ foreman: 'Tom' });
+    expect(toKit({ codes: 'tags', codeTags: ['C'] }, { tagCodes: ['5721'] }).codes).toEqual(['5721']);
+    expect(toKit({ codes: 'tags', codeTags: ['C'] }).pending).toBe(true);
+  });
+
+  it('FB-A7: Active jobs are unfinished, recently scheduled or have an active cost code', () => {
+    const jobs = [
+      { job_number: '100', completion_date: null, last_scheduled: null },
+      { job_number: '200', completion_date: '2026-01-01', last_scheduled: '2026-11-01' },
+      { job_number: '300', completion_date: '2026-01-01', last_scheduled: '2026-01-01' },
+      { job_number: '400', completion_date: '2027-03-01', last_scheduled: null },
+      { job_number: '500', completion_date: '2025-06-30', last_scheduled: null },
+    ];
+    expect(activeJobNumbers(jobs, ['500', '600'], '2026-12-10')).toEqual(['100', '200', '400', '500', '600']);
+    expect(activeJobNumbers([], [], '2026-12-10')).toEqual([]);
   });
 
   it('lists the days of a range, capped', () => {

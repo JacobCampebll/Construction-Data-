@@ -38,15 +38,39 @@ export function compareValues(a, b) {
   return text(a).localeCompare(text(b), undefined, { numeric: true, sensitivity: 'base' });
 }
 
+// A sort is one { key, dir } or a list of them (HeavyJob's ↑1 ↑2 ↓3: Shift+click adds a key).
+export const sortList = (sort) => (Array.isArray(sort) ? sort : sort?.key ? [sort] : []).filter((s) => s?.key);
+
 export function sortRows(rows, columns, sort) {
-  if (!sort?.key) return rows;
-  const col = columns.find((c) => c.key === sort.key);
-  if (!col) return rows;
-  const dir = sort.dir === 'desc' ? -1 : 1;
+  const keys = sortList(sort)
+    .map((s) => ({ col: columns.find((c) => c.key === s.key), dir: s.dir === 'desc' ? -1 : 1 }))
+    .filter((s) => s.col);
+  if (!keys.length) return rows;
   return rows
     .map((r, i) => [r, i])
-    .sort(([a, ia], [b, ib]) => compareValues(cellValue(col, a), cellValue(col, b)) * dir || ia - ib)
+    .sort(([a, ia], [b, ib]) => {
+      for (const { col, dir } of keys) {
+        const c = compareValues(cellValue(col, a), cellValue(col, b)) * dir;
+        if (c) return c;
+      }
+      return ia - ib;
+    })
     .map(([r]) => r);
+}
+
+// Click: sort by that column alone (asc → desc → off). Shift+click: add it as the next key,
+// or flip / drop it when it is already in the list.
+export function nextSort(sort, key, add = false) {
+  const list = sortList(sort);
+  const at = list.findIndex((s) => s.key === key);
+  if (!add) {
+    const cur = list.length === 1 && at === 0 ? list[0] : null;
+    if (!cur) return [{ key, dir: 'asc' }];
+    return cur.dir === 'asc' ? [{ key, dir: 'desc' }] : [];
+  }
+  if (at < 0) return [...list, { key, dir: 'asc' }];
+  if (list[at].dir === 'asc') return list.map((s, i) => (i === at ? { key, dir: 'desc' } : s));
+  return list.filter((_, i) => i !== at);
 }
 
 export const FILTER_OPS = {
@@ -114,6 +138,44 @@ export function groupRows(rows, columns, keys = []) {
   return [...map.values()].map((g) => ({ ...g, sums: computeTotals(g.rows, columns) }));
 }
 
+/*
+ * Nested row groups: one level per key, each { path, col, value, label, rows, sums, children }.
+ * path is unique per group at every level (used to fold / unfold).
+ */
+export function groupTree(rows, columns, keys = [], parent = '') {
+  const [first, ...rest] = keys;
+  const col = columns.find((c) => c.key === first);
+  if (!col) return null;
+  const map = new Map();
+  for (const r of rows) {
+    const v = text(cellValue(col, r));
+    if (!map.has(v)) map.set(v, []);
+    map.get(v).push(r);
+  }
+  return [...map.entries()].map(([value, list]) => {
+    const path = `${parent}\u0002${first}\u0001${value}`;
+    const label = col.groupLabel ? col.groupLabel(list[0]) : value;
+    return { path, col, value, label, rows: list, sums: computeTotals(list, columns), children: rest.length ? groupTree(list, columns, rest, path) : null };
+  });
+}
+
+// Every group path in a tree (Collapse All folds them all).
+export function groupPaths(tree) {
+  const out = [];
+  const walk = (gs) => { for (const g of gs || []) { out.push(g.path); walk(g.children); } };
+  walk(tree);
+  return out;
+}
+
+// Visible rows as tab-separated text (the copy button).
+export function toTsv(rows, columns) {
+  const clean = (v) => text(v).replace(/[\t\r\n]+/g, ' ');
+  return [columns.map((c) => clean(c.label)).join('\t'), ...rows.map((r) => columns.map((c) => clean(c.csv ? c.csv(r) : cellValue(c, r))).join('\t'))].join('\n');
+}
+
+const isDateCol = (c) => Boolean(c.date) || c.key === 'work_date';
+const opsFor = (c) => (c.filterOps ? FILTER_OPS[c.filterOps] : c.num ? [FILTER_OPS.text[0], ...FILTER_OPS.number] : FILTER_OPS.text);
+
 export function paginate(rows, page, size) {
   const pages = Math.max(1, Math.ceil(rows.length / size));
   const p = Math.min(Math.max(1, page), pages);
@@ -144,13 +206,17 @@ export default function DataGrid({
   paging = false, emptyText = 'Nothing to display', toolbar, toolbarRight, hideToolbar = false,
   initialSort, className = '', chooserLabel = 'Show/Hide Columns', keepTest = false, toolbarEnd, hiddenKeys, onHiddenKeys, rightTools = false, rowGroups = false,
   selectable = false, selected: selectedProp, onSelect, groupBy, onShown, isSelectable, onRowClick, groupHint = 'Drag here to set row groups',
-  chooserModal = false, exportFile,
+  chooserModal = false, exportFile, variant, initialGroups, rowDetail, pdfTitle, pdfSubtitle,
 }) {
+  // variant="hjReport": HeavyJob's report grid (A12–A17): a right-aligned toolbar
+  // (Show Totals · Expand All · Collapse All · export menu · copy · Search), header funnels,
+  // multi-sort with order numbers, nested row groups and an always-visible search box.
+  const hj = variant === 'hjReport';
   const [hideTest] = useHideTestData();
   const allRows = rows;
   // "Hide test data" (user menu) leaves sample rows out of every grid.
   rows = useMemo(() => (keepTest ? allRows : withoutTest(allRows, hideTest)), [allRows, keepTest, hideTest]);
-  const [sort, setSort] = useState(initialSort || null);
+  const [sort, setSort] = useState(() => sortList(initialSort));
   const [filters, setFilters] = useState({});
   const [ops, setOps] = useState({});
   const [opMenu, setOpMenu] = useState('');
@@ -164,19 +230,41 @@ export default function DataGrid({
   };
   const [showTotals, setShowTotals] = useState(Boolean(totals));
   const [chooser, setChooser] = useState(false);
+  const [exportMenu, setExportMenu] = useState(false);
+  const [toast, setToast] = useState('');
   const [size, setSize] = useState(paging ? paging.pageSize || 10 : 0);
   const [page, setPage] = useState(1);
   const [selState, setSelState] = useState([]);
   const selected = selectedProp || selState;
   const setSelected = (ids) => { if (!selectedProp) setSelState(ids); onSelect?.(ids); };
   const chooserRef = useRef();
+  const exportRef = useRef();
+  const opRef = useRef();
+  const modalChooser = chooserModal || hj;
 
   useEffect(() => {
-    if (!chooser || chooserModal) return undefined;
+    if (!chooser || modalChooser) return undefined;
     const close = (e) => { if (chooserRef.current && !chooserRef.current.contains(e.target)) setChooser(false); };
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
-  }, [chooser]);
+  }, [chooser]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!exportMenu) return undefined;
+    const close = (e) => { if (exportRef.current && !exportRef.current.contains(e.target)) setExportMenu(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [exportMenu]);
+  useEffect(() => {
+    if (!hj || !opMenu) return undefined;
+    const close = (e) => { if (opRef.current && !opRef.current.contains(e.target)) setOpMenu(''); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [hj, opMenu]);
+  useEffect(() => {
+    if (!toast) return undefined;
+    const t = setTimeout(() => setToast(''), 2500);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   const visible = columns.filter((c) => !hidden.has(c.key));
   const shown = useMemo(
@@ -186,25 +274,29 @@ export default function DataGrid({
   useEffect(() => { setPage(1); }, [filters, ops, search, size, rows.length]);
   // Short lists show every row: the "Show N entries" / Search row and the pager
   // only appear once a list reaches PAGING_MIN rows.
-  const [groupKeys, setGroupKeys] = useState([]);
+  const [groupKeys, setGroupKeys] = useState(() => (initialGroups || []).filter((k) => columns.some((c) => c.key === k)));
   const [folded, setFolded] = useState(() => new Set());
   const fold = (k) => setFolded((f) => { const n = new Set(f); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const [dragOver, setDragOver] = useState(false);
-  const groups = groupBy ? groupRows(shown, columns, [groupBy]) : rowGroups ? groupRows(shown, columns, groupKeys) : null;
+  const [openDetails, setOpenDetails] = useState(() => new Set());
+  // hjReport grids nest one level per grouped column; other grids keep the flat "a › b" groups.
+  const tree = !groupBy && rowGroups && hj && groupKeys.length ? groupTree(shown, columns, groupKeys) : null;
+  const groups = tree ? null : groupBy ? groupRows(shown, columns, [groupBy]) : rowGroups ? groupRows(shown, columns, groupKeys) : null;
+  const grouped = Boolean(tree || groups);
   useEffect(() => { onShown?.(shown); }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
   const addGroup = (k) => k && setGroupKeys((g) => (g.includes(k) ? g : [...g, k]));
   // Grouped grids show every row, so groups are never split across pages.
-  const usePaging = !groups && Boolean(paging) && (paging.always || rows.length >= PAGING_MIN);
+  const usePaging = !grouped && Boolean(paging) && (paging.always || rows.length >= PAGING_MIN);
   const pg = usePaging ? paginate(shown, page, size) : null;
   const body = pg ? pg.slice : shown;
   const sums = showTotals ? computeTotals(shown, visible) : null;
   const bands = bandsOf(visible);
   const keyOf = (r, i) => (typeof rowKey === 'function' ? rowKey(r, i) : r?.[rowKey] ?? i);
   const anyFilter = Object.values(filters).some((v) => v && String(v).trim()) || search.trim();
-  const lead = (onDetails ? 1 : 0) + (selectable ? 1 : 0);
+  const lead = (onDetails ? 1 : 0) + (selectable ? 1 : 0) + (rowDetail ? 1 : 0);
   const canPick = (r) => !isSelectable || isSelectable(r);
   const selSet = new Set(selected);
-  const pageIds = (groups ? shown : body).filter(canPick).map((r, i) => keyOf(r, i));
+  const pageIds = (grouped ? shown : body).filter(canPick).map((r, i) => keyOf(r, i));
   const allOn = pageIds.length > 0 && pageIds.every((id) => selSet.has(id));
   const toggleAll = () => setSelected(allOn ? selected.filter((id) => !pageIds.includes(id)) : [...new Set([...selected, ...pageIds])]);
   const toggleOne = (id) => setSelected(selSet.has(id) ? selected.filter((x) => x !== id) : [...selected, id]);
@@ -214,22 +306,158 @@ export default function DataGrid({
     </td>
   ) : null);
   const hc = paging?.hcss;
+  const hasTotals = columns.some((c) => c.total);
+  const detailIds = rowDetail ? shown.map((r, i) => [keyOf(r, i), r]).filter(([, r]) => rowDetail(r) != null).map(([k]) => k) : [];
+  const canFold = grouped || detailIds.length > 0;
 
-  function clickSort(col) {
+  function clickSort(col, e) {
     if (col.sortable === false) return;
-    setSort((s) => (s?.key !== col.key ? { key: col.key, dir: 'asc' } : s.dir === 'asc' ? { key: col.key, dir: 'desc' } : null));
+    setSort((s) => nextSort(s, col.key, Boolean(hj && e?.shiftKey)));
   }
 
+  const exportCols = () => visible.map((c) => ({ label: c.label, get: (r) => (c.csv ? c.csv(r) : cellValue(c, r)) }));
   function exportCsv() {
-    const cols = visible.map((c) => ({ label: c.label, get: (r) => (c.csv ? c.csv(r) : cellValue(c, r)) }));
-    download(exportFile || `${exportName}.csv`, toCsv(shown, cols));
+    download(exportFile || `${exportName || 'report'}.csv`, toCsv(shown, exportCols()));
   }
+  async function exportPdf() {
+    setExportMenu(false);
+    const { gridPdf } = await import('../../lib/pdf.js');
+    gridPdf?.(pdfTitle || exportName || 'Report', exportCols(), shown, pdfSubtitle || '', `${exportName || 'report'}.pdf`);
+  }
+  async function copyRows() {
+    const tsv = toTsv(shown, visible);
+    try { await navigator.clipboard.writeText(tsv); setToast(`Copied ${shown.length} row${shown.length === 1 ? '' : 's'}`); }
+    catch { setToast('Copy is not available in this browser'); }
+  }
+  const expandAll = () => { setFolded(new Set()); setOpenDetails(new Set(detailIds)); };
+  const collapseAll = () => { setFolded(new Set(tree ? groupPaths(tree) : (groups || []).map((g) => g.key))); setOpenDetails(new Set()); };
 
-  const showToolbar = !hideToolbar && (clearFilters || columnChooser || totalsToggle || exportName || toolbar || toolbarRight || toolbarEnd);
+  const chooserList = (
+    <ul className="hj-chooser-list" aria-label="Columns">
+      {columns.filter((c) => c.chooser !== false).map((c) => (
+        <li key={c.key}>
+          <label className="hj-radio">
+            <input type="checkbox" checked={!hidden.has(c.key)}
+              onChange={() => setHidden((h) => { const n = new Set(h); n.has(c.key) ? n.delete(c.key) : n.add(c.key); return n; })} />{c.label || c.key}
+          </label>
+        </li>
+      ))}
+    </ul>
+  );
+  const chooserModalEl = chooser && modalChooser && (
+    <Modal title={chooserLabel} onClose={() => setChooser(false)} className="hj-chooser-modal">
+      {chooserList}
+      <div className="hj-chooser-foot">
+        <button type="button" className="btn hj-btn outline" onClick={() => setChooser(false)}>Close</button>
+      </div>
+    </Modal>
+  );
+
+  const showToolbar = !hideToolbar && (hj || clearFilters || columnChooser || totalsToggle || exportName || toolbar || toolbarRight || toolbarEnd);
+
+  const hjToolbar = (
+    <div className="hj-grid-toolbar hj-report-tools">
+      {toolbar}
+      {clearFilters && anyFilter && (
+        <button type="button" className="hj-link-btn" onClick={() => { setFilters({}); setOps({}); setSearch(''); }}>
+          <Icon name="funnel" size={12} />Clear Filters
+        </button>
+      )}
+      <span className="hj-grow" />
+      {toolbarRight}
+      {toast && <span className="hj-toast" role="status">{toast}</span>}
+      {totalsToggle && hasTotals && (
+        <button type="button" className={`hj-tool-btn${showTotals ? ' on' : ''}`} aria-pressed={showTotals} onClick={() => setShowTotals((x) => !x)}>
+          <Icon name="menu" size={12} />Show Totals
+        </button>
+      )}
+      <button type="button" className="hj-tool-btn" onClick={expandAll} disabled={!canFold}><Icon name="plus" size={12} />Expand All</button>
+      <button type="button" className="hj-tool-btn" onClick={collapseAll} disabled={!canFold}><Icon name="minus" size={12} />Collapse All</button>
+      <span className="hj-menu-wrap" ref={exportRef}>
+        <button type="button" className="hj-tool-btn icon" aria-label="Export" title="Export" aria-haspopup="menu" aria-expanded={exportMenu} onClick={() => setExportMenu((x) => !x)}>
+          <Icon name="excel" size={13} /><span aria-hidden="true">▾</span>
+        </button>
+        {exportMenu && (
+          <span className="hj-menu right" role="menu">
+            <button type="button" role="menuitem" disabled={!shown.length} onClick={() => { setExportMenu(false); exportCsv(); }}>Export to Excel (.csv)</button>
+            <button type="button" role="menuitem" disabled={!shown.length} onClick={exportPdf}>Export to PDF</button>
+            {columnChooser && <button type="button" role="menuitem" onClick={() => { setExportMenu(false); setChooser(true); }}>{chooserLabel}…</button>}
+          </span>
+        )}
+      </span>
+      <button type="button" className="hj-tool-btn icon" aria-label="Copy rows" title="Copy the rows (paste into Excel)" onClick={copyRows} disabled={!shown.length}>
+        <Icon name="copy" size={13} />
+      </button>
+      <label className="hj-tool-search">
+        <Icon name="search" size={12} />
+        <input type="search" placeholder="Search…" aria-label="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
+      </label>
+      {toolbarEnd}
+      {chooserModalEl}
+    </div>
+  );
+
+  // One group header row, then (unless folded) its sub-groups or rows.
+  const renderTree = (gs, depth) => (gs || []).flatMap((g) => {
+    const isFolded = folded.has(g.path);
+    // The group label spans the leading columns up to the first one that shows a subtotal.
+    let labelSpan = 1;
+    while (labelSpan < visible.length && !(showTotals && visible[labelSpan].key in g.sums)) labelSpan += 1;
+    const head = (
+      <tr key={`g:${g.path}`} className={`hj-group-row depth-${depth}`}>
+        {lead > 0 && <td colSpan={lead} />}
+        {visible.map((c, ci) => (ci > 0 && ci < labelSpan ? null : (
+          <td key={c.key} className={c.num ? 'num' : ''} colSpan={ci === 0 ? labelSpan : undefined}>
+            {ci === 0 ? (
+              <button type="button" className="hj-group-fold" style={{ paddingLeft: `${depth * 1.1}rem` }} aria-expanded={!isFolded} onClick={() => fold(g.path)}>
+                <span aria-hidden="true">{isFolded ? '▸' : '▾'}</span> <b>{g.col.label}: {g.label || '(blank)'} <span className="muted">({g.rows.length})</span></b>
+              </button>
+            )
+              : showTotals && c.key in g.sums ? (c.fmt ? c.fmt(g.sums[c.key]) : fmtTotal(g.sums[c.key])) : ''}
+          </td>
+        )))}
+      </tr>
+    );
+    if (isFolded) return [head];
+    return [head, ...(g.children ? renderTree(g.children, depth + 1) : g.rows.flatMap((r, i) => rowEls(r, i, `${g.path}:`, 'hj-grouped')))];
+  });
+
+  function rowEls(r, i, prefix = '', extra = '') {
+    const k = keyOf(r, i);
+    const detail = rowDetail ? rowDetail(r) : null;
+    const isOpen = detail != null && openDetails.has(k);
+    const out = [(
+      <tr key={`${prefix}${k}`} className={`${extra} ${rowClassName ? rowClassName(r) || '' : ''}${onRowClick ? ' hj-row-link' : ''}`.trim()}
+        onClick={onRowClick ? (e) => { if (!e.target.closest('a,button,input,select,label,textarea')) onRowClick(r); } : undefined}>
+        {rowDetail && (
+          <td className="hj-details-col">
+            {detail != null && (
+              <button type="button" className="hj-row-toggle" aria-expanded={isOpen} aria-label={isOpen ? 'Hide detail' : 'Show detail'}
+                onClick={() => setOpenDetails((s) => { const n = new Set(s); n.has(k) ? n.delete(k) : n.add(k); return n; })}>{isOpen ? '−' : '+'}</button>
+            )}
+          </td>
+        )}
+        {selCell(r, i)}
+        {onDetails && (
+          <td className="hj-details-col">
+            <button type="button" className="hj-details-btn" title={detailsLabel} aria-label={detailsLabel} onClick={() => onDetails(r)}>
+              <Icon name="search" size={13} />
+            </button>
+          </td>
+        )}
+        {visible.map((c) => (
+          <td key={c.key} className={c.num ? 'num' : ''}>{c.render ? c.render(r) : text(cellValue(c, r))}</td>
+        ))}
+      </tr>
+    )];
+    if (isOpen) out.push(<tr key={`${prefix}${k}:detail`} className="hj-row-detail"><td colSpan={lead + visible.length}>{detail}</td></tr>);
+    return out;
+  }
 
   return (
-    <div className={`hj-grid ${className}`}>
-      {showToolbar && (
+    <div className={`hj-grid ${hj ? 'hj-grid-report ' : ''}${className}`}>
+      {showToolbar && hj && hjToolbar}
+      {showToolbar && !hj && (
         <div className={`hj-grid-toolbar${rightTools ? ' right' : ''}`}>
           {rightTools && <span className="hj-grow" />}
           {toolbar}
@@ -243,24 +471,8 @@ export default function DataGrid({
               <button type="button" className="hj-link-btn" aria-expanded={chooser} onClick={() => setChooser((x) => !x)}>
                 <Icon name="columns" size={12} />{chooserLabel}
               </button>
-              {chooser && chooserModal && (
-                <Modal title={chooserLabel} onClose={() => setChooser(false)} className="hj-chooser-modal">
-                  <ul className="hj-chooser-list" aria-label="Columns">
-                    {columns.filter((c) => c.chooser !== false).map((c) => (
-                      <li key={c.key}>
-                        <label className="hj-radio">
-                          <input type="checkbox" checked={!hidden.has(c.key)}
-                            onChange={() => setHidden((h) => { const n = new Set(h); n.has(c.key) ? n.delete(c.key) : n.add(c.key); return n; })} />{c.label || c.key}
-                        </label>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="hj-chooser-foot">
-                    <button type="button" className="btn hj-btn outline" onClick={() => setChooser(false)}>Close</button>
-                  </div>
-                </Modal>
-              )}
-              {chooser && !chooserModal && (
+              {chooserModalEl}
+              {chooser && !modalChooser && (
                 <div className="hj-chooser-menu" role="menu">
                   {columns.map((c) => (
                     <label key={c.key} className="hj-radio">
@@ -297,7 +509,7 @@ export default function DataGrid({
           onDragLeave={() => setDragOver(false)}
           onDrop={(e) => { e.preventDefault(); setDragOver(false); addGroup(e.dataTransfer.getData('text/hj-col')); }}
         >
-          <Icon name="menu" size={12} />
+          {!hj && <Icon name="menu" size={12} />}
           {groupKeys.length === 0 && <span className="hj-group-hint">{groupHint}</span>}
           {groupKeys.map((k) => {
             const c = columns.find((x) => x.key === k);
@@ -322,9 +534,11 @@ export default function DataGrid({
             </select>
             {hc ? 'records' : 'entries'}
           </label>
-          <label className="hj-dt-search">{hc ? 'Search:' : 'Search'}
-            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search" />
-          </label>
+          {!hj && (
+            <label className="hj-dt-search">{hc ? 'Search:' : 'Search'}
+              <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search" />
+            </label>
+          )}
         </div>
       )}
 
@@ -340,27 +554,61 @@ export default function DataGrid({
               </tr>
             )}
             <tr>
+              {rowDetail && <th className="hj-details-col" aria-label="Detail" />}
               {selectable && (
                 <th className="hj-select-col"><input type="checkbox" aria-label="Select all rows on this page" checked={allOn} onChange={toggleAll} /></th>
               )}
               {onDetails && <th className="hj-details-col" aria-label={detailsLabel} />}
               {visible.map((c) => {
-                const dir = sort?.key === c.key ? sort.dir : null;
+                const list = sort;
+                const at = list.findIndex((s) => s.key === c.key);
+                const dir = at >= 0 ? list[at].dir : null;
+                const filtered = Boolean(filters[c.key] && String(filters[c.key]).trim());
+                const canFilter = hj && filterRow && c.filterable !== false;
                 return (
                   <th
                     key={c.key}
                     className={`${c.num ? 'num' : ''} ${c.sortable === false ? '' : 'sortable'}`}
                     style={c.width ? { width: c.width } : undefined}
-                    aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : undefined}
-                    onClick={() => clickSort(c)}
+                    title={c.title || (hj && c.sortable !== false ? 'Click to sort; Shift+click to add a sort' : undefined)}
+                    aria-sort={at === 0 ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}
+                    onClick={(e) => clickSort(c, e)}
                     draggable={rowGroups && !c.num ? true : undefined}
                     onDragStart={rowGroups && !c.num ? (e) => e.dataTransfer.setData('text/hj-col', c.key) : undefined}
                   >
                     <span className="hj-th">
                       {c.label}
-                      {c.sortable !== false && (
+                      {hj ? (dir && (
+                        <span className={`hj-sort ${dir}`} aria-label={`sorted ${dir === 'asc' ? 'ascending' : 'descending'}${list.length > 1 ? `, order ${at + 1}` : ''}`}>
+                          {dir === 'asc' ? '↑' : '↓'}{at + 1}
+                        </span>
+                      )) : c.sortable !== false && (
                         <span className={`hj-sort ${dir || ''}`} aria-hidden="true">
                           {dir === 'asc' ? '▲' : dir === 'desc' ? '▼' : '⇅'}
+                        </span>
+                      )}
+                      {canFilter && (
+                        <span className="hj-th-funnel-wrap" ref={opMenu === c.key ? opRef : undefined}>
+                          <button type="button" className={`hj-th-funnel${filtered ? ' on' : ''}`} aria-label={`Filter options for ${c.label}`} aria-expanded={opMenu === c.key}
+                            onClick={(e) => { e.stopPropagation(); setOpMenu(opMenu === c.key ? '' : c.key); }}>
+                            <Icon name="funnel" size={10} />
+                          </button>
+                          {opMenu === c.key && (
+                            <span className="hj-op-menu" role="menu" onClick={(e) => e.stopPropagation()}>
+                              {opsFor(c).map(([k, label, sym]) => {
+                                const cur = (ops[c.key] || defaultOp(c)) === k;
+                                return (
+                                  <button key={k} type="button" role="menuitemradio" aria-checked={cur} className={cur ? 'on' : ''}
+                                    onClick={() => { setOps((x) => ({ ...x, [c.key]: k })); setOpMenu(''); }}>
+                                    <b>{sym}</b> {label}
+                                  </button>
+                                );
+                              })}
+                              <button type="button" role="menuitem" onClick={() => { setFilters((f) => ({ ...f, [c.key]: '' })); setOps((x) => { const n = { ...x }; delete n[c.key]; return n; }); setOpMenu(''); }}>
+                                <b>×</b> Clear
+                              </button>
+                            </span>
+                          )}
                         </span>
                       )}
                     </span>
@@ -373,7 +621,18 @@ export default function DataGrid({
                 {lead > 0 && <th colSpan={lead} />}
                 {visible.map((c) => (
                   <th key={c.key}>
-                    {c.filterable === false ? null : (
+                    {c.filterable === false ? null : hj ? (
+                      <span className="hj-col-filter">
+                        <Icon name="search" size={10} />
+                        <input
+                          aria-label={`Filter ${c.label}`}
+                          value={filters[c.key] || ''}
+                          onChange={(e) => setFilters((f) => ({ ...f, [c.key]: e.target.value }))}
+                        />
+                        {isDateCol(c) && <DateFilter label={c.label} value={filters[c.key] || ''}
+                          onPick={(d) => { setFilters((f) => ({ ...f, [c.key]: d })); setOps((x) => ({ ...x, [c.key]: 'equals' })); }} />}
+                      </span>
+                    ) : (
                       <span className="hj-col-filter">
                         {c.filterOps ? (
                           <OpButton col={c} op={ops[c.key] || defaultOp(c)} open={opMenu === c.key}
@@ -394,6 +653,7 @@ export default function DataGrid({
             )}
           </thead>
           <tbody>
+            {!loading && tree && renderTree(tree, 0)}
             {!loading && groups && groups.map((g) => [
               <tr key={`g:${g.key}`} className="hj-group-row">
                 {lead > 0 && <td colSpan={lead} />}
@@ -404,34 +664,13 @@ export default function DataGrid({
                         <span aria-hidden="true">{folded.has(g.key) ? '▸' : '▾'}</span> <b>{g.values.join(' › ') || '(blank)'} <span className="muted">({g.rows.length})</span></b>
                       </button>
                     )
-                      : c.key in g.sums ? (c.fmt ? c.fmt(g.sums[c.key]) : fmtTotal(g.sums[c.key])) : ''}
+                      : (!hj || showTotals) && c.key in g.sums ? (c.fmt ? c.fmt(g.sums[c.key]) : fmtTotal(g.sums[c.key])) : ''}
                   </td>
                 ))}
               </tr>,
-              ...(folded.has(g.key) ? [] : g.rows).map((r, i) => (
-                <tr key={`${g.key}:${keyOf(r, i)}`} className={`hj-grouped ${rowClassName ? rowClassName(r) || '' : ''}`}>
-                  {selCell(r, i)}
-                  {onDetails && <td className="hj-details-col"><button type="button" className="hj-details-btn" title={detailsLabel} aria-label={detailsLabel} onClick={() => onDetails(r)}><Icon name="search" size={13} /></button></td>}
-                  {visible.map((c) => <td key={c.key} className={c.num ? 'num' : ''}>{c.render ? c.render(r) : text(cellValue(c, r))}</td>)}
-                </tr>
-              )),
+              ...(folded.has(g.key) ? [] : g.rows).flatMap((r, i) => rowEls(r, i, `${g.key}:`, 'hj-grouped')),
             ])}
-            {!loading && !groups && body.map((r, i) => (
-              <tr key={keyOf(r, i)} className={`${rowClassName ? rowClassName(r) || '' : ''}${onRowClick ? ' hj-row-link' : ''}`.trim()}
-                onClick={onRowClick ? (e) => { if (!e.target.closest('a,button,input,select,label,textarea')) onRowClick(r); } : undefined}>
-                {selCell(r, i)}
-                {onDetails && (
-                  <td className="hj-details-col">
-                    <button type="button" className="hj-details-btn" title={detailsLabel} aria-label={detailsLabel} onClick={() => onDetails(r)}>
-                      <Icon name="search" size={13} />
-                    </button>
-                  </td>
-                )}
-                {visible.map((c) => (
-                  <td key={c.key} className={c.num ? 'num' : ''}>{c.render ? c.render(r) : text(cellValue(c, r))}</td>
-                ))}
-              </tr>
-            ))}
+            {!loading && !grouped && body.flatMap((r, i) => rowEls(r, i))}
           </tbody>
           {sums && !loading && shown.length > 0 && (
             <tfoot>
@@ -481,6 +720,21 @@ export default function DataGrid({
         </div>
       )}
     </div>
+  );
+}
+
+// The 📅 button in a date column's filter cell: picks one date (equals).
+function DateFilter({ label, value, onPick }) {
+  const ref = useRef();
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
+  return (
+    <span className="hj-date-filter">
+      <button type="button" className="hj-date-cal" aria-label={`Pick a date for ${label}`}
+        onClick={(e) => { e.stopPropagation(); try { ref.current?.showPicker?.(); } catch { ref.current?.focus(); } }}>
+        <Icon name="calendar" size={10} />
+      </button>
+      <input ref={ref} type="date" tabIndex={-1} aria-label={`${label} date`} className="hj-date-filter-input" value={iso} onChange={(e) => onPick(e.target.value)} />
+    </span>
   );
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
 import { today as todayFn, addDays, weekStartOf, parse, fmt } from '../../lib/dates.js';
 
@@ -60,19 +60,25 @@ export const RADIO_ACTIVE_TAGS_CUSTOM = [['active', 'Active'], ['tags', 'By Job 
  * tabs: [[key, label]] under the header; tab + onTab pick one.
  * live: every change applies at once (no Apply button), as on HCSS Outstanding Items.
  * onClear: adds a Clear button at the bottom; it returns the cleared value.
+ * onPrint: adds HeavyJob's print tab under the funnel handle (Daily / Weekly reports).
+ * Radio sections: renderTags(draft, set) for the 'tags' option; after(draft, set) under the radios.
+ * Date sections: one row [preset][from][cal] - [to][cal]; stacked: preset on its own row.
  */
 export default function FilterPanel({
   sections = [], value = {}, onApply, open: openProp, onOpenChange, defaultOpen = false,
   title = 'Filters', variant = 'default', weekStart = 1, today, inline = false, onClose, backLabel, canApply,
-  header = false, tabs, tab, onTab, live = false, onClear,
+  header = false, tabs, tab, onTab, live = false, onClear, onPrint,
 }) {
   const [openState, setOpenState] = useState(defaultOpen || inline);
   const open = openProp ?? openState;
   const setOpen = (v) => { if (openProp == null) setOpenState(v); onOpenChange?.(v); };
-  const [draft, setDraft] = useState(value);
+  const [draft, setDraftState] = useState(value);
+  // Latest draft, so two fields set in one handler both stick.
+  const draftRef = useRef(value);
+  const setDraft = (d) => { draftRef.current = d; setDraftState(d); };
   useEffect(() => { if (open || live) setDraft(value); }, [open, live ? value : null]); // eslint-disable-line react-hooks/exhaustive-deps
   const setField = (k, v) => {
-    const next = { ...draft, [k]: v };
+    const next = { ...draftRef.current, [k]: v };
     setDraft(next);
     if (live) onApply?.(next);
   };
@@ -140,10 +146,29 @@ export default function FilterPanel({
       >
         <Icon name={open && header ? 'minus' : 'funnel'} size={16} />
       </button>
+      {onPrint && (
+        <button type="button" className={`hj-print-handle no-print ${open ? 'is-open' : ''}`} aria-label="Print report" title="Print" onClick={onPrint}>
+          <Icon name="print" size={15} />
+        </button>
+      )}
       <aside className={`hj-filter-panel ${variant === 'report' ? 'report' : ''} ${open ? 'is-open' : ''}`} aria-label={title} aria-hidden={!open}>
         {body}
       </aside>
     </>
+  );
+}
+
+// A date box (MM/DD/YYYY in US browsers) with HeavyJob's calendar button beside it.
+export function DateBox({ label, value, onChange }) {
+  const ref = useRef();
+  return (
+    <span className="hj-date-box">
+      <input ref={ref} type="date" aria-label={label} placeholder="MM/DD/YYYY" value={value || ''} onChange={(e) => onChange(e.target.value)} />
+      <button type="button" className="hj-date-cal" aria-label={`Pick ${label} date`} tabIndex={-1}
+        onClick={() => { try { ref.current?.showPicker?.(); } catch { ref.current?.focus(); } }}>
+        <Icon name="calendar" size={12} />
+      </button>
+    </span>
   );
 }
 
@@ -152,18 +177,19 @@ function SectionBody({ section: s, draft, setField, weekStart, today }) {
   if (s.type === 'date') {
     const d = v || { preset: 'thisPayWeek', ...presetRange('thisPayWeek', today, weekStart) };
     const pick = (preset) => setField(s.key, { preset, ...(presetRange(preset, today, weekStart) || { from: d.from, to: d.to }) });
+    // HeavyJob: [Last 7 Days ▾] [12/04/2026 📅] - [12/10/2026 📅] on one row; the weekly
+    // reports put the preset on its own full-width row (stacked).
     return (
-      <>
+      <div className={`hj-date-row ${s.stacked ? 'stacked' : ''}`}>
         <select aria-label={`${s.label} range`} value={d.preset} onChange={(e) => pick(e.target.value)}>
           {(s.presets || DATE_PRESETS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
-        {/* HeavyJob: [date][cal] - [date][cal], no From/To labels. */}
         <div className="hj-date-pair">
-          <input type="date" aria-label="From" placeholder="MM/DD/YYYY" value={d.from || ''} onChange={(e) => setField(s.key, { ...d, preset: 'custom', from: e.target.value })} />
+          <DateBox label="From" value={d.from} onChange={(x) => setField(s.key, { ...d, preset: 'custom', from: x })} />
           <span className="hj-date-dash" aria-hidden="true">-</span>
-          <input type="date" aria-label="To" placeholder="MM/DD/YYYY" value={d.to || ''} onChange={(e) => setField(s.key, { ...d, preset: 'custom', to: e.target.value })} />
+          <DateBox label="To" value={d.to} onChange={(x) => setField(s.key, { ...d, preset: 'custom', to: x })} />
         </div>
-      </>
+      </div>
     );
   }
   if (s.type === 'radio') {
@@ -180,6 +206,7 @@ function SectionBody({ section: s, draft, setField, weekStart, today }) {
         </div>
         {cur === 'custom' && s.renderCustom && <div className="hj-filter-custom">{s.renderCustom(draft, setField)}</div>}
         {cur === 'tags' && s.renderTags && <div className="hj-filter-custom">{s.renderTags(draft, setField)}</div>}
+        {s.after && <div className="hj-filter-after">{s.after(draft, setField)}</div>}
       </>
     );
   }

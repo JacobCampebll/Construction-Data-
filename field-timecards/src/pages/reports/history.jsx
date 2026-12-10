@@ -6,10 +6,10 @@ import { presetRange } from '../../components/hj/FilterPanel.jsx';
 import ReportSheet from '../../components/hj/ReportSheet.jsx';
 import StatusIcon from '../../components/hj/StatusIcon.jsx';
 import { JobPicker } from '../../components/ui.jsx';
-import { common, fetchAll, useRows, Loading, Stats, ResultTable, cardLink } from './kit.jsx';
+import { common, fetchAll, useRows, Loading, ResultTable, cardLink } from './kit.jsx';
 import { CardHistory, fkey } from './detail.jsx';
-import { ReportPage, useReportFilter, useForemen, sec } from './panel.jsx';
-import { toKit, revisedSincePayroll } from '../../lib/reportCalc.js';
+import { ReportPage, useReportFilter, useForemen, useKit, sec } from './panel.jsx';
+import { revisedSincePayroll } from '../../lib/reportCalc.js';
 import { STATUS_LINE } from '../../lib/timecards.js';
 import { personName } from '../../lib/people.js';
 
@@ -166,7 +166,7 @@ export function TimeCardHistory({ title = 'Time Card History of Changes' }) {
 export function TimeCardStatus({ title = 'Time Card Status' }) {
   const foremen = useForemen();
   const [v, setV] = useReportFilter({ preset: 'last7', value: { options: [] } });
-  const f = { ...toKit(v), scope: 'all' };
+  const f = { ...useKit(v), scope: 'all' };
   const revisedOnly = (v.options || []).includes('revised');
   const st = useRows(() => fetchAll(() => common(db.from('v_card_summary').select('*'), f)
     .order('work_date', { ascending: false }).order('job_number').order('foreman_name')), [fkey(f)]);
@@ -183,15 +183,14 @@ export function TimeCardStatus({ title = 'Time Card Status' }) {
     { key: 'sent_to_payroll_at', label: 'Sent to Payroll', show: (r) => when(r.sent_to_payroll_at), csv: (r) => r.sent_to_payroll_at },
     { key: 'revised', label: 'Revised Since Payroll', get: (r) => (revisedSincePayroll(r) ? 'Yes' : ''), show: (r) => (revisedSincePayroll(r) ? <span className="tag warn" title={`Changed ${niceTime(r.updated_at)}`}>Revised</span> : '') },
   ];
-  const by = (s) => rows.filter((r) => r.status === s).length;
   return (
     <ReportPage
       title={title} value={v} onApply={setV} firstVisit="time-card-status"
       sections={[sec.date(), sec.jobs(), sec.foremen(foremen), sec.checks('options', 'Options', [['revised', 'Only time cards revised since being sent to payroll']])]}
     >
       <Loading st={st}>
-        <Stats items={[['Time cards', rows.length], ['Pending', by('draft')], ['Submitted', by('submitted')], ['Approved', by('approved')], ['Sent to Payroll', by('sent_to_payroll')], ['Rejected', by('rejected')]]} />
-        <ResultTable rows={rows} columns={columns} groupBy={(r) => niceDate(r.work_date)} name={`time_card_status_${f.from}_${f.to}`} empty={revisedOnly ? 'No time cards changed after they were sent to payroll.' : undefined} />
+        <ResultTable rows={rows} columns={columns} initialGroups={['work_date']} title="Time Card Status"
+          initialSort={[{ key: 'work_date', dir: 'desc' }, { key: 'job', dir: 'asc' }, { key: 'foreman_name', dir: 'asc' }]} name={`time_card_status_${f.from}_${f.to}`} empty={revisedOnly ? 'No time cards changed after they were sent to payroll.' : undefined} />
       </Loading>
     </ReportPage>
   );

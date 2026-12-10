@@ -8,18 +8,85 @@ export function parseList(text) {
   return String(text || '').split(/[,;\n]+/).map((s) => s.trim()).filter(Boolean);
 }
 
-// FilterPanel value -> the filters the report queries take (see common() in reports/kit.jsx).
-export function toKit(v = {}) {
-  return {
+/*
+ * FilterPanel value -> the filters the report queries take (see common() in reports/kit.jsx).
+ * Jobs: 'active' (default, FB-A7) | 'tags' (By Job Tags) | 'custom' (one or more jobs) | 'all'
+ * (reports with no Jobs section). ctx carries the lists the page has looked up:
+ *   ctx.activeJobs: job numbers from activeJobNumbers(); ctx.tagJobs: job numbers carrying the
+ *   picked job tags; ctx.tagCodes: cost codes carrying the picked cost code tags.
+ * While a list is still loading it is undefined and the filter waits (pending: true).
+ */
+export function jobListOf(v = {}) {
+  const list = Array.isArray(v.jobList) ? v.jobList.filter((j) => j?.job_number) : [];
+  if (list.length) return list;
+  return v.job?.job_number ? [v.job] : [];
+}
+
+export function toKit(v = {}, ctx = {}) {
+  const mode = v.jobs || 'all';
+  let job = null;
+  let jobs;
+  let pending = false;
+  if (mode === 'custom') {
+    const list = jobListOf(v);
+    if (list.length === 1) job = list[0];
+    else if (list.length > 1) jobs = list.map((j) => j.job_number);
+  } else if (mode === 'active') {
+    if (ctx.activeJobs) { jobs = ctx.activeJobs; } else pending = true;
+  } else if (mode === 'tags') {
+    if (!(v.jobTags || []).length) jobs = undefined;
+    else if (ctx.tagJobs) jobs = ctx.tagJobs.length ? ctx.tagJobs : ['(none)'];
+    else pending = true;
+  }
+  const foremenList = Array.isArray(v.foremenList) ? v.foremenList.filter(Boolean) : [];
+  let codes = [];
+  if (v.codes === 'custom') codes = parseList(v.codeText);
+  else if (v.codes === 'tags' && (v.codeTags || []).length) {
+    if (ctx.tagCodes) codes = ctx.tagCodes.length ? ctx.tagCodes : ['(none)'];
+    else pending = true;
+  }
+  const out = {
     from: v.date?.from,
     to: v.date?.to,
-    job: v.jobs === 'custom' && v.job?.job_number ? v.job : null,
-    foreman: v.foremen === 'custom' ? v.foreman || '' : '',
-    codes: v.codes === 'custom' ? parseList(v.codeText) : [],
+    job,
+    foreman: v.foremen === 'custom' && !foremenList.length ? v.foreman || '' : '',
+    codes,
     scope: v.scope || 'active',
     text: '',
     tag: v.tag || '',
   };
+  if (jobs) { out.jobs = jobs; if (mode === 'active') out.jobsActive = true; }
+  if (v.foremen === 'custom' && foremenList.length) out.foremen = foremenList;
+  if (pending) out.pending = true;
+  return out;
+}
+
+const isoDay = (d) => {
+  if (!d) return null;
+  if (/^\d{4}-\d{2}-\d{2}/.test(String(d))) return String(d).slice(0, 10);
+  const t = new Date(d);
+  return Number.isNaN(t.getTime()) ? null : t.toISOString().slice(0, 10);
+};
+
+/*
+ * FB-A7: v_jobs has no status, so a job is Active when it is not finished
+ * (completion_date blank or today or later), or it was on the crew schedule in the
+ * last 90 days, or it has any active cost code. Sorted, unique job numbers.
+ * jobs: v_jobs rows { job_number, completion_date, last_scheduled }; codeJobs: job numbers
+ * with an active cost code.
+ */
+export function activeJobNumbers(jobs = [], codeJobs = [], today) {
+  const day = today || new Date().toISOString().slice(0, 10);
+  const since = addDays(day, -90);
+  const out = new Set();
+  for (const j of jobs) {
+    if (!j?.job_number) continue;
+    const done = isoDay(j.completion_date);
+    const sched = isoDay(j.last_scheduled);
+    if (!done || done >= day || (sched && sched >= since)) out.add(j.job_number);
+  }
+  for (const n of codeJobs) if (n) out.add(n);
+  return [...out].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
 }
 
 // Every date from..to (inclusive), at most `max` days.

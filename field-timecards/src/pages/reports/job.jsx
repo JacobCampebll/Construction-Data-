@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { db, must } from '../../lib/supabase.js';
 import { niceDate } from '../../lib/dates.js';
-import { common, fetchAll, useRows, GroupTable, CsvButton, Stats, Loading, n2, sum, rate } from './kit.jsx';
+import { common, fetchAll, useRows, GroupTable, CsvButton, Loading, n2, sum, rate } from './kit.jsx';
 import { fkey } from './detail.jsx';
 import { parseList } from '../../lib/reportCalc.js';
 
@@ -70,12 +70,13 @@ export function JobSummary({ f }) {
       {(
         <Loading st={st}>
           {d && <>
-            <Stats items={[
-              ['Cards', d.cards.length], ['Days worked', new Set(d.cards.map((c) => c.work_date)).size],
-              ['Labor hours', n2(sum(d.cards, 'labor_hours'))], ['Equipment hours', n2(sum(d.cards, 'equipment_hours'))],
-              ['People', byEmp.length], ['Material lines', d.mats.length], ['Sub lines', d.subs.length],
-              d.cards.length && ['First / last day', `${niceDate(d.cards[0].work_date)} – ${niceDate(d.cards[d.cards.length - 1].work_date)}`],
-            ]} />
+            <p className="small muted hj-report-facts">
+              {[`${d.cards.length} cards`, `${new Set(d.cards.map((c) => c.work_date)).size} days worked`,
+                `${n2(sum(d.cards, 'labor_hours'))} labor hrs`, `${n2(sum(d.cards, 'equipment_hours'))} equipment hrs`,
+                `${byEmp.length} people`, `${d.mats.length} material lines`, `${d.subs.length} sub lines`,
+                d.cards.length ? `${niceDate(d.cards[0].work_date)} – ${niceDate(d.cards[d.cards.length - 1].work_date)}` : null,
+              ].filter(Boolean).join(' · ')}
+            </p>
             <div className="row-between"><h3>Production by cost code</h3><CsvButton name={`${name}_cost_codes`} rows={byCode} columns={codeCols} /></div>
             <GroupTable rows={byCode} columns={codeCols} />
             <div className="two-col">
@@ -140,13 +141,14 @@ export function EndOfJob({ f, codes = [] }) {
         <Loading st={st}>
           {d && <>
             {d.mmr && <p className="small muted">{d.mmr.job_name} · {d.mmr.customer} · Superintendent {d.mmr.superintendent}{d.mmr.pm ? ` · PM ${d.mmr.pm}` : ''}{d.mmr.completion_date ? ` · Completion ${niceDate(d.mmr.completion_date)}` : ''} · MMR of {niceDate(d.mmr.report_date)}</p>}
-            <Stats items={[
-              ['Days worked', new Set(live.map((c) => c.work_date)).size],
-              live.length && ['First / last day', `${niceDate(live[0].work_date)} – ${niceDate(live[live.length - 1].work_date)}`],
-              ['Labor hours', n2(sum(live, 'labor_hours'))], ['Equipment hours', n2(sum(live, 'equipment_hours'))],
-              ['Cost codes over budget hours', over.length], ['Rejected cards', d.cards.length - live.length], ['"No" sign-offs', d.signs.length],
-              ['Not yet approved', live.filter((c) => !['approved', 'sent_to_payroll'].includes(c.status)).length],
-            ]} />
+            <p className="small muted hj-report-facts">
+              {[`${new Set(live.map((c) => c.work_date)).size} days worked`,
+                live.length ? `${niceDate(live[0].work_date)} – ${niceDate(live[live.length - 1].work_date)}` : null,
+                `${n2(sum(live, 'labor_hours'))} labor hrs`, `${n2(sum(live, 'equipment_hours'))} equipment hrs`,
+                `${over.length} cost codes over budget hours`, `${d.cards.length - live.length} rejected cards`, `${d.signs.length} "No" sign-offs`,
+                `${live.filter((c) => !['approved', 'sent_to_payroll'].includes(c.status)).length} not yet approved`,
+              ].filter(Boolean).join(' · ')}
+            </p>
             <div className="row-between"><h3>Cost codes: budget against time cards</h3><CsvButton name={`${name}_cost_codes`} rows={d.progress} columns={progCols} /></div>
             <p className="small muted">Budgets are the ones entered in Setup → Cost codes for this job. Actuals are from time cards that are not rejected; hours are labor hours.</p>
             <GroupTable rows={d.progress} columns={progCols} empty="No cost codes with budgets or time on this job yet." />

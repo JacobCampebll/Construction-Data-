@@ -30,6 +30,7 @@ export function deleteTemplate(report, name, storage = local()) {
   const all = { ...loadTemplates(report, storage) };
   delete all[name];
   write(report, all, storage);
+  try { if (storage?.getItem(`hj:tpl-default:${report}`) === name) storage.removeItem?.(`hj:tpl-default:${report}`); } catch { /* private mode */ }
   return all;
 }
 
@@ -41,6 +42,7 @@ export function renameTemplate(report, from, to, storage = local()) {
   const next = {};
   for (const [k, v] of Object.entries(all)) next[k === from ? n : k] = v;
   write(report, next, storage);
+  try { if (storage?.getItem(`hj:tpl-default:${report}`) === from) storage.setItem(`hj:tpl-default:${report}`, n); } catch { /* private mode */ }
   return next;
 }
 
@@ -53,4 +55,25 @@ export function templateValue(saved, today, weekStart = 1) {
     if (r) return { ...saved, date: { ...d, ...r } };
   }
   return saved;
+}
+
+// The user's default template for a report (A5): picked and applied when the report opens.
+// Stored beside the templates in this browser, under hj:tpl-default:<report>.
+const defKey = (report) => `hj:tpl-default:${report}`;
+
+export function defaultTemplate(report, storage = local()) {
+  if (!report || !storage) return '';
+  try {
+    const name = storage.getItem(defKey(report)) || '';
+    return name && name in loadTemplates(report, storage) ? name : '';
+  } catch { return ''; }
+}
+
+// name '' clears the default.
+export function setDefaultTemplate(report, name, storage = local()) {
+  if (!report || !storage) return;
+  try {
+    if (name) storage.setItem(defKey(report), name);
+    else storage.removeItem?.(defKey(report));
+  } catch { /* private mode */ }
 }
