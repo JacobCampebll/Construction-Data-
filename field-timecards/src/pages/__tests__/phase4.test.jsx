@@ -79,6 +79,10 @@ const show = (path, el, route = path.split('?')[0]) => render(
   </MemoryRouter>,
 );
 const where = () => screen.getByTestId('where').textContent;
+const runReport = async () => {
+  fireEvent.click(screen.getByRole('button', { name: /RUN REPORT/ }));
+  return screen.findByTestId('job-view');
+};
 
 beforeEach(() => { fake.db.calls.length = 0; csv.download.mockClear(); });
 
@@ -95,12 +99,37 @@ describe('Dashboard strip (B1–B4)', () => {
     expect(within(strip).getByRole('combobox', { name: 'View' }).value).toBe('total');
     expect(screen.getByRole('link', { name: '+ New card' })).toBeTruthy();
     expect(screen.getByRole('link', { name: "Yesterday's digest" })).toBeTruthy();
-    await within(await screen.findByTestId('job-view')).findByText('KY 9 Widening');
+    // On Demand: nothing until the report runs.
+    expect(screen.getByText('Choose filters and press RUN REPORT')).toBeTruthy();
+    expect(screen.queryByTestId('job-view')).toBeNull();
+    await within(await runReport()).findByText('KY 9 Widening');
+  });
+
+  it('RUN REPORT shows a spinner, then the output and a Last run stamp', async () => {
+    show('/', <Dashboard />);
+    fireEvent.click(screen.getByRole('button', { name: /RUN REPORT/ }));
+    expect(screen.getByRole('button', { name: /Running/ }).disabled).toBe(true);
+    expect(screen.getByRole('status', { name: 'Running report' })).toBeTruthy();
+    const stamp = await screen.findByText(/^Last run /);
+    expect(stamp.textContent).toMatch(/^Last run (Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d+\/\d+ \d+:\d\d (AM|PM) · \d+ jobs?$/);
+    expect(screen.getByRole('button', { name: /RUN REPORT/ }).disabled).toBe(false);
+  });
+
+  it('secondary panels start collapsed with count badges', async () => {
+    show('/', <Dashboard />);
+    const head = screen.getByRole('button', { name: /Needs attention/ });
+    expect(head.getAttribute('aria-expanded')).toBe('false');
+    await waitFor(() => expect(head.textContent).toMatch(/Needs attention2/));
+    expect(screen.queryByText('Waiting for approval', { selector: 'h2' })).toBeNull();
+    fireEvent.click(head);
+    expect(screen.getByText('Waiting for approval', { selector: 'h2' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Diary notes/ }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: /Recent activity/ }).getAttribute('aria-expanded')).toBe('false');
   });
 
   it('SEARCH filters the job view and panels when the report runs', async () => {
     show('/', <Dashboard />);
-    const jobs = await screen.findByTestId('job-view');
+    const jobs = await runReport();
     await within(jobs).findByText('KY 9 Widening');
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: '229900' } });
     expect(within(jobs).getByText('US 60 Resurfacing')).toBeTruthy(); // not applied until RUN REPORT
@@ -112,7 +141,7 @@ describe('Dashboard strip (B1–B4)', () => {
 
   it('JOB TAGS picker limits results to tagged jobs', async () => {
     show('/', <Dashboard />);
-    await within(await screen.findByTestId('job-view')).findByText('KY 9 Widening');
+    await within(await runReport()).findByText('KY 9 Widening');
     fireEvent.click(screen.getByRole('button', { name: /JOB TAGS/ }));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'District 7' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));

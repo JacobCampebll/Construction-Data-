@@ -47,3 +47,22 @@ li.unmatched-row { border-left: 4px solid #f0a530; padding-left: .5rem; backgrou
   .dash-strip .hj-strip-input { width: 100%; }
   .dash-search { width: 100%; }
 }
+
+/* ---------- HeavyJob order: title, RUN REPORT + strip, output, then collapsed panels ---------- */
+.dash-title { align-items: baseline; }
+.dash-title-links { display: flex; gap: 1rem; margin-left: auto; }
+.dash-run-btn[disabled] { opacity: .8; cursor: progress; }
+.dash-stats { margin: 0 0 .7rem; gap: .4rem; }
+.dash-stats .stat { padding: .3rem .6rem; min-width: 0; flex: 1 1 0; }
+.dash-stats .stat b { font-size: 1rem; }
+.dash-output { margin: 0 0 1rem; scroll-margin-top: 4.5rem; }
+.dash-output .hj-empty { min-height: 140px; display: flex; align-items: center; justify-content: center; }
+.dash-output-body { position: relative; }
+.dash-output-busy { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, .7); }
+.dash-stamp { margin: 0 0 .35rem; text-align: right; }
+.dash-collapse { margin: 0 0 .5rem; scroll-margin-top: 4.5rem; }
+.dash-collapse-head { font-size: 1.02rem; border-bottom: 2px solid var(--primary); }
+.dash-collapse-body { padding: .6rem 0 .2rem; }
+@media (max-width: 767.98px) {
+  .dash-stats .stat { flex: 1 1 40%; }
+}

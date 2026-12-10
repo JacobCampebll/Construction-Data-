@@ -115,6 +115,7 @@ describe('Live Allen data (read only)', () => {
 describe('General Diary Notes', () => {
   it('opens the Dashboard with the newest diary notes', async () => {
     show('/', <Dashboard />);
+    fireEvent.click(screen.getByRole('button', { name: /Diary notes/ }));
     const panel = await screen.findByRole('region', { name: 'General diary notes' });
     await within(panel).findByText('Paved lane 1, rain at 2 pm');
     expect(within(panel).getByText('Set forms for box culvert')).toBeTruthy();
