@@ -24,7 +24,7 @@ vi.mock('../../../lib/session.jsx', () => ({ useSession: () => session }));
 vi.mock('../../../lib/pdf.js', () => ({ dailyReportPdf: vi.fn(), showPdf: vi.fn() }));
 
 const { default: Reports } = await import('../../Reports.jsx');
-const { VarianceChart, axisTicks } = await import('../production.jsx');
+const { VarianceChart, axisTicks, chartLayout } = await import('../production.jsx');
 const { initialReportFilter, summarize, matchesPeople, UnitWarning } = await import('../panel.jsx');
 const { historyFilter } = await import('../history.jsx');
 const { approvedStatuses } = await import('../pages.jsx');
@@ -84,17 +84,48 @@ describe('report filters', () => {
 });
 
 describe('variance chart', () => {
-  it('draws a bar per job with rotated labels', () => {
+  it('lays out bars to fill the width, scrolling and rotating only below 44px a band', () => {
+    const one = chartLayout(1, 1366);
+    expect(one.width).toBe(1366);
+    expect(one.rotate).toBe(false);
+    expect(one.scrolls).toBe(false);
+    expect(one.barW).toBe(56);
+    const twelve = chartLayout(12, 1366);
+    expect(twelve.rotate).toBe(false);
+    expect(twelve.scrolls).toBe(false);
+    const many = chartLayout(40, 1366);
+    expect(many.band).toBe(44);
+    expect(many.rotate).toBe(true);
+    expect(many.scrolls).toBe(true);
+    expect(many.width).toBeGreaterThan(1366);
+  });
+
+  it('one job: a centered bar in a full-width plot with both axis titles', () => {
+    const { container } = render(<VarianceChart data={[{ job_number: '226436', job_name: 'US 60', expected: 40, actual: 60, variance: -20 }]} />);
+    const svg = container.querySelector('svg');
+    expect(svg.getAttribute('width')).toBe('100%');
+    const bar = container.querySelector('rect.hj-bar');
+    const [, , vbW] = svg.getAttribute('viewBox').split(' ').map(Number);
+    const cx = Number(bar.getAttribute('x')) + Number(bar.getAttribute('width')) / 2;
+    expect(Math.abs(cx - (78 + (vbW - 78 - 16) / 2))).toBeLessThan(1);
+    expect(screen.getByText('Variance (Expected − Actual hours)')).toBeTruthy();
+    expect(screen.getByText('Jobs')).toBeTruthy();
+    expect(container.querySelector('.hj-bar-label').getAttribute('transform')).toBeNull();
+  });
+
+  it('draws a bar per job with rotated labels when crowded', () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ job_number: `2300${String(i).padStart(2, '0')}`, expected: 30, actual: 25, variance: 5 }));
     const { container } = render(<VarianceChart data={[
       { job_number: '226436', job_name: 'US 60', expected: 40, actual: 50, variance: -10 },
       { job_number: '230001', job_name: 'KY 9', expected: 30, actual: 25, variance: 5 },
+      ...many,
     ]} />);
     const bars = container.querySelectorAll('rect.hj-bar');
-    expect(bars).toHaveLength(2);
+    expect(bars).toHaveLength(32);
     expect(bars[0].getAttribute('class')).toContain('neg');
     expect(bars[1].getAttribute('class')).toContain('pos');
     const labels = [...container.querySelectorAll('.hj-bar-label')];
-    expect(labels.map((l) => l.textContent)).toEqual(['226436', '230001']);
+    expect(labels.slice(0, 2).map((l) => l.textContent)).toEqual(['226436', '230001']);
     expect(labels[0].getAttribute('transform')).toMatch(/^rotate\(-45 /);
     expect(screen.getByText(/Expected − Actual by job/)).toBeTruthy();
   });
