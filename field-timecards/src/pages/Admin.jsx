@@ -306,7 +306,7 @@ export function gridColumns(cfg, refs = {}) {
   const fieldCols = cfg.fields.map((f) => ({ key: f.k, label: f.label, num: f.type === 'num', get: (r) => display(f, r, refs) }));
   const source = {
     key: 'source', label: 'Source', get: (r) => r.source,
-    render: (r) => <span className={`tag ${r.source === 'test' ? 'warn' : ''}`} title={r.synced_at ? `Last synced ${new Date(r.synced_at).toLocaleString()}` : undefined}>{r.source}</span>,
+    render: (r) => <span className={`tag ${r.source === 'test' ? 'warn' : ''}`} title={r.source === 'test' ? 'Sample data' : r.synced_at ? `Last synced ${new Date(r.synced_at).toLocaleString()}` : undefined}>{r.source === 'test' ? 'TEST' : r.source}</span>,
   };
   if (!cfg.grid) return [...fieldCols, source];
   const shown = cfg.grid.map((g) => {
@@ -358,7 +358,7 @@ export function TableAdmin({ name, cfg, readOnly = false, head }) {
       toolbar={cfg.byJob && <input className="hj-inline-input" placeholder="Job number" aria-label="Job number" value={job} onChange={(e) => setJob(e.target.value)} />}
       notes={<>
         {readOnly && <p className="small muted">View only. An admin changes these in Setup → Rates.</p>}
-        <p className="muted small">Rows marked <span className="tag">test</span> are fake sample data. Rows filled by the Viewpoint list sync show <span className="tag">viewpoint</span>; point at the tag to see when it was last synced.</p>
+        <p className="muted small">Sample rows are marked TEST.</p>
       </>}
     >
       {edit && <EditRow name={name} cfg={cfg} row={edit} refs={refs} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); data.reload(); }} />}
@@ -690,7 +690,7 @@ export function Jobs() {
     { key: 'superintendent', label: 'Superintendent' },
     { key: 'pm', label: 'PM' },
     { key: 'last_scheduled', label: 'Last Scheduled', get: (j) => j.last_scheduled || '', render: (j) => (j.last_scheduled ? niceDate(j.last_scheduled) : '') },
-    { key: 'sources', label: 'Sources', get: (j) => [j.in_ils && 'ILS', j.on_monday_report && 'MMR', j.last_scheduled && 'Schedule', j.is_test && 'test'].filter(Boolean).join(' · ') },
+    { key: 'sources', label: 'Sources', get: (j) => [j.in_ils && 'ILS', j.on_monday_report && 'MMR', j.last_scheduled && 'Schedule', j.is_test && 'TEST'].filter(Boolean).join(' · ') },
   ];
   return (
     <SetupList
@@ -715,7 +715,7 @@ export function Jobs() {
           ]}
         />
       )}
-      notes={<p className="muted small">Jobs come from ILS (fabric_job), the Monday Morning Report and the crew schedule, so they are read only here. Active = on the MMR or the crew schedule{tagName ? `; showing jobs tagged ${tagName}` : ''}.</p>}
+      notes={<p className="muted small">Jobs come from Allen's job system, the Monday Morning Report and the crew schedule, so they are read only here. Active = on the MMR or the crew schedule{tagName ? `; showing jobs tagged ${tagName}` : ''}.</p>}
     />
   );
 }

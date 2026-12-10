@@ -183,14 +183,15 @@ describe('Quantities phase grouping', () => {
 });
 
 describe('Integrations and Field Links', () => {
-  it('lists each outside system with status, endpoint and credentials', async () => {
+  it('lists each outside system with status; endpoint and credentials under Technical details', async () => {
     show('/setup/integrations', <IntegrationsHub />);
     const jcjm = screen.getByRole('article', { name: 'Viewpoint Vista: Job master (JCJM)' });
     expect(within(jcjm).getByText('Not connected')).toBeTruthy();
+    expect(within(jcjm).getByText('Technical details (for IT)')).toBeTruthy(); // admin
     expect(within(jcjm).getByText(/JCJM \(job master\)/)).toBeTruthy();
     expect(screen.getByRole('article', { name: 'Microsoft Dynamics 365: Opportunities' }).textContent).toContain('api/data/v9.2/opportunities');
     const motive = screen.getByRole('article', { name: 'Motive (live feed)' });
-    await within(motive).findByText(/2 fleet vehicles, 1 with a Motive vehicle id/);
+    await within(motive).findByText(/2 fleet vehicles, 1 with a Motive vehicle ID/);
     const phases = screen.getByRole('article', { name: /Job cost phases/ });
     expect(within(phases).getByRole('link', { name: 'Import in Setup' }).getAttribute('href')).toBe('/setup/cost-codes');
   });

@@ -386,7 +386,8 @@ describe('Export to Accounting mapping (I17)', () => {
     expect(groups).toEqual(['Pay Classes', 'Labor', 'Fixed Values']);
     expect(within(table).getByText('Accounting Field')).toBeTruthy();
     expect(within(table).getByText('Description (required)')).toBeTruthy();
-    expect(screen.getByText('Advanced JSON')).toBeTruthy();
+    expect(screen.getByText('Developer')).toBeTruthy(); // admins only
+    expect(within(table).queryByText(/\(employee_no\)/)).toBeNull();
   });
 
   it('removing and adding fields saves the same payroll_format shape', async () => {

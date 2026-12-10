@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { db, friendly } from '../lib/supabase.js';
 import { today, addDays, niceTime, niceDate, easternMidnight } from '../lib/dates.js';
-import { describe, changes, TABLE_LABEL } from '../lib/audit.js';
+import { describe, changes, TABLE_LABEL, tableLabel } from '../lib/audit.js';
 import { toCsv, download } from '../lib/csv.js';
 import { JobPicker, ErrorNote } from '../components/ui.jsx';
 import { lookupCards, cardLabel, CardRef } from '../lib/cardLinks.jsx';
 import { Spinner } from '../components/hj/Feedback.jsx';
+import { actorName } from '../lib/people.js';
 
 const PAGE = 200;
 const AREAS = [
@@ -67,7 +68,7 @@ export default function Activity() {
   function csv() {
     download(`activity_${from}_${to}.csv`, toCsv(rows || [], [
       { label: 'When', get: (r) => niceTime(r.at) },
-      { label: 'Who', key: 'actor' },
+      { label: 'Who', get: (r) => actorName(r.actor) },
       { label: 'What', get: describe },
       { label: 'Card', get: cardText },
       { label: 'Change', get: (r) => changes(r).join('; ') },
@@ -100,9 +101,9 @@ export default function Activity() {
                 {rows.map((r) => (
                   <tr key={r.id}>
                     <td className="nowrap">{niceTime(r.at)}</td>
-                    <td>{r.actor}</td>
+                    <td>{actorName(r.actor)}</td>
                     <td>{describe(r)}</td>
-                    <td>{r.card_id ? <CardRef id={r.card_id} card={cards[r.card_id]} text={cardText(r)} /> : <span className="muted">{TABLE_LABEL[r.table_name] ? '' : r.table_name}</span>}</td>
+                    <td>{r.card_id ? <CardRef id={r.card_id} card={cards[r.card_id]} text={cardText(r)} /> : <span className="muted">{TABLE_LABEL[r.table_name] ? '' : tableLabel(r.table_name)}</span>}</td>
                     <td className="small">{changes(r).slice(0, 8).map((c, i) => <div key={i}>{c}</div>)}</td>
                   </tr>
                 ))}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ErrorNote } from '../../components/ui.jsx';
+import { useSession } from '../../lib/session.jsx';
 import Icon from '../../components/hj/Icon.jsx';
 import { useSettings } from '../Admin.jsx';
 import { DEFAULT_COST_FORMAT } from '../../lib/costExport.js';
@@ -90,6 +91,7 @@ function TemplateOptions({ format, setFormat, isCost, onReset }) {
 }
 
 export function MappingEditor({ layout, saved, st }) {
+  const { isAdmin } = useSession() || {};
   const isCost = layout.key === 'cost_export_format';
   const start = saved && typeof saved === 'object' ? saved : layout.fallback;
   const [format, setFormat] = useState(start);
@@ -173,7 +175,7 @@ export function MappingEditor({ layout, saved, st }) {
                       ? <input aria-label={`Fixed value ${index + 1}`} value={col.value ?? ''} onChange={(e) => setCols(updateColumn(cols, index, { value: e.target.value }))} placeholder="Fixed value" />
                       : (
                         <select aria-label={`Field ${index + 1}`} value={col.field} onChange={(e) => setCols(updateColumn(cols, index, { field: e.target.value }))}>
-                          {layout.defs.map((d) => <option key={d.field} value={d.field}>{d.help} ({d.field})</option>)}
+                          {layout.defs.map((d) => <option key={d.field} value={d.field}>{d.help}</option>)}
                         </select>
                       )}
                   </td>
@@ -195,12 +197,14 @@ export function MappingEditor({ layout, saved, st }) {
         <button type="button" className="btn" disabled={!dirty} onClick={() => { setFormat(start); setCols(start.columns || []); setProblem(''); }}>Undo changes</button>
         <button type="button" className="btn primary" onClick={() => save()}>Save</button>
       </div>
+      {isAdmin && (
       <details className="ea-advanced">
-        <summary>Advanced JSON</summary>
+        <summary>Developer</summary>
         <p className="small muted">The saved layout ({layout.key}). Edit and press Use JSON, then Save.</p>
         <textarea className="mono" rows={14} value={json} onChange={(e) => setJson(e.target.value)} aria-label="Advanced JSON" />
         <div className="actions"><button type="button" className="btn" onClick={applyJson}>Use JSON</button></div>
       </details>
+      )}
     </div>
   );
 }

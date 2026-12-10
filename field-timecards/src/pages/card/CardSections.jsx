@@ -6,7 +6,7 @@ import { toCsv, download } from '../../lib/csv.js';
 import { useLoad, ErrorNote } from '../../components/ui.jsx';
 import Icon from '../../components/hj/Icon.jsx';
 import { Spinner } from '../../components/hj/Feedback.jsx';
-import { initials } from '../../lib/people.js';
+import { initials, actorName } from '../../lib/people.js';
 import { cardTimeline } from '../../lib/timecards.js';
 import HistoryTab from './HistoryTab.jsx';
 
@@ -59,7 +59,7 @@ export function ActivitySection({ full }) {
       const rows = must(await db.from('audit_log').select('*').eq('card_id', full.card.id).order('at', { ascending: false }).limit(5000));
       download(`revision_history_${full.card.job_number}_${full.card.work_date}.csv`, toCsv(rows, [
         { label: 'When', get: (r) => niceTime(r.at) },
-        { label: 'Who', key: 'actor' },
+        { label: 'Who', get: (r) => actorName(r.actor) },
         { label: 'What', get: (r) => describe(r) },
         { label: 'Change', get: (r) => changes(r).join('; ') },
       ]));
