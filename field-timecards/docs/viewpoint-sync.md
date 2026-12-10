@@ -150,7 +150,7 @@ Ask IT and the Viewpoint administrator for:
 
 ### Where the settings go
 
-All of these go in Netlify environment variables on the `tacfield` site, never in the repository or the browser bundle:
+All of these go in Netlify environment variables on the `taccon` site (https://taccon.netlify.app), never in the repository or the browser bundle:
 
 | Variable | Secret | Purpose |
 |---|---|---|

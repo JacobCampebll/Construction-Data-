@@ -1,6 +1,8 @@
 # TACCon · The Allen Company Construction
 
-Field time cards, daily reports and job data for The Allen Company. (The app folder and Netlify project are still named `field-timecards` / `tacfield`.)
+Field time cards, daily reports and job data for The Allen Company.
+
+**Live:** https://taccon.netlify.app (Netlify project `taccon`; the app folder is still named `field-timecards`). The old `tacfield.netlify.app` address no longer works.
 
 Daily crew time cards for The Allen Company: hours by employee, equipment and cost code, production quantities, materials (with ILS plant tickets pulled in), diary and photos, crew sign-off, office approval and payroll export.
 
@@ -35,7 +37,7 @@ Every insert, update and delete on a `field` table is written to `field.audit_lo
 | General diary notes (`/diary-notes`) | Everyone | Every card diary in a date range, filtered by job, foreman and words, with Export to Excel and print. The newest notes also open the Dashboard (office) and My cards (foremen). A foreman sees their own cards. |
 | Daily digest PM / Super feed | Office | On the Digest, **PM / Super feed** limits the feed to one PM's or superintendent's jobs, using the names in the job list (Monday Morning Report). The email summary link keeps the choice. |
 | Quantities phase grouping | Office | On Quantities → Details, **Group phases by** cost code prefix, unit or transaction tag. A view only; nothing is saved. |
-| Live Allen data (`/live/ils`, `/live/qc`, `/live/po`, `/live/weather`) | Everyone | Read-only ILS tons to date by phase and mix, QC tests / mix designs / cores per job, purchase orders and plant weather from Allen's other tables. Sources tacfield users cannot read show an access note. See [docs/integrations.md](docs/integrations.md). |
+| Live Allen data (`/live/ils`, `/live/qc`, `/live/po`, `/live/weather`) | Everyone | Read-only ILS tons to date by phase and mix, QC tests / mix designs / cores per job, purchase orders and plant weather from Allen's other tables. Sources TACCon users cannot read show an access note. See [docs/integrations.md](docs/integrations.md). |
 | Field links (`/field-links`) | Everyone | Quick Find Equipment Moves, Plans & Specs, BuildWitt and Motive. Admins set the addresses. |
 | Setup → Integrations | Admin | Every outside system (Vista JCJM, JC contract, PR craft class, HR skills, Vista push, Dynamics, BuildWitt, Minds, telematics, Motive): status, endpoint and the credentials it needs, a CSV column check and a status note. Nothing is connected. |
 
@@ -100,7 +102,7 @@ Foreman pick lists come from the crew schedule. The office can start a card for 
 
 1. **Apply the migrations** to `allen-qc` in order (already applied on 2026-12-08).
 2. **Serve the `field` schema through the API.** Supabase dashboard → Project Settings → Data API → *Exposed schemas*: add `field`. Until this is done the app shows "The database is not serving the field schema yet".
-3. **Auth redirect.** Supabase → Authentication → URL Configuration → *Redirect URLs*: add the Netlify site URL (and `https://deploy-preview-*--<site>.netlify.app/**` for previews).
+3. **Auth redirect.** Supabase → Authentication → URL Configuration → *Redirect URLs*: set *Site URL* to `https://taccon.netlify.app` and add `https://taccon.netlify.app/**` to *Redirect URLs* (and `https://deploy-preview-*--taccon.netlify.app/**` for previews).
 4. **Add users.** Add the first admin by SQL. After that, admins add users under Setup › Users:
    ```sql
    insert into field.app_user (email, display_name, role) values ('first.last@theallen.com', 'First Last', 'admin');

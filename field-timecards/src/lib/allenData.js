@@ -1,7 +1,7 @@
 // Read-only views over Allen data that already sits in the same Supabase project.
 //
 // Nothing here writes, and no grant or policy was changed to make it work. Each source
-// says what a signed-in tacfield user can see today, from a catalog check of grants,
+// says what a signed-in TACCon user can see today, from a catalog check of grants,
 // RLS policies and view options (2026-12-09):
 //   open        RLS policy "true" for authenticated (or a field view): every signed-in user
 //   allen_staff policy / view filter public.qc_is_allen_staff(): only users who signed in
@@ -15,7 +15,7 @@ export const ACCESS_TEXT = {
   blocked: 'Not readable by TACCon users: the table has no read policy for signed-in users. An admin would have to add one; TACCon does not change it.',
 };
 
-// schema 'field' sources are tacfield views over Allen tables; 'public' are Allen's own.
+// schema 'field' sources are TACCon views over Allen tables; 'public' are Allen's own.
 export const ALLEN_SOURCES = {
   plant_tickets: { schema: 'field', table: 'v_plant_tickets', access: 'open', label: 'ILS plant tickets (all Allen jobs)', jobCol: 'job_number' },
   ils_recent: { schema: 'public', table: 'ils_app_recent_tickets', access: 'allen_staff', label: 'ILS tickets, today and yesterday (live feed)', jobCol: 'job_code' },

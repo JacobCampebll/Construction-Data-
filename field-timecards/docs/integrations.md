@@ -2,13 +2,13 @@
 
 ## Live Allen data (Tools → Live Allen Data)
 
-Read-only pages over data that already sits in Allen's Supabase project. tacfield never writes to these tables, and no grant, policy or schema was changed to show them. Each block on the page names its source table and how readable it is.
+Read-only pages over data that already sits in Allen's Supabase project. TACCon never writes to these tables, and no grant, policy or schema was changed to show them. Each block on the page names its source table and how readable it is.
 
 How readable each source is comes from a catalog check of grants, RLS policies and view options on 2026-12-09. It used plain SELECTs on `pg_class`, `pg_policies` and `information_schema` only:
 
-| Page | Source | Readable by tacfield users? |
+| Page | Source | Readable by TACCon users? |
 |---|---|---|
-| Live ILS: tons to date by phase and mix | `field.v_plant_tickets` (tacfield's existing view over `public.fabric_ticket`) | **Yes**, every signed-in tacfield user |
+| Live ILS: tons to date by phase and mix | `field.v_plant_tickets` (TACCon's existing view over `public.fabric_ticket`) | **Yes**, every signed-in TACCon user |
 | Live ILS: today and yesterday feed | `public.ils_app_recent_tickets` | **Only Microsoft sign-ins.** The view filters on `public.qc_is_allen_staff()`, which requires an Azure (Entra) identity on the Allen tenant with an @theallen.com address. Magic-link users get no rows. |
 | (not shown) ILS tons by plant/mix/day | `public.ils_app_mix_daily` | Only Microsoft sign-ins (same filter) |
 | Live QC Data: tests by job | `public.v_volumetric_summary` (security invoker over `volumetric_tests`, `mix_designs`, `locations`, …, all with `true` read policies) | **Yes** |
@@ -21,12 +21,12 @@ How readable each source is comes from a catalog check of grants, RLS policies a
 | Plant Weather: rainouts | `public.rainout` | Only Microsoft sign-ins (`qc_is_allen_staff()` policy) |
 | Integrations → Motive card | `public.tw_vehicles` (fleet list with Motive vehicle ids) | **Yes** |
 | (not shown) Motive tech vehicles | `public.qc_tech_vehicles` | No (service_role / mcp_readonly only) |
-| (not shown) raw ILS tables | `public.fabric_*`, `haydon_ticket`, `nugent_ticket` | No grant for `authenticated`; tacfield already reads them through its own `field.v_*` views |
+| (not shown) raw ILS tables | `public.fabric_*`, `haydon_ticket`, `nugent_ticket` | No grant for `authenticated`; TACCon already reads them through its own `field.v_*` views |
 
 Notes:
 
 - The `public` tables are read with `db.schema('public')`. If the Data API does not serve the `public` schema, each block says so instead of failing.
-- To open the "Microsoft sign-ins only" sources to every tacfield user, the owner of those tables would have to change their policies. tacfield does not do this.
+- To open the "Microsoft sign-ins only" sources to every TACCon user, the owner of those tables would have to change their policies. TACCon does not do this.
 - The PO page shows only the PO header (number, date, vendor, project, CID, ordered by), never amounts, because foremen do not see dollar figures.
 
 ## Outside systems (Setup → Integrations)

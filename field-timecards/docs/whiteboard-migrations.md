@@ -10,17 +10,17 @@ Three migrations, applied on **2026-12-10** to project `knaeexnlyfjgpowihcel` th
 
 Checked after the run: schema `field` has 70 tables, all 27 new ones have RLS enabled and forced, `anon` has no grants on `field`, both guard triggers exist, and the security advisors showed no new issues.
 
-## Do not re-push these (or any tacfield migration)
+## Do not re-push these (or any TACCon migration)
 
 They ran as plain SQL, so `supabase_migrations.schema_migrations` has no rows for `20261213120000`, `20261213120100` or `20261213120200`. The same is true of every earlier file in `supabase/migrations/`: those were applied through the dashboard / API and are recorded under different timestamps. The project also holds about 300 migrations from Allen's other apps that are not in this repo.
 
-So **do not run `supabase db push` from this repo**: it would try to re-run tacfield's whole history. Apply new tacfield migrations the same way (SQL editor or API, one file at a time, in order). If the CLI is ever needed, first mark the files as already applied, for example:
+So **do not run `supabase db push` from this repo**: it would try to re-run TACCon's whole history. Apply new TACCon migrations the same way (SQL editor or API, one file at a time, in order). If the CLI is ever needed, first mark the files as already applied, for example:
 
 ```bash
 supabase migration repair --status applied 20261213120000 20261213120100 20261213120200
 ```
 
-and do the same for the older tacfield files, and check `supabase migration list` shows nothing pending before pushing anything.
+and do the same for the older TACCon files, and check `supabase migration list` shows nothing pending before pushing anything.
 
 All three files:
 
@@ -96,4 +96,4 @@ The existing `time_card.status` values (draft, submitted, approved, rejected, se
 ### Not in these files (on purpose)
 
 - No new values in `app_user.role` (that would mean replacing its check constraint). Capabilities are a separate table instead.
-- Nothing changes Allen's `public` tables or their RLS. `po_orders`, `po_lines` and `plant_weather_daily` stay unreadable to tacfield until their owners decide otherwise.
+- Nothing changes Allen's `public` tables or their RLS. `po_orders`, `po_lines` and `plant_weather_daily` stay unreadable to TACCon until their owners decide otherwise.
