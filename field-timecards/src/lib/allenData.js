@@ -5,13 +5,14 @@
 // RLS policies and view options (2026-12-09):
 //   open        RLS policy "true" for authenticated (or a field view): every signed-in user
 //   allen_staff policy / view filter public.qc_is_allen_staff(): only users who signed in
-//               with Microsoft on the Allen tenant (@theallen.com). Magic-link users get no rows.
+//               with Microsoft on the Allen tenant (@theallen.com). TACCon signs in with Microsoft, so
+//               these show; an old emailed-link session gets no rows until it signs in again.
 //   blocked     RLS on with no policy for authenticated, or no SELECT grant: no rows for anyone.
 // A blocked or empty source shows an access note instead of data. Rows are never made up.
 
 export const ACCESS_TEXT = {
   open: 'Readable by every signed-in user.',
-  allen_staff: 'Readable only when signed in with Microsoft (Allen account). Magic-link sign-ins see no rows.',
+  allen_staff: 'Readable when signed in with your Allen Microsoft account. If this shows no rows, sign out and sign back in with Microsoft.',
   blocked: 'Not readable by TACCon users: the table has no read policy for signed-in users. An admin would have to add one; TACCon does not change it.',
 };
 

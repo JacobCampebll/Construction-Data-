@@ -9,7 +9,7 @@ How readable each source is comes from a catalog check of grants, RLS policies a
 | Page | Source | Readable by TACCon users? |
 |---|---|---|
 | Live ILS: tons to date by phase and mix | `field.v_plant_tickets` (TACCon's existing view over `public.fabric_ticket`) | **Yes**, every signed-in TACCon user |
-| Live ILS: today and yesterday feed | `public.ils_app_recent_tickets` | **Only Microsoft sign-ins.** The view filters on `public.qc_is_allen_staff()`, which requires an Azure (Entra) identity on the Allen tenant with an @theallen.com address. Magic-link users get no rows. |
+| Live ILS: today and yesterday feed | `public.ils_app_recent_tickets` | **Only Microsoft sign-ins.** The view filters on `public.qc_is_allen_staff()`, which requires an Azure (Entra) identity on the Allen tenant with an @theallen.com address. TACCon signs in with Microsoft, so these rows show; a user on an old emailed-link session sees none until they sign out and back in. |
 | (not shown) ILS tons by plant/mix/day | `public.ils_app_mix_daily` | Only Microsoft sign-ins (same filter) |
 | Live QC Data: tests by job | `public.v_volumetric_summary` (security invoker over `volumetric_tests`, `mix_designs`, `locations`, …, all with `true` read policies) | **Yes** |
 | Live QC Data: per plant per day | `public.v_qc_tests_daily` | **Yes** |

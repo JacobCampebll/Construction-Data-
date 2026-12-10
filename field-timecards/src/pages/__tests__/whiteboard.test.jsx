@@ -83,7 +83,7 @@ describe('Live Allen data (read only)', () => {
     show('/live/ils', <LiveData />, '/live/:tab');
     const block = await screen.findByRole('region', { name: /ILS tickets, today and yesterday/ });
     expect(await within(block).findByRole('note')).toBeTruthy();
-    expect(within(block).getByRole('note').textContent).toMatch(/signed in with Microsoft/);
+    expect(within(block).getByRole('note').textContent).toMatch(/signed in with your Allen Microsoft account/);
     expect(screen.getByText(/Pick a job to see its tons to date/)).toBeTruthy();
   });
 

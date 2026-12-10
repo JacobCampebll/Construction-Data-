@@ -8,7 +8,7 @@ Daily crew time cards for The Allen Company: hours by employee, equipment and co
 
 - **Front end:** React + Vite, hosted on Netlify.
 - **Database:** Supabase project `allen-qc`, schema `field` only. Nothing outside `field` is created or changed. Existing tables are read through views in `field`.
-- **Sign-in:** Supabase Auth. Email sign-in link now; Microsoft (Entra) once IT registers the app (switch with `VITE_AUTH_MODE`).
+- **Sign-in:** Supabase Auth with the Allen Microsoft (Entra) account. The live site runs with `VITE_AUTH_MODE=entra`; emailed sign-in links can be turned back on with `magiclink` or `both`.
 
 ## How it works
 
@@ -107,7 +107,7 @@ Foreman pick lists come from the crew schedule. The office can start a card for 
    ```sql
    insert into field.app_user (email, display_name, role) values ('first.last@theallen.com', 'First Last', 'admin');
    ```
-5. **Microsoft sign-in (when IT is ready).** IT registers an Entra app with redirect URI `https://knaeexnlyfjgpowihcel.supabase.co/auth/v1/callback`. Enter the client ID, secret and tenant URL under Supabase → Authentication → Providers → Azure. Then set `VITE_AUTH_MODE=entra` (or `both`) in Netlify and redeploy.
+5. **Microsoft sign-in (on).** The Entra app's redirect URI is the Supabase callback, `https://knaeexnlyfjgpowihcel.supabase.co/auth/v1/callback`, so it does not change when the site address changes. Its client ID, secret and tenant URL are under Supabase → Authentication → Providers → Azure. Netlify has `VITE_AUTH_MODE=entra`. Signing in with Microsoft is also what lets users read Allen's staff-only tables (see [docs/integrations.md](docs/integrations.md)).
 6. **Photos.** Set `SUPABASE_SERVICE_ROLE_KEY` in Netlify (Functions scope). The function creates a private bucket `field-photos` on first upload. No Storage policies are added. The function checks access by reading or writing `field.card_photo` with the user's own token, so the card's RLS applies.
 
 ## Environment variables
@@ -118,7 +118,7 @@ Set these in Netlify → Site configuration → Environment variables. Never com
 | --- | --- | --- |
 | `VITE_SUPABASE_URL` | browser, function | Project URL |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | browser, function | Publishable (anon) key |
-| `VITE_AUTH_MODE` | browser | `magiclink` (default), `entra`, or `both` |
+| `VITE_AUTH_MODE` | browser | `entra` (live site), `magiclink` (code default) or `both` |
 | `SUPABASE_SERVICE_ROLE_KEY` | `netlify/functions/photos.mjs` only | Secret. Functions scope only |
 | `FIELD_PHOTO_BUCKET` | function | Optional, default `field-photos` |
 
@@ -154,6 +154,5 @@ These work now with hand-loaded or fake data. They need the Viewpoint / HeavyJob
 - **Vendors and the materials library.**
 - **Rate sets, safety, job setup, approval stages, alerts:** tables and columns are in the database (applied 2026-12-10, see [docs/whiteboard-migrations.md](docs/whiteboard-migrations.md)). The screens that use them are the next phase.
 - **Viewpoint payroll import layout:** confirm the columns and set them in Settings.
-- **Microsoft sign-in:** waiting on IT's Entra app registration.
 
 Until then, admins can load these from CSV under Setup. Delete the fake rows with `supabase/sql/remove_test_data.sql` once real data is in.
