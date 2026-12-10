@@ -50,6 +50,27 @@ export function photoDocRows(photos = [], docs = [], f = {}) {
 
 export const FILE_TYPES = [['photos', 'Photos'], ['pdf', 'PDF']];
 
+// Tags section: keep rows whose job is in `jobs` (a Set), or every row when jobs is null.
+export const rowsForJobs = (rows, jobs) => (jobs ? rows.filter((r) => jobs.has(String(r.job_number))) : rows);
+
+// Jobs that carry a transaction tag on any of their cost codes (Setup → Cost Codes).
+async function jobsWithTag(tagId) {
+  const links = (await db.from('cost_code_tag').select('cost_code_id').eq('tag_id', tagId).limit(5000)).data || [];
+  if (!links.length) return new Set();
+  const codes = (await db.from('cost_code').select('job_number').in('id', links.map((l) => l.cost_code_id)).limit(5000)).data || [];
+  return new Set(codes.map((c) => String(c.job_number)));
+}
+
+function useTags() {
+  const [tags, setTags] = useState([]);
+  useEffect(() => {
+    let live = true;
+    db.from('tag').select('id,name').order('name').then(({ data }) => { if (live) setTags(data || []); }, () => {});
+    return () => { live = false; };
+  }, []);
+  return tags;
+}
+
 // Photos & Docs: every job's card photos and PDF documents in one grid, plus the job document library.
 export default function Files() {
   const [params, setParams] = useSearchParams();
@@ -64,7 +85,7 @@ export default function Files() {
     date: { preset: 'last30', ...presetRange('last30', today(), weekStart ?? 1) },
     jobs: jobParam && jobParam !== 'all' ? 'custom' : 'all',
     job: jobParam && jobParam !== 'all' ? { job_number: jobParam, job_name: '' } : null,
-    foremen: 'all', foreman: '', types: ['photos', 'pdf'],
+    foremen: 'all', foreman: '', types: ['photos', 'pdf'], tags: 'all', tagId: '',
   }));
 
   useEffect(() => {
@@ -81,16 +102,13 @@ export default function Files() {
 
   return (
     <div className="page">
-      <div className="page-head"><h1>Photos & Docs</h1></div>
+      {/* The breadcrumb already says Photos & Docs, so no page title (HeavyJob 03). */}
       <div className="pd-top">
-        {isOffice && <button type="button" className="btn hj-btn primary" onClick={() => setUploading(true)}><Icon name="plus" size={12} />UPLOAD FILES</button>}
+        {isOffice && <button type="button" className="btn hj-btn run pd-upload" onClick={() => setUploading(true)}><Icon name="plus" size={13} />UPLOAD FILES</button>}
       </div>
-      <div className="hj-tabs" role="tablist" aria-label="Photos and documents">
-        <button role="tab" aria-selected={tab === 'photos'} className={tab === 'photos' ? 'on' : ''} onClick={() => setTab('photos')}>Photos & Files</button>
-        <button role="tab" aria-selected={tab === 'docs'} className={tab === 'docs' ? 'on' : ''} onClick={() => setTab('docs')}>Job Documents</button>
-      </div>
-      {tab === 'photos' ? <PhotoGrid v={v} setV={setV} foremen={foremen} weekStart={weekStart ?? 1} tick={tick} /> : (
+      {tab === 'photos' ? <PhotoGrid v={v} setV={setV} foremen={foremen} weekStart={weekStart ?? 1} tick={tick} tabs={<PdTabs tab={tab} setTab={setTab} />} /> : (
         <section className="panel stack">
+          <PdTabs tab={tab} setTab={setTab} />
           <div className="filter-row">
             <label className="grow">Job<JobPicker value={isAll(job) ? null : job} onChange={pickJob} autoFocus={!job} placeholder={isAll(job) ? 'All jobs (type to pick one)' : undefined} /></label>
             <button className={`btn${isAll(job) ? ' primary' : ''}`} onClick={() => pickJob(ALL)}>All jobs</button>
@@ -103,7 +121,19 @@ export default function Files() {
   );
 }
 
-function PhotoGrid({ v, setV, foremen, weekStart, tick }) {
+// Secondary tabs inside the grid card: the photo grid, or the per-job document library.
+function PdTabs({ tab, setTab }) {
+  return (
+    <div className="hj-tabs pd-tabs" role="tablist" aria-label="Photos and documents">
+      <button role="tab" aria-selected={tab === 'photos'} className={tab === 'photos' ? 'on' : ''} onClick={() => setTab('photos')}>Photos & Files</button>
+      <button role="tab" aria-selected={tab === 'docs'} className={tab === 'docs' ? 'on' : ''} onClick={() => setTab('docs')}>Job Documents</button>
+    </div>
+  );
+}
+
+function PhotoGrid({ v, setV, foremen, weekStart, tick, tabs }) {
+  const tags = useTags();
+  const [tagJobs, setTagJobs] = useState(null);
   const [open, setOpen] = useState(false);
   const [photos, setPhotos] = useState(null);
   const [docs, setDocs] = useState([]);
@@ -131,7 +161,14 @@ function PhotoGrid({ v, setV, foremen, weekStart, tick }) {
     return () => { live = false; };
   }, [jobNo, from, to, types.join(','), tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const rows = useMemo(() => photoDocRows(photos || [], docs, { from, to, foreman, types }), [photos, docs, from, to, foreman, types.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tagId = v.tags === 'custom' ? v.tagId : '';
+  useEffect(() => {
+    if (!tagId) { setTagJobs(null); return undefined; }
+    let live = true;
+    jobsWithTag(tagId).then((s) => live && setTagJobs(s), (e) => live && setErr(friendly(e)));
+    return () => { live = false; };
+  }, [tagId]);
+  const rows = useMemo(() => rowsForJobs(photoDocRows(photos || [], docs, { from, to, foreman, types }), tagJobs), [photos, docs, from, to, foreman, types.join(','), tagJobs]); // eslint-disable-line react-hooks/exhaustive-deps
   const columns = [
     { key: 'date', label: 'Date', render: (r) => niceDate(r.date) },
     { key: 'job_number', label: 'Job Code' },
@@ -154,18 +191,25 @@ function PhotoGrid({ v, setV, foremen, weekStart, tick }) {
     },
     { key: 'notes', label: 'Notes', get: (r) => r.notes.join('; '), render: (r) => (r.kind === 'photos' ? <>{r.notes.join('; ')} <Link className="small" to={`/card/${r.card_id}`}>card</Link></> : r.notes.join(' · ')) },
   ];
-  const typeText = types.length === 2 ? 'Photos, PDF' : types.length ? FILE_TYPES.find(([k]) => k === types[0])[1] : 'None';
+  const tagSection = {
+    key: 'tags', label: 'Tags', icon: 'options', type: 'radio',
+    options: [['all', 'All'], ['custom', 'Transaction Tag']],
+    renderCustom: (d, set) => (
+      <select aria-label="Transaction tag" value={d.tagId || ''} onChange={(e) => set('tagId', e.target.value)}>
+        <option value="">Choose a tag…</option>
+        {tags.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+      </select>
+    ),
+  };
 
   return (
     <section className="panel stack">
+      {/* HeavyJob keeps the filters behind the orange handle only; no summary line. */}
       <FilterPanel
         title="Filters" value={v} onApply={setV} open={open} onOpenChange={setOpen} weekStart={weekStart}
-        sections={[sec.date(), sec.jobs({ options: [['all', 'All active jobs'], ['custom', 'Custom']] }), sec.foremen(foremen), { key: 'types', label: 'File Type', icon: 'file', type: 'checks', options: FILE_TYPES }].filter(Boolean)}
+        sections={[sec.date(), sec.jobs({ options: [['all', 'All active jobs'], ['custom', 'Custom']] }), sec.foremen(foremen), tagSection, { key: 'types', label: 'File Type', icon: 'file', type: 'checks', options: FILE_TYPES }].filter(Boolean)}
       />
-      <p className="small muted">
-        {niceDate(from)} – {niceDate(to)} · {jobNo === 'all' ? 'All active jobs' : `Job ${jobNo}`}{foreman ? ` · ${foreman}` : ''} · {typeText}{' '}
-        <button type="button" className="hj-link-btn" onClick={() => setOpen(true)}><Icon name="funnel" size={12} />Change filters</button>
-      </p>
+      {tabs}
       <ErrorNote error={err} />
       <DataGrid
         columns={columns} rows={rows} rowKey="id" loading={photos === null} emptyText="No photos or PDFs in this range. Change filters."

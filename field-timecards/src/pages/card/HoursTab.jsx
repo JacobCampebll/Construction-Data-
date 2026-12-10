@@ -7,7 +7,7 @@ import { hrs } from '../../lib/csv.js';
 import { Modal, ErrorNote } from '../../components/ui.jsx';
 import Icon from '../../components/hj/Icon.jsx';
 import { initials } from '../../lib/people.js';
-import { interleaveRows, columnBadges, quantityLabel } from '../../lib/timecards.js';
+import { interleaveRows, columnBadges, quantityLabel, gridStep } from '../../lib/timecards.js';
 
 // Hours & Production grid: foreman block, job bar over the cost code columns,
 // employees with their equipment underneath, Start/End and Total columns, and a
@@ -100,6 +100,20 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
     } catch (e) { setErr(friendly(e)); }
   }
 
+  // Enter / arrows move to the same column on the next or previous row; the
+  // cell being left still saves on blur.
+  const tableRef = useRef();
+  function moveFrom(e) {
+    const step = gridStep(e.key, e.shiftKey);
+    if (!step) return;
+    e.preventDefault();
+    const all = [...(tableRef.current?.querySelectorAll('input.hours-in') || [])];
+    const col = e.target.dataset.col;
+    const same = all.filter((x) => x.dataset.col === col);
+    const next = same[same.indexOf(e.target) + step];
+    if (next) next.focus(); else e.target.blur();
+  }
+
   async function run(p) {
     try { must(await p); await reload(); } catch (e) { setErr(friendly(e)); }
   }
@@ -115,23 +129,25 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
           inputMode="decimal"
           defaultValue={hrs(cur?.hours)}
           disabled={!editable}
+          data-col={col.id}
           aria-label={`${col.code} hours for ${kind === 'e' ? empName(row.employee) : row.equipment?.equipment_no || 'equipment'}`}
           onFocus={(e) => e.target.select()}
           onBlur={(e) => saveCell(col, kind, row, e.target.value.trim())}
-          onKeyDown={(e) => e.key === 'Enter' && e.target.blur()}
+          onKeyDown={moveFrom}
         />
       </td>
     );
   };
 
+  // HeavyJob: bold day hours with the pay-week hours under them, as plain text.
   const totalCell = (day, wk) => (
     <td className="tc-total-col">
-      <div className={`tc-tot-box ${wk > 40 ? 'over' : ''}`} title="Day total over pay week total">
+      <div className={`tc-tot ${wk > 40 ? 'over' : ''}`} title="Day total, then pay week total">
         <b>{hrs(day) || '0'}</b><span>{hrs(wk) || '0'}</span>
       </div>
     </td>
   );
-  const startEnd = <td className="tc-se-col" title="Start and end times are not recorded on cards yet">—</td>;
+  const startEnd = <td className="tc-se-col" title="Start and end times are not recorded on cards yet" />;
 
   const empRow = (e) => {
     const day = rowTotal('e', e.id);
@@ -140,18 +156,29 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
     return (
       <tr key={`e:${e.id}`} className="tc-emp-row">
         <th className="sticky rowhead">
-          <div className="rowname">
-            <Icon name="user" size={13} className="tc-row-icon" />
-            {e.employee?.employee_no && <span className="tc-empno">{e.employee.employee_no}</span>}
-            <span className="tc-row-label">{empName(e.employee)}</span>
-            {editable && <button className="x" title="Remove from card" onClick={() => confirm(`Remove ${empName(e.employee)} from this card?`) && run(db.from('card_employee').delete().eq('id', e.id))}>×</button>}
-          </div>
-          {editable ? (
+          {editable ? (<>
+            <div className="rowname">
+              <Icon name="user" size={13} className="tc-row-icon" />
+              {e.employee?.employee_no && <span className="tc-empno">{e.employee.employee_no}</span>}
+              <span className="tc-row-label">{empName(e.employee)}</span>
+              <button className="x" title="Remove from card" onClick={() => confirm(`Remove ${empName(e.employee)} from this card?`) && run(db.from('card_employee').delete().eq('id', e.id))}>×</button>
+            </div>
             <select className="mini" aria-label={`Pay class for ${empName(e.employee)}`} value={e.pay_class_id || ''} onChange={(ev) => run(db.from('card_employee').update({ pay_class_id: ev.target.value || null }).eq('id', e.id))}>
               <option value="">(no class)</option>
               {refs.payClasses.map((p) => <option key={p.id} value={p.id}>{p.code}{p.description ? ` · ${p.description}` : ''}</option>)}
             </select>
-          ) : <div className="tc-role">{cls ? `${cls.code}${cls.description ? ` · ${cls.description}` : ''}` : ''}</div>}
+          </>) : (
+            // HeavyJob's employee cell: icon, then number (bold) / name / pay class / class description.
+            <div className="tc-person">
+              <Icon name="user" size={16} className="tc-row-icon" />
+              <div className="tc-person-lines">
+                {e.employee?.employee_no && <b className="tc-person-no">{e.employee.employee_no}</b>}
+                <span className="tc-person-name">{empName(e.employee)}</span>
+                {cls && <span className="tc-person-class">{cls.code}</span>}
+                {cls?.description && <span className="tc-person-desc">{cls.description}</span>}
+              </div>
+            </div>
+          )}
         </th>
         {cols.map((c) => cell(c, 'e', e))}
         {startEnd}
@@ -169,8 +196,10 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
       <tr key={`q:${q.id}`} className={`tc-eq-row ${linked ? 'linked' : 'unassigned'}`}>
         <th className="sticky rowhead">
           <div className="rowname">
+            {linked && <span className="tc-eq-elbow" aria-hidden="true">└</span>}
             <Icon name="equipment" size={13} className="tc-row-icon" />
             <span className="tc-empno">{q.equipment?.equipment_no}</span>
+            <span className="tc-row-sep" aria-hidden="true">/</span>
             <span className="tc-row-label">{q.equipment?.description}</span>
             {editable && <button className="x" title="Remove from card" onClick={() => confirm('Remove this equipment from the card?') && run(db.from('card_equipment').delete().eq('id', q.id))}>×</button>}
           </div>
@@ -196,7 +225,7 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
   ];
 
   return (
-    <div className="tc-grid-wrap">
+    <div className="tc-grid-wrap tc-sheet">
       {editable && (
         <div className="actions compact tc-grid-actions">
           <button className="btn small" onClick={() => setAdding('col')}>+ Cost code</button>
@@ -209,7 +238,7 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
         <p className="muted tc-pad">Add a cost code (or an hour code like Weather or PTO) to start entering hours.</p>
       ) : (
         <div className="grid-scroll">
-          <table className="hours-grid tc-grid">
+          <table className="hours-grid tc-grid" ref={tableRef}>
             <thead>
               <tr className="tc-jobbar-row">
                 <th className="sticky tc-foreman-cell" rowSpan={2}>
@@ -251,6 +280,7 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
                       {c.change_order_id && <div className="co-badge">{coLabel(refs, c.change_order_id)}</div>}
                       <div className="col-code">{c.code}</div>
                       <div className="col-desc">{c.description}</div>
+                      {!c.hour_code_id && quantityLabel(c) && <div className="tc-col-qty">{quantityLabel(c)}</div>}
                       {badges.length > 0 && (
                         <div className="tc-badges">
                           {badges.map((b) => <span key={b} className={`tc-badge b-${b}`} title={b === 'N' ? 'Has notes' : 'Has materials or subs'}>{b}</span>)}
@@ -282,22 +312,24 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
                 </tr>
               )}
             </tbody>
+            {editable && (
             <tfoot>
               <tr className="tc-qty-row">
                 <th className="sticky">Quantity</th>
                 {cols.map((c) => (
                   <td key={c.id} className="tc-qty-cell">
-                    {c.hour_code_id ? null : editable ? (
+                    {c.hour_code_id ? null : (
                       <span className="tc-qty-edit">
                         <input className="tc-qty-in" inputMode="decimal" defaultValue={c.quantity ?? ''} aria-label={`${c.code} quantity`} onBlur={(e) => saveProd(c, 'quantity', e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
                         <input className="tc-unit-in" defaultValue={c.unit ?? ''} aria-label={`${c.code} unit`} placeholder="unit" onBlur={(e) => saveProd(c, 'unit', e.target.value)} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
                       </span>
-                    ) : <span className="tc-qty-text">{quantityLabel(c)}</span>}
+                    )}
                   </td>
                 ))}
                 <td className="tc-se-col" /><td />
               </tr>
             </tfoot>
+            )}
           </table>
         </div>
       )}

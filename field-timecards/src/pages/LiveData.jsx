@@ -95,15 +95,15 @@ function IlsTab({ job }) {
             <div className="stat"><b>{days[0] ? n2(days[0].tons) : 0}</b><span>{days[0] ? `Tons on ${niceDate(days[0].date)}` : 'No tickets yet'}</span></div>
           </div>
           <h3>By phase and mix</h3>
-          <DataGrid columns={PHASE_COLS} rows={phases} rowKey="key" totals exportName={`ils_tons_${job.job_number}`} emptyText="No data" />
+          <DataGrid columns={PHASE_COLS} rows={phases} rowKey="key" totals exportName={`ils_tons_${job.job_number}`} emptyText="Nothing to display" />
           <h3>Last {days.length} ticket days</h3>
           <ul className="live-days">{days.map((d) => <li key={d.date}><b>{niceDate(d.date)}</b> {n2(d.tons)} tons · {d.tickets} tickets</li>)}</ul>
           <h3>Tickets</h3>
-          <DataGrid columns={TICKET_COLS} rows={rows.slice(0, 500)} rowKey={(r) => `${r.ticket_no}-${r.date_out}`} exportName={`ils_tickets_${job.job_number}`} emptyText="No data" />
+          <DataGrid columns={TICKET_COLS} rows={rows.slice(0, 500)} rowKey={(r) => `${r.ticket_no}-${r.date_out}`} exportName={`ils_tickets_${job.job_number}`} emptyText="Nothing to display" />
         </SourceBlock>
       ) : <section className="panel"><p className="muted">Pick a job to see its tons to date by phase and mix.</p></section>}
       <SourceBlock srcKey="ils_recent" result={recent.data}>
-        <DataGrid columns={RECENT_COLS} rows={recent.data?.rows || []} rowKey={(r) => `${r.plant}-${r.ticket_no}-${r.line_no}`} exportName="ils_recent" emptyText="No data" />
+        <DataGrid columns={RECENT_COLS} rows={recent.data?.rows || []} rowKey={(r) => `${r.plant}-${r.ticket_no}-${r.line_no}`} exportName="ils_recent" emptyText="Nothing to display" />
       </SourceBlock>
     </>
   );
@@ -178,24 +178,24 @@ function QcTab({ job }) {
         <>
           <SourceBlock srcKey="qc_volumetrics" result={tests.data} title={`QC tests · ${job.job_number}`}>
             <h3>By mix</h3>
-            <DataGrid columns={MIX_COLS} rows={mixes} rowKey="mix" exportName={`qc_mix_${job.job_number}`} emptyText="No data" />
+            <DataGrid columns={MIX_COLS} rows={mixes} rowKey="mix" exportName={`qc_mix_${job.job_number}`} emptyText="Nothing to display" />
             <h3>Tests</h3>
-            <DataGrid columns={QC_COLS} rows={testRows} rowKey="id" exportName={`qc_tests_${job.job_number}`} emptyText="No data" />
+            <DataGrid columns={QC_COLS} rows={testRows} rowKey="id" exportName={`qc_tests_${job.job_number}`} emptyText="Nothing to display" />
           </SourceBlock>
           {jmfs.length > 0 && (
             <SourceBlock srcKey="mix_designs" result={designs.data}>
-              <DataGrid columns={DESIGN_COLS} rows={designs.data?.rows || []} rowKey="id" exportName={`mix_designs_${job.job_number}`} emptyText="No data" />
+              <DataGrid columns={DESIGN_COLS} rows={designs.data?.rows || []} rowKey="id" exportName={`mix_designs_${job.job_number}`} emptyText="Nothing to display" />
             </SourceBlock>
           )}
           {ids.length > 0 && (
             <SourceBlock srcKey="cores" result={cores.data}>
-              <DataGrid columns={CORE_COLS} rows={cores.data?.rows || []} rowKey="id" exportName={`cores_${job.job_number}`} emptyText="No data" />
+              <DataGrid columns={CORE_COLS} rows={cores.data?.rows || []} rowKey="id" exportName={`cores_${job.job_number}`} emptyText="Nothing to display" />
             </SourceBlock>
           )}
         </>
       ) : (
         <SourceBlock srcKey="qc_tests_daily" result={daily.data} title="QC tests per plant, last 14 days">
-          <DataGrid columns={QC_DAILY_COLS} rows={daily.data?.rows || []} rowKey={(r) => `${r.test_date}-${r.location_id}-${r.mat_code}`} exportName="qc_tests_daily" emptyText="No data" />
+          <DataGrid columns={QC_DAILY_COLS} rows={daily.data?.rows || []} rowKey={(r) => `${r.test_date}-${r.location_id}-${r.mat_code}`} exportName="qc_tests_daily" emptyText="Nothing to display" />
         </SourceBlock>
       )}
     </>
@@ -230,11 +230,11 @@ function PoTab({ job }) {
     <>
       <ErrorNote error={po.error || qt.error || jobRow.error} />
       <SourceBlock srcKey="po_orders" result={poResult} title={job ? `Purchase orders · ${job.job_number}` : 'Purchase orders'}>
-        <DataGrid columns={PO_COLS} rows={poRows} rowKey="id" exportName="purchase_orders" emptyText="No data" />
+        <DataGrid columns={PO_COLS} rows={poRows} rowKey="id" exportName="purchase_orders" emptyText="Nothing to display" />
       </SourceBlock>
       <SourceBlock srcKey="qt_purchase_orders" result={qt.data}>
         <p className="small muted">Quote-tool POs are kept by project in that tool, not by job number, so they are not filtered by the job picked above.</p>
-        <DataGrid columns={QT_PO_COLS} rows={qt.data?.rows || []} rowKey="id" exportName="quote_tool_pos" emptyText="No data" />
+        <DataGrid columns={QT_PO_COLS} rows={qt.data?.rows || []} rowKey="id" exportName="quote_tool_pos" emptyText="Nothing to display" />
       </SourceBlock>
     </>
   );
@@ -270,10 +270,10 @@ function WeatherTab({ job }) {
     <>
       <ErrorNote error={wx.error || rain.error} />
       <SourceBlock srcKey="plant_weather" result={wx.data}>
-        <DataGrid columns={WX_COLS} rows={wx.data?.rows || []} rowKey={(r) => `${r.plant}-${r.day}-${r.kind}`} exportName="plant_weather" emptyText="No data" />
+        <DataGrid columns={WX_COLS} rows={wx.data?.rows || []} rowKey={(r) => `${r.plant}-${r.day}-${r.kind}`} exportName="plant_weather" emptyText="Nothing to display" />
       </SourceBlock>
       <SourceBlock srcKey="rainout" result={rain.data} title={job ? `Rainouts · ${job.job_number}, last 30 days` : 'Rainouts, last 30 days'}>
-        <DataGrid columns={RAIN_COLS} rows={rain.data?.rows || []} rowKey="id" exportName="rainouts" emptyText="No data" />
+        <DataGrid columns={RAIN_COLS} rows={rain.data?.rows || []} rowKey="id" exportName="rainouts" emptyText="Nothing to display" />
       </SourceBlock>
       <p className="small muted">This is plant weather. Job-site weather needs an outside weather service, which has not been chosen.</p>
     </>

@@ -123,7 +123,7 @@ describe('Dashboard strip (B1–B4)', () => {
     expect(screen.queryByText('Waiting for approval', { selector: 'h2' })).toBeNull();
     fireEvent.click(head);
     expect(screen.getByText('Waiting for approval', { selector: 'h2' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Diary notes/ }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: /General Diary Notes/ }).getAttribute('aria-expanded')).toBe('false');
     expect(screen.getByRole('button', { name: /Recent activity/ }).getAttribute('aria-expanded')).toBe('false');
   });
 
@@ -177,11 +177,13 @@ describe('Change Orders (D1–D4)', () => {
     expect(screen.getByRole('link', { name: 'Dropped item' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Added overlay' })).toBeNull();
     const legend = screen.getByLabelText('Change order totals');
-    expect(legend.textContent).toContain('Rejected $300.00');
-    expect(legend.textContent).toContain('Internal $0.00');
-    expect(legend.textContent).toContain('Pending $1,000.00');
-    expect(legend.textContent).toContain('Approved $2,500.00');
-    expect(legend.textContent).toContain('Original value $3,800.00');
+    const item = (k) => legend.querySelector(`[data-bucket="${k}"]`);
+    // Label over amount, as in HeavyJob.
+    expect(item('rejected').querySelector('b').textContent).toBe('$300.00');
+    expect(item('internal').querySelector('b').textContent).toBe('$0.00');
+    expect(item('pending').querySelector('b').textContent).toBe('$1,000.00');
+    expect(item('approved').querySelector('b').textContent).toBe('$2,500.00');
+    expect(legend.querySelector('.co-original').textContent).toBe('Original value, all jobs$3,800.00');
   });
 
   it('uses HeavyJob column order with Job and Identification bands', async () => {
@@ -190,10 +192,29 @@ describe('Change Orders (D1–D4)', () => {
     await screen.findByRole('link', { name: 'Extra curb' });
     const bands = [...container.querySelectorAll('.hj-band-row th')].map((t) => t.textContent.trim()).filter(Boolean);
     expect(bands).toEqual(['Job', 'Identification']);
-    expect(screen.getByRole('button', { name: /Choose Columns/ })).toBeTruthy();
+    // P1-07: four-cell strip; COLUMNS says how many are showing.
+    const strip = container.querySelector('.co-strip');
+    expect([...strip.querySelectorAll('.hj-strip-label')].map((l) => l.textContent)).toEqual(['JOB(S)', 'SEARCH', 'MORE FILTERS', 'COLUMNS']);
+    expect(strip.textContent).toContain('No other filters applied');
+    expect(strip.textContent).toContain('Showing 10 out of 11');
     const heads = [...container.querySelectorAll('thead tr:not(.hj-band-row):not(.hj-filter-row) th')].map((t) => t.textContent.replace(/[⇅▲▼]/g, '').trim());
-    expect(heads.filter(Boolean).slice(0, 8)).toEqual(['PCO #', 'Subject', 'Description', 'Status', 'Change Order', 'Code', 'Description', 'Date']);
+    expect(heads.filter(Boolean).slice(0, 9)).toEqual(['Preview', 'PCO #', 'Subject', 'Description', 'Status', 'Change Order', 'Code', 'Description', 'Date']);
     expect(screen.getByRole('checkbox', { name: 'Select change order 1' })).toBeTruthy();
+  });
+
+  it('SEARCH, MORE FILTERS and the Preview eye (P1-07)', async () => {
+    state.changeOrders = cos;
+    const { container } = show('/change-orders', <ChangeOrders />);
+    await screen.findByRole('link', { name: 'Extra curb' });
+    fireEvent.change(screen.getByLabelText('Search change orders'), { target: { value: 'main st' } });
+    expect(screen.queryByRole('link', { name: 'Dropped item' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Search change orders'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: /MORE FILTERS/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Rejected' }));
+    expect(container.querySelector('.co-strip').textContent).toContain('MORE FILTERSRejected');
+    expect(screen.queryByRole('link', { name: 'Extra curb' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview change order 3' }));
+    expect(screen.getByRole('link', { name: 'Open change order' }).getAttribute('href')).toBe('/change-orders/co3');
   });
 
   it('Executed tab shows closed change orders and DOWNLOAD ALL writes a CSV', async () => {
@@ -253,8 +274,12 @@ describe('Photos & Docs (E1–E5)', () => {
     files.photos = photos; files.docs = docs;
     const { container } = show('/files', <Files />);
     await screen.findByText('Plans.pdf');
-    fireEvent.click(screen.getByRole('button', { name: /Change filters/ }));
+    // P1-11: no summary line; the orange handle opens the panel.
+    expect(screen.queryByRole('button', { name: /Change filters/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Photos & Docs' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open filters' }));
     const panel = container.querySelector('.hj-filter-panel');
+    expect(within(panel).getByText('Tags')).toBeTruthy();
     expect(within(panel).getByText('Last 30 Days', { selector: 'option' }).selected).toBe(true);
     expect(within(panel).getByText('All active jobs')).toBeTruthy();
     expect(within(panel).getByText('Foremen')).toBeTruthy();
@@ -264,7 +289,7 @@ describe('Photos & Docs (E1–E5)', () => {
     expect(container.querySelectorAll('.pd-thumbs img')).toHaveLength(3);
 
     files.photos = []; files.docs = [];
-    fireEvent.click(screen.getByRole('button', { name: /Change filters/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open filters' }));
     fireEvent.click(within(panel).getByRole('checkbox', { name: 'Photos', hidden: true }));
     fireEvent.click(within(panel).getByRole('checkbox', { name: 'PDF', hidden: true }));
     fireEvent.click(within(panel).getByRole('button', { name: /Apply/, hidden: true }));
@@ -431,6 +456,21 @@ describe('Export to Accounting mapping (I17)', () => {
     const table = screen.getByRole('table', { name: 'Hours mapping' });
     const groups = [...table.querySelectorAll('.ea-group')].map((r) => r.textContent);
     expect(groups).toEqual(['Job', 'Cost Codes', 'Hours', 'Costs']);
-    expect(within(table).getByDisplayValue('Labor Hours')).toBeTruthy();
+    expect(within(table).getAllByText('Labor Hours').length).toBeGreaterThan(0);
+  });
+
+  it('fields read as plain text; # / Order columns and arrows only show under Edit order', async () => {
+    show('/setup/export', <ExportAccounting />);
+    const table = await screen.findByRole('table', { name: 'Accounting Fields mapping' });
+    expect(within(table).queryByText('#')).toBeNull();
+    expect(within(table).queryByText('Order')).toBeNull();
+    expect(within(table).queryAllByRole('textbox')).toHaveLength(0);
+    expect(within(table).queryByRole('button', { name: /earlier/ })).toBeNull();
+    expect(within(table).getByRole('button', { name: 'Remove Class' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Edit order/ }));
+    expect(within(table).getByText('#')).toBeTruthy();
+    expect(within(table).getByText('Order')).toBeTruthy();
+    expect(within(table).getAllByRole('button', { name: /earlier/ }).length).toBeGreaterThan(0);
+    expect(within(table).getAllByRole('textbox').length).toBeGreaterThan(0);
   });
 });

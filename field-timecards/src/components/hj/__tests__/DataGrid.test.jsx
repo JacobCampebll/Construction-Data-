@@ -130,7 +130,7 @@ describe('DataGrid component', () => {
 
   it('pages DataTables-style with search and an info line', () => {
     const many = Array.from({ length: 25 }, (_, i) => ({ id: i, name: `Row ${i + 1}`, hours: i, ot: 0 }));
-    render(<DataGrid columns={columns} rows={many} paging={{ pageSize: 10 }} filterRow={false} />);
+    render(<DataGrid columns={columns} rows={many} paging={{ pageSize: 10, always: true }} filterRow={false} />);
     expect(screen.getByText('Showing 1 to 10 of 25 entries')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Next' }));
     expect(screen.getByText('Showing 11 to 20 of 25 entries')).toBeTruthy();
@@ -138,6 +138,29 @@ describe('DataGrid component', () => {
     expect(screen.getByText('Showing 1 to 25 of 25 entries')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'Row 2' } });
     expect(screen.getByText(/Showing 1 to 7 of 7 entries \(filtered from 25 total entries\)/)).toBeTruthy();
+  });
+
+  it('shows short lists whole, with no entries/search row (P1-13)', () => {
+    const few = Array.from({ length: 25 }, (_, i) => ({ id: i, name: `Row ${i + 1}`, hours: i, ot: 0 }));
+    render(<DataGrid columns={columns} rows={few} paging={{ pageSize: 10 }} filterRow={false} />);
+    expect(screen.queryByLabelText('Rows per page')).toBeNull();
+    expect(screen.queryByText(/Showing 1 to/)).toBeNull();
+    expect(screen.getByText('Row 25')).toBeTruthy();
+  });
+
+  it('pages lists of 50 or more', () => {
+    const lots = Array.from({ length: 60 }, (_, i) => ({ id: i, name: `Row ${i + 1}`, hours: i, ot: 0 }));
+    render(<DataGrid columns={columns} rows={lots} paging={{ pageSize: 50 }} filterRow={false} />);
+    expect(screen.getByText('Showing 1 to 50 of 60 entries')).toBeTruthy();
+  });
+
+  it('leaves sample rows out when Hide test data is on (P2-11)', () => {
+    localStorage.setItem('hj:hide-test', '1');
+    const rows = [{ id: 1, name: 'Real', hours: 1, ot: 0 }, { id: 2, name: 'Sample', hours: 1, ot: 0, source: 'test' }];
+    render(<DataGrid columns={columns} rows={rows} filterRow={false} />);
+    expect(screen.getByText('Real')).toBeTruthy();
+    expect(screen.queryByText('Sample')).toBeNull();
+    localStorage.removeItem('hj:hide-test');
   });
 
   it('exports the filtered rows as CSV', () => {

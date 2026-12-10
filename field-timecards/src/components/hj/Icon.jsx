@@ -51,6 +51,17 @@ const P = {
   trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14" />,
   back: <path d="M15 6l-6 6 6 6" />,
   cone: <><path d="M10 3h4l5 16H5z" /><path d="M8.2 10h7.6M7 14.5h10M3 21h18" /></>,
+  left: <path d="M15 6l-6 6 6 6" />,
+  briefcase: <><rect x="3" y="7" width="18" height="13" rx="1" /><path d="M8 7V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M3 12h18M11 12v2h2v-2" /></>,
+  newspaper: <><path d="M4 5h13v14a1 1 0 0 0 1 1H6a2 2 0 0 1-2-2z" /><path d="M17 9h3v10a1 1 0 0 1-2 0M7 8h7v4H7zM7 15h7" /></>,
+  calculator: <><rect x="5" y="3" width="14" height="18" rx="1" /><path d="M8 7h8v3H8zM8.5 14h.01M12 14h.01M15.5 14h.01M8.5 17.5h.01M12 17.5h.01M15.5 17.5h.01" /></>,
+  wrench: <path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z" />,
+  pencil: <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />,
+  ban: <><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6l12.8 12.8" /></>,
+  eye: <><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
+  sigma: <path d="M18 5H6l6 7-6 7h12" />,
+  play: <path d="M7 4l12 8-12 8z" />,
+  keyboard: <><rect x="2" y="6" width="20" height="12" rx="1" /><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" /></>,
   photo: <><rect x="3" y="5" width="18" height="14" /><circle cx="9" cy="10" r="2" /><path d="M21 16l-5-5-8 8" /></>,
 };
 

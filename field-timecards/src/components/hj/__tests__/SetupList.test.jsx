@@ -44,6 +44,28 @@ describe('SetupList', () => {
     expect(screen.getByText('Operator')).toBeTruthy();
   });
 
+  it('puts Show ACTIVE after Export to Excel in the grid toolbar (P1-13)', () => {
+    const { container } = render(<SetupList noun="Employee" plural="Employees" columns={columns} rows={rows} />);
+    const bar = container.querySelector('.hj-grid-toolbar');
+    const text = bar.textContent;
+    expect(text.indexOf('Export to Excel')).toBeLessThan(text.indexOf('Show'));
+    expect(bar.querySelector('.hj-active-label').textContent).toMatch(/employees$/);
+  });
+
+  it('keeps the CSV template inside the Import menu and notes behind a ?', () => {
+    const onImport = vi.fn();
+    const onTemplate = vi.fn();
+    render(<SetupList noun="Vendor" plural="Vendors" columns={columns} rows={rows} onImport={onImport} onTemplate={onTemplate} help="Sample rows are marked TEST." />);
+    expect(screen.queryByText(/CSV template/i)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Import Vendors/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Download CSV template/ }));
+    expect(onTemplate).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Import Vendors/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Import from CSV/ }));
+    expect(onImport).toHaveBeenCalled();
+    expect(screen.getByRole('img', { name: 'Sample rows are marked TEST.' })).toBeTruthy();
+  });
+
   it('has the grid toolbar and a magnifier Details column', () => {
     const onDetails = vi.fn();
     render(<SetupList noun="Pay Class" columns={columns} rows={rows} onDetails={onDetails} />);

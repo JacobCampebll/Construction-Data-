@@ -15,6 +15,15 @@ export function shiftRange(from, to, dir) {
   return { from: addDays(from, dir * len), to: addDays(to, dir * len) };
 }
 
+const DAY3 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const mdy = (d) => { const [y, m, day] = d.split('-'); return `${m}/${day}/${y}`; };
+
+// HeavyJob's centered range label: "11/25/2026 - 12/08/2026".
+export const rangeLabel = (from, to) => `${mdy(from)} - ${mdy(to)}`;
+
+// Two-line x-axis label: weekday over mm/dd/yyyy.
+export const dayAxisLines = (d) => [DAY3[dow(d)], mdy(d)];
+
 const r2 = (v) => Math.round(v * 100) / 100;
 
 /*

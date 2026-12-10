@@ -1,10 +1,11 @@
 // Setup pages in HeavyJob's sidebar order. Each page has its own route: /setup/<slug>.
+export const ALLEN_ADMIN = 'Allen Admin';
+
 // A node is either a group { group, icon, items: [[slug, label]] } or a single page { leaf: [slug, label, icon] }.
 export const SETUP_TREE = [
   { group: 'Jobs', icon: 'jobs', items: [
     ['jobs', 'Job List'],
     ['tags', 'Transaction Tags'],
-    ['phase-groups', 'Phase Groups'],
   ] },
   { group: 'Employees', icon: 'users', items: [
     ['employees', 'Employee List'],
@@ -13,8 +14,6 @@ export const SETUP_TREE = [
     ['pay-classes', 'Pay Classes'],
     ['cost-adjustments', 'Cost Adjustments'],
     ['workers-comp', "Workers' Comp"],
-    ['rate-sets', 'Rate Sets'],
-    ['departments', 'Departments'],
   ] },
   { group: 'Equipment', icon: 'equipment', items: [
     ['equipment', 'Equipment List'],
@@ -29,12 +28,18 @@ export const SETUP_TREE = [
   { leaf: ['hour-codes', 'Non-Work Hour Codes', 'timecard'] },
   { leaf: ['export', 'Export to Accounting', 'download'] },
   { leaf: ['preferences', 'Preferences', 'options'] },
-  { leaf: ['list-sync', 'List Sync', 'refresh'] },
-  { leaf: ['integrations', 'Integrations', 'globe'] },
-  { leaf: ['users', 'Users', 'user'] },
-  { leaf: ['capabilities', 'User Capabilities', 'users'] },
-  { leaf: ['schedule-jobs', 'Schedule Jobs', 'calendar'] },
-  { leaf: ['cost-codes', 'Cost Codes', 'code'] },
+  // Allen-only pages, kept together after HeavyJob's own Setup entries.
+  { group: ALLEN_ADMIN, icon: 'setup', items: [
+    ['phase-groups', 'Phase Groups'],
+    ['rate-sets', 'Rate Sets'],
+    ['departments', 'Departments'],
+    ['list-sync', 'List Sync'],
+    ['integrations', 'Integrations'],
+    ['users', 'Users'],
+    ['capabilities', 'User Capabilities'],
+    ['schedule-jobs', 'Schedule Jobs'],
+    ['cost-codes', 'Cost Codes'],
+  ] },
 ];
 
 export const setupPath = (slug) => `/setup/${slug}`;

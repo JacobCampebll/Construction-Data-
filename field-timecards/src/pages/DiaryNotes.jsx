@@ -22,21 +22,29 @@ async function loadDiaries(from, to) {
  * General Diary Notes, the first thing on the Dashboard (office) and on My Cards (foremen):
  * the newest diary entries from the last few days, with a link to the full report.
  */
-export function DiaryNotesPanel({ days = 3, max = 8 }) {
+export const diaryTitle = (n) => (n == null ? 'General Diary Notes' : `General Diary Notes (${n})`);
+
+export function DiaryNotesPanel({ days = 3, max = 8, collapsible = false }) {
+  const [open, setOpen] = useState(!collapsible);
   const to = today();
   const from = addDays(to, -(days - 1));
   const load = useLoad(async () => must(await db.from('time_card').select(COLS).not('diary', 'is', null)
     .gte('work_date', from).lte('work_date', to).order('work_date', { ascending: false }).limit(200)), [from, to]);
   const rows = useMemo(() => diaryRows(load.data || []), [load.data]);
   return (
-    <section className="panel diary-panel" aria-label="General diary notes">
+    <section className={`panel diary-panel${collapsible ? ' collapsible' : ''}${open ? '' : ' closed'}`} aria-label="General diary notes">
       <div className="diary-head">
-        <h2>General Diary Notes</h2>
+        {collapsible ? (
+          <button type="button" className="diary-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+            <span className="caret">{open ? '▾' : '▸'}</span>
+            <h2>{diaryTitle(load.loading ? null : rows.length)}</h2>
+          </button>
+        ) : <h2>General Diary Notes</h2>}
         <span className="small muted">{niceDate(from)} – {niceDate(to)}</span>
         <Link className="small" to="/diary-notes">All diary notes</Link>
       </div>
-      <ErrorNote error={load.error} />
-      {load.loading ? <Spinner /> : rows.length === 0 ? (
+      {open && <ErrorNote error={load.error} />}
+      {!open ? null : load.loading ? <Spinner /> : rows.length === 0 ? (
         <p className="muted small">No diary notes in the last {days} days.</p>
       ) : (
         <ul className="diary-list">

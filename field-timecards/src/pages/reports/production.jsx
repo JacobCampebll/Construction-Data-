@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { db } from '../../lib/supabase.js';
 import FilterStrip from '../../components/hj/FilterStrip.jsx';
 import DataGrid from '../../components/hj/DataGrid.jsx';
+import Icon from '../../components/hj/Icon.jsx';
 import { common, fetchAll, useRows, Loading, n2 } from './kit.jsx';
 import { fkey, ProductionDetail } from './detail.jsx';
 import { ReportPage, useReportFilter, useForemen, sec, summarize } from './panel.jsx';
@@ -39,7 +40,7 @@ export function chartLayout(n, containerWidth = 960) {
 }
 
 // Width of an element, kept up to date as the window resizes.
-function useWidth(fallback = 960) {
+export function useWidth(fallback = 960) {
   const ref = useRef(null);
   const [w, setW] = useState(fallback);
   useEffect(() => {
@@ -170,16 +171,19 @@ export default function ProductionAnalysis({ title = 'Production Analysis Report
         { key: 'jobs', label: 'JOB(S)', value: jobLine, icon: 'jobs', onClick: () => setOpen(true) },
         { key: 'more', label: 'MORE FILTERS', value: more.length ? more.join(', ') : 'None', icon: 'funnel', onClick: () => setOpen(true) },
       ]}
-    >
-      <label className="hj-analyzing">Analyzing
-        <select disabled value="total" aria-label="Analyzing" title="This report compares labor hours with the budgeted hours."><option value="total">Total Cost</option></select>
-      </label>
-    </FilterStrip>
+    />
   );
 
   return (
     <ReportPage
       title={title} value={v} onApply={setV} open={open} onOpenChange={setOpen} strip={strip}
+      titleRow={(
+        <div className="hj-page-title-row">
+          <h1>{title}</h1>
+          {/* Only labor hours are computed against budget here, so "Analyzing" is a label, not a choice. */}
+          <span className="hj-analyzing" title="This report compares labor hours with the budgeted hours."><Icon name="chart" size={14} /> Analyzing: <b>Labor Hours</b></span>
+        </div>
+      )}
       sections={[sec.date(), sec.jobs(), sec.foremen(foremen), sec.codes(), sec.scope()]}
     >
       <Loading st={st}>
@@ -187,7 +191,7 @@ export default function ProductionAnalysis({ title = 'Production Analysis Report
         <p className="small muted">Expected = actual quantity × budgeted hours per unit. Performance factor = expected ÷ actual labor hours (above 1 is better than budget). Budgets come from Setup → Cost Codes.</p>
         <DataGrid
           columns={PRODUCTION_COLUMNS} rows={shown} rowKey="id" totalsToggle exportName={`production_analysis_${f.from}_${f.to}`}
-          exportLabel="DOWNLOAD" emptyText="No production for these filters." className="hj-report-grid"
+          exportLabel="DOWNLOAD" emptyText="No production for these filters." className="hj-report-grid" rightTools rowGroups
           paging={shown.length > 300 ? { pageSize: 100, sizes: [50, 100, 500] } : false}
         />
         <details className="hj-report-more">

@@ -6,7 +6,7 @@ import Icon from './Icon.jsx';
  * Dropdown button ("More Actions ▾").
  * items: [{ key, label, icon, onClick, to, disabled, title, danger }]
  */
-export default function MenuButton({ label = 'More Actions', items = [], align = 'right', className = '' }) {
+export default function MenuButton({ label = 'More Actions', items = [], align = 'right', className = '', icon, variant = 'outline' }) {
   const [open, setOpen] = useState(false);
   const ref = useRef();
   useEffect(() => {
@@ -19,8 +19,11 @@ export default function MenuButton({ label = 'More Actions', items = [], align =
   }, [open]);
   return (
     <div className={`hj-pop hj-menubutton ${className}`} ref={ref}>
-      <button type="button" className="btn hj-btn outline" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {label} <Icon name="down" size={11} />
+      <button
+        type="button" className={variant === 'link' ? 'hj-link-btn hj-more-link' : 'btn hj-btn outline'}
+        aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
+      >
+        {icon && <Icon name={icon} size={13} />}{label} <Icon name="down" size={11} />
       </button>
       {open && (
         <div className={`hj-menu ${align === 'left' ? 'left' : ''}`} role="menu">

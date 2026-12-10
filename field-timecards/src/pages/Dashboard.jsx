@@ -136,9 +136,9 @@ export default function Dashboard() {
             className="dash-strip"
             cells={[
               { key: 'tags', label: 'JOB TAGS', icon: 'jobs', value: draft.tags.length ? tagNames(draft.tags).join(', ') : 'Click to select', onClick: () => setPicking((x) => !x), title: 'Job tags' },
-              { key: 'run', label: 'RUN REPORT', value: 'On Demand' },
+              { key: 'run', label: 'RUN REPORT', icon: 'play', value: 'On Demand' },
               {
-                key: 'view', label: 'VIEW',
+                key: 'view', label: 'VIEW', icon: 'sigma',
                 value: (
                   <select className="dash-view" aria-label="View" value={draft.view} onChange={(e) => { const next = { ...draft, view: e.target.value }; setDraft(next); setApplied((a) => ({ ...a, view: next.view })); }}>
                     {VIEW_OPTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
@@ -149,8 +149,8 @@ export default function Dashboard() {
                 key: 'search', label: 'SEARCH',
                 value: (
                   <span className="dash-search">
-                    <Icon name="search" size={12} />
-                    <input className="hj-strip-input" type="search" aria-label="Search" placeholder="Job, job name, cost code or foreman"
+                    <Icon name="search" size={13} />
+                    <input className="hj-strip-input" type="search" aria-label="Search" placeholder="Search…" title="Job, job name, cost code or foreman"
                       value={draft.search} onChange={(e) => setDraft({ ...draft, search: e.target.value })}
                       onKeyDown={(e) => { if (e.key === 'Enter') run(); }} />
                   </span>
@@ -231,9 +231,7 @@ export default function Dashboard() {
         </div>
       </Collapsible>
 
-      <Collapsible id="diary-notes" title="Diary notes">
-        <DiaryNotesPanel max={5} />
-      </Collapsible>
+      <div id="diary-notes"><DiaryNotesPanel max={5} collapsible /></div>
 
       <Collapsible id="activity" title="Recent activity" count={activityRows.length}>
         <section className="panel">

@@ -129,8 +129,12 @@ describe('Live Allen data shows no database names (P0-06)', () => {
 describe('General Diary Notes', () => {
   it('opens the Dashboard with the newest diary notes', async () => {
     show('/', <Dashboard />);
-    fireEvent.click(screen.getByRole('button', { name: /Diary notes/ }));
     const panel = await screen.findByRole('region', { name: 'General diary notes' });
+    expect(within(panel).getByRole('link', { name: 'All diary notes' })).toBeTruthy(); // visible while collapsed
+    const head = within(panel).getByRole('button', { name: /General Diary Notes/ });
+    expect(head.getAttribute('aria-expanded')).toBe('false');
+    await waitFor(() => expect(head.textContent).toMatch(/General Diary Notes \(\d+\)/));
+    fireEvent.click(head);
     await within(panel).findByText('Paved lane 1, rain at 2 pm');
     expect(within(panel).getByText('Set forms for box culvert')).toBeTruthy();
     expect(within(panel).getByRole('link', { name: 'All diary notes' }).getAttribute('href')).toBe('/diary-notes');

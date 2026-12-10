@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { phaseGroupsByCode } from '../lib/fieldOps.js';
 import { db, must } from '../lib/supabase.js';
@@ -8,36 +8,46 @@ import DataGrid from '../components/hj/DataGrid.jsx';
 import Icon from '../components/hj/Icon.jsx';
 import { NothingToDisplay, Spinner } from '../components/hj/Feedback.jsx';
 import { fetchAll, n2 } from './reports/kit.jsx';
-import { axisTicks } from './reports/production.jsx';
-import { quantitySeries, quantityDetails, dayRange, isWeekend, shiftRange, groupPhases, rememberJob, lastJob } from '../lib/quantities.js';
+import { axisTicks, useWidth } from './reports/production.jsx';
+import { quantitySeries, quantityDetails, dayRange, isWeekend, shiftRange, groupPhases, rememberJob, lastJob, rangeLabel, dayAxisLines } from '../lib/quantities.js';
 
 export const SHOW_OPTIONS = [['percent', 'Quantity Percent Complete'], ['quantity', 'Installed Quantity']];
-const COLORS = ['#1f6fb2', '#e07b00', '#3c9a4c', '#c0392b', '#8e44ad', '#16a085', '#d35400', '#2c3e50', '#b8860b', '#7f8c8d'];
+// Allen green first, then the existing series colors.
+export const COLORS = ['#166534', '#1f6fb2', '#e07b00', '#3c9a4c', '#c0392b', '#8e44ad', '#16a085', '#d35400', '#2c3e50', '#b8860b', '#7f8c8d'];
 const iso = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
 
 /*
  * Line chart: one line per cost code across the days in range, weekends shaded.
  * show 'percent' draws a dashed 100% (budgeted) line.
  */
-export function QuantityChart({ series = [], days = [], show = 'percent', height = 300 }) {
+export function QuantityChart({ series = [], days = [], show = 'percent', height = 320 }) {
+  // The measured box is always rendered, so the chart can read its width once data arrives.
+  const [boxRef, boxW] = useWidth(960);
+  return <div className="qt-chart-box" ref={boxRef}><ChartBody series={series} days={days} show={show} height={height} boxW={boxW} /></div>;
+}
+
+function ChartBody({ series, days, show, height, boxW }) {
   if (!series.length || !days.length) {
     return <div className="hj-hatched"><NothingToDisplay>{show === 'percent' ? 'Nothing to chart: no budgeted cost codes with quantities in this range.' : 'Nothing to chart.'}</NothingToDisplay></div>;
   }
-  const top = 14; const bottom = 54; const left = 56; const right = 14;
-  const step = Math.max(18, Math.min(48, 760 / days.length));
-  const width = left + right + step * Math.max(1, days.length - 1) + step;
+  const top = 14; const bottom = 46; const left = 70; const right = 14;
+  // Fill the card's width; long ranges keep a 36px day and scroll.
+  const step = Math.max(36, (Math.max(boxW, 320) - left - right) / days.length);
+  const width = left + right + step * days.length;
+  const fluid = width <= boxW + 1;
   const plotH = height - top - bottom;
   const vals = series.flatMap((s) => s.points.map((p) => p.value));
   const ticks = axisTicks(0, Math.max(show === 'percent' ? 100 : 0, ...vals, 1));
   const hi = Math.max(...ticks);
   const x = (i) => left + step / 2 + i * step;
   const y = (v) => top + ((hi - v) / (hi || 1)) * plotH;
-  const labelEvery = Math.ceil(days.length / 16);
+  const labelEvery = Math.ceil(days.length / Math.max(4, Math.floor((width - left) / 64)));
+  const yTitle = show === 'percent' ? 'Actual Qty / Budgeted Qty' : 'Installed Quantity';
   return (
     <figure className="hj-chart qt-chart">
-      <figcaption className="hj-chart-title">{show === 'percent' ? 'Actual Qty / Budgeted Qty' : 'Installed quantity'} <span className="muted">by day</span></figcaption>
       <div className="hj-chart-scroll">
-        <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" aria-label="Quantities by day">
+        <svg viewBox={`0 0 ${width} ${height}`} width={fluid ? '100%' : width} height={height} preserveAspectRatio="none" role="img" aria-label="Quantities by day">
+          <text className="hj-axis-title" transform={`translate(14 ${top + plotH / 2}) rotate(-90)`} textAnchor="middle">{yTitle}</text>
           {days.map((d, i) => (isWeekend(d) ? <rect key={`w${d}`} className="qt-weekend" data-weekend={d} x={x(i) - step / 2} y={top} width={step} height={plotH} /> : null))}
           {ticks.map((t) => (
             <g key={t} className="hj-tick">
@@ -52,9 +62,15 @@ export function QuantityChart({ series = [], days = [], show = 'percent', height
               <title>{`${s.code} ${s.description}`}</title>
             </polyline>
           ))}
-          {days.map((d, i) => (i % labelEvery === 0 ? (
-            <text key={`l${d}`} className="hj-bar-label" x={x(i)} y={height - bottom + 14} textAnchor="end" transform={`rotate(-40 ${x(i)} ${height - bottom + 14})`}>{d.slice(5).replace('-', '/')}</text>
-          ) : null))}
+          {days.map((d, i) => {
+            if (i % labelEvery !== 0) return null;
+            const [wd, date] = dayAxisLines(d);
+            return (
+              <text key={`l${d}`} className="hj-bar-label qt-day" x={x(i)} y={height - bottom + 16} textAnchor="middle">
+                <tspan x={x(i)}>{wd}</tspan><tspan x={x(i)} dy="1.2em">{date}</tspan>
+              </text>
+            );
+          })}
         </svg>
       </div>
     </figure>
@@ -202,11 +218,18 @@ export default function Quantities() {
     setParams(next);
   };
   const move = (dir) => setRange(shiftRange(range.from, range.to, dir));
+  const [editRange, setEditRange] = useState(false);
+  const rangeRef = useRef();
+  useEffect(() => {
+    if (!editRange) return undefined;
+    const close = (e) => { if (rangeRef.current && !rangeRef.current.contains(e.target)) setEditRange(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [editRange]);
 
   return (
     <div className="page">
-      <div className="page-head"><h1>Quantities</h1></div>
-      <div className="hj-tabs" role="tablist" aria-label="Quantities">
+      <div className="hj-tabs qt-title-tabs" role="tablist" aria-label="Quantities">
         <button role="tab" aria-selected="true" className="on">Progress and Planning</button>
       </div>
       <div className="qt-bar" role="group" aria-label="Quantity filters">
@@ -227,16 +250,27 @@ export default function Quantities() {
       ) : (
         <section className="panel stack">
           <div className="qt-range">
-            <button type="button" className="btn arrow" aria-label="Earlier dates" onClick={() => move(-1)}>◀</button>
-            <label>From <input type="date" value={range.from} max={range.to} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} /></label>
-            <label>To <input type="date" value={range.to} min={range.from} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} /></label>
-            <button type="button" className="btn arrow" aria-label="Later dates" onClick={() => move(1)}>▶</button>
-            <label>Show
-              <select aria-label="Show" value={show} onChange={(e) => setShow(e.target.value)}>
-                {SHOW_OPTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-              </select>
-            </label>
-            <label className="check"><input type="checkbox" checked={cumulative} onChange={(e) => setCumulative(e.target.checked)} /> Cumulative</label>
+            <div className="qt-range-center" ref={rangeRef}>
+              <span className="qt-range-title">Date Range</span>
+              <button type="button" className="qt-arrow" aria-label="Earlier dates" onClick={() => move(-1)}>◀</button>
+              <button type="button" className="qt-range-label" aria-expanded={editRange} title="Change dates" onClick={() => setEditRange(!editRange)}>{rangeLabel(range.from, range.to)}</button>
+              <button type="button" className="qt-arrow" aria-label="Later dates" onClick={() => move(1)}>▶</button>
+              {editRange && (
+                <div className="qt-range-pop" role="dialog" aria-label="Date range">
+                  <label>From <input type="date" value={range.from} max={range.to} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} /></label>
+                  <label>To <input type="date" value={range.to} min={range.from} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} /></label>
+                  <button type="button" className="btn small" onClick={() => setEditRange(false)}>Done</button>
+                </div>
+              )}
+            </div>
+            <div className="qt-range-opts">
+              <label>Show:
+                <select aria-label="Show" value={show} onChange={(e) => setShow(e.target.value)}>
+                  {SHOW_OPTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                </select>
+              </label>
+              <label className="check"><input type="checkbox" checked={cumulative} onChange={(e) => setCumulative(e.target.checked)} /> Cumulative</label>
+            </div>
           </div>
           <div className="hj-tabs" role="tablist" aria-label="Chart or details">
             <button role="tab" aria-selected={sub === 'chart'} className={sub === 'chart' ? 'on' : ''} onClick={() => setSub('chart')}>Chart</button>
@@ -272,13 +306,13 @@ export default function Quantities() {
                 codeTags.loading && groupBy === 'tag' ? <Spinner /> : (
                   <DataGrid
                     columns={GROUP_COLUMNS} rows={groups} rowKey="key"
-                    exportName={`quantities_${jobNo}_by_${groupBy}`} emptyText="No data" className="qt-groups"
+                    exportName={`quantities_${jobNo}_by_${groupBy}`} emptyText="Nothing to display" className="qt-groups" clearFilters={false} rightTools
                   />
                 )
               ) : (
                 <DataGrid
                   columns={DETAIL_COLUMNS} rows={details} rowKey="code" initialSort={{ key: 'code', dir: 'asc' }}
-                  exportName={`quantities_${jobNo}`} emptyText="No data" className="qt-details"
+                  exportName={`quantities_${jobNo}`} emptyText="Nothing to display" className="qt-details" clearFilters={false} rightTools
                 />
               )}
               {groups && <p className="small muted">Quantities only add up within one unit, so groups with mixed units show hours only. Grouping is a view: nothing is saved.</p>}

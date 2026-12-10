@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { makeFull, refs } from './fixtures.js';
 
 vi.mock('../../../lib/supabase.js', async () => {
@@ -40,10 +40,12 @@ describe('Hours & Production grid', () => {
     expect(heads[2].querySelector('.tc-badges')).toBeNull();
   });
 
-  it('quantity footer shows quantity and unit, blank for hour codes (C5)', () => {
+  it('read-only cards show the quantity in the cost code header, with no footer (P1-03)', () => {
     const { container } = grid();
-    const cells = [...container.querySelectorAll('.tc-qty-row .tc-qty-cell')];
-    expect(cells.map((c) => c.textContent)).toEqual(['372.13 TON', '', '']);
+    const heads = [...container.querySelectorAll('.tc-code-row th')];
+    expect(heads.map((h) => h.querySelector('.tc-col-qty')?.textContent || '')).toEqual(['372.13 TON', '', '']);
+    expect(container.querySelector('.tc-qty-row')).toBeNull();
+    expect(container.querySelector('.tc-sheet')).toBeTruthy();
   });
 
   it('editable cards get quantity and unit inputs in the footer', () => {
@@ -57,24 +59,33 @@ describe('Hours & Production grid', () => {
     const { container } = grid();
     const rows = [...container.querySelectorAll('tbody tr')].map((r) => r.className.split(' ')[0] + ':' + r.querySelector('th').textContent.replace(/\s+/g, ' ').trim());
     expect(rows.slice(0, 5)).toEqual([
-      'tc-emp-row:1001Reed, Tom' + 'OP1 · Operator',
-      'tc-emp-row:1002Lopez, Ana' + 'LAB · Laborer',
-      'tc-eq-row:EX-210Excavator' + 'Operator: Lopez, Ana',
+      'tc-emp-row:1001Reed, TomOP1Operator',
+      'tc-emp-row:1002Lopez, AnaLABLaborer',
+      'tc-eq-row:└EX-210/Excavator' + 'Operator: Lopez, Ana',
       'tc-group-row:Unassigned Equipment',
-      'tc-eq-row:RL-3Roller',
+      'tc-eq-row:RL-3/Roller',
     ]);
     const eq = container.querySelectorAll('tr.tc-eq-row');
     expect(eq[0].className).toContain('linked');
     expect(eq[1].className).toContain('unassigned');
   });
 
-  it('Start/End column and a Total box with day over week (C7)', () => {
+  it('read-only employee cell: number (bold) / name / pay class / description (P1-03)', () => {
+    const { container } = grid();
+    const tom = container.querySelector('tr.tc-emp-row th');
+    expect(tom.querySelector('.tc-person-no').tagName).toBe('B');
+    expect([...tom.querySelectorAll('.tc-person-lines > *')].map((x) => x.textContent)).toEqual(['1001', 'Reed, Tom', 'OP1', 'Operator']);
+    expect(tom.querySelector('select')).toBeNull();
+  });
+
+  it('Start/End column stays empty and Total is plain bold day over week (C7, P1-03)', () => {
     const { container } = grid();
     expect(screen.getByRole('columnheader', { name: 'Start/End' })).toBeTruthy();
     const tom = container.querySelector('tr.tc-emp-row');
-    const box = tom.querySelector('.tc-tot-box');
-    expect(box.querySelector('b').textContent).toBe('10');
-    expect(within(tom).getAllByText('—')).toHaveLength(1);
+    const tot = tom.querySelector('.tc-tot');
+    expect(tot.querySelector('b').textContent).toBe('10');
+    expect(tom.querySelector('.tc-tot-box')).toBeNull();
+    expect(tom.querySelector('td.tc-se-col').textContent).toBe('');
     expect(screen.getByRole('button', { name: 'Weekly Hours' })).toBeTruthy();
   });
 
@@ -84,6 +95,19 @@ describe('Hours & Production grid', () => {
     expect(cell.value).toBe('8');
     expect(cell.disabled).toBe(true);
     expect(screen.getByLabelText('572100.01.10 hours for EX-210').value).toBe('7');
+  });
+
+  it('Enter and arrows move down and up the same cost code (P2-12)', () => {
+    grid(true);
+    const tom = screen.getByLabelText('572100.01.10 hours for Reed, Tom');
+    const ana = screen.getByLabelText('572100.01.10 hours for Lopez, Ana');
+    tom.focus();
+    fireEvent.keyDown(tom, { key: 'Enter' });
+    expect(document.activeElement).toBe(ana);
+    fireEvent.keyDown(ana, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(tom);
+    fireEvent.keyDown(tom, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(ana);
   });
 
   it('editable cards keep add buttons and remove controls', () => {

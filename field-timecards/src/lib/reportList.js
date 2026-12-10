@@ -27,6 +27,7 @@ export const REPORT_TREE = [
   { leaf: ['employee-detail', 'Employee Detail'] },
   { leaf: ['equipment-detail', 'Equipment Detail'] },
   { leaf: ['materials-and-subs', 'Materials and Subs'] },
+  { leaf: ['tm-report', 'T&M Report', true] },
   { group: 'Cost', items: [
     ['job-cost', 'Job Cost Detail', true],
     ['unit-cost', 'Cost Per Unit By Cost Code', true],

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { loadTemplates, saveTemplate, deleteTemplate, templateValue } from '../../lib/templates.js';
 import FilterPanel, { presetRange, DATE_PRESETS } from '../../components/hj/FilterPanel.jsx';
 import ReportSheet from '../../components/hj/ReportSheet.jsx';
 import Icon from '../../components/hj/Icon.jsx';
@@ -136,12 +137,59 @@ export function UnitWarning() {
 }
 
 /*
+ * HeavyJob's Template row: pick a saved set of filters, ★ saves the current ones,
+ * the gear deletes the picked one. Templates are per user, in this browser.
+ * The globe (shared templates) is shown greyed out: sharing needs a table.
+ */
+export function TemplateBar({ report, value, onApply, weekStart = 1 }) {
+  const [all, setAll] = useState(() => loadTemplates(report));
+  const [picked, setPicked] = useState('');
+  const [naming, setNaming] = useState(null);
+  const names = Object.keys(all).sort((a, b) => a.localeCompare(b));
+  const pick = (name) => {
+    setPicked(name);
+    if (name && all[name]) onApply?.(templateValue(all[name], undefined, weekStart));
+  };
+  const save = () => {
+    const n = (naming || '').trim();
+    if (!n) return;
+    setAll(saveTemplate(report, n, value));
+    setPicked(n);
+    setNaming(null);
+  };
+  return (
+    <div className="hj-template-bar no-print">
+      <span className="hj-template-label">Template</span>
+      <select className="hj-template-select" aria-label="Template" value={picked} onChange={(e) => pick(e.target.value)}>
+        <option value="">{names.length ? 'Default filters' : 'Default filters (no saved templates yet)'}</option>
+        {names.map((n) => <option key={n} value={n}>{n}</option>)}
+      </select>
+      {naming == null ? (
+        <button type="button" className={`hj-icon-btn ${picked ? 'on' : ''}`} title="Save these filters as a template" aria-label="Save template" onClick={() => setNaming(picked || '')}><Icon name="star" /></button>
+      ) : (
+        <span className="hj-template-save">
+          <input aria-label="Template name" placeholder="Template name" value={naming} autoFocus onChange={(e) => setNaming(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setNaming(null); }} />
+          <button type="button" className="btn small primary" onClick={save} disabled={!naming.trim()}>Save</button>
+          <button type="button" className="btn small" onClick={() => setNaming(null)}>Cancel</button>
+        </span>
+      )}
+      <button type="button" className="hj-icon-btn" disabled title="Shared templates are not available yet" aria-label="Shared template"><Icon name="globe" /></button>
+      <button
+        type="button" className="hj-icon-btn" disabled={!picked} aria-label="Delete template"
+        title={picked ? `Delete "${picked}"` : 'Pick a saved template to delete it'}
+        onClick={() => { if (picked && window.confirm(`Delete the template "${picked}"?`)) { setAll(deleteTemplate(report, picked)); setPicked(''); } }}
+      ><Icon name="setup" /></button>
+    </div>
+  );
+}
+
+/*
  * A report page: orange-handled filter panel on the right, then the white report sheet.
  * sections / value / onApply go to the FilterPanel; children render inside the sheet.
  */
 export function ReportPage({
   title, sections = [], value, onApply, canApply, defaultOpen = false, firstVisit = '', open: openProp, onOpenChange,
-  strip, banner, toolbar, onPrint, children, summary = true, className = '',
+  strip, banner, toolbar, onPrint, children, summary = true, className = '', templates = true, titleRow,
 }) {
   const { weekStart } = useSession();
   const [openState, setOpenState] = useState(() => firstVisitOpen(firstVisit) || defaultOpen);
@@ -157,8 +205,12 @@ export function ReportPage({
           canApply={canApply} open={open} onOpenChange={setOpen} weekStart={weekStart ?? 1}
         />
       )}
+      {templates && list.length > 0 && onApply && (
+        <TemplateBar report={firstVisit || title} value={value} onApply={onApply} weekStart={weekStart ?? 1} />
+      )}
+      {titleRow}
       {strip}
-      <ReportSheet title={title} onPrint={onPrint} toolbar={toolbar}>
+      <ReportSheet title={titleRow ? null : title} onPrint={onPrint} toolbar={toolbar}>
         {summary && value && (
           <div className="hj-report-filters">
             <span>{summarize(value, list.some((s) => s.key === 'foremen')).join(' · ')}</span>

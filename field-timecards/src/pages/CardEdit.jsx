@@ -23,7 +23,7 @@ import { Spinner } from '../components/hj/Feedback.jsx';
 import { JobNotesBanner } from './JobSetup.jsx';
 import { useMyCapabilities } from '../lib/capabilities.js';
 import { stageView, GROUND_CONDITIONS, needsGround } from '../lib/fieldOps.js';
-import { cardTitleDate, headerStatusLines, productionLink } from '../lib/timecards.js';
+import { cardTitleDate, headerStatusLines, signoffFlags, signoffBadge, productionLink } from '../lib/timecards.js';
 
 async function loadRefs(job) {
   const q = (p) => p.then(must);
@@ -145,6 +145,7 @@ export default function CardEdit() {
   const ctx = { full, refs, editable, reload, reloadHeader, setErr, isOffice, profile, settings };
 
   const statusLines = headerStatusLines(card, names);
+  const signFlags = signoffFlags(full.emps, refs.questions, full.signs);
   const setStage = (s, on) => act(async () => must(await db.from('time_card')
     .update({ [s.by]: on ? me.email : null, [s.at]: on ? new Date().toISOString() : null }).eq('id', card.id)), reloadHeader);
   const stageItems = stageView(card, me).filter((s) => s.canClear).map((s) => (
@@ -188,7 +189,7 @@ export default function CardEdit() {
           {canSubmit && <button className="btn primary" disabled={busy} onClick={() => { if (needsGround(card)) { setGroundFlag(true); setErr('Pick the ground conditions before submitting.'); } else act(() => rpc('submit_card', { p_card: card.id })); }}>Submit</button>}
           {canApprove && <button className="btn primary" disabled={busy} onClick={() => act(() => rpc('approve_card', { p_card: card.id }))}>Approve</button>}
           <StageButtons card={card} me={me} busy={busy} onSet={(st) => setStage(st, true)} />
-          <MenuButton label="More Actions" items={moreItems} />
+          <MenuButton label="More Actions" items={moreItems} variant="link" />
           {isOffice && (
             <RejectButton disabled={busy || !canReject} title={canReject ? 'Send back to the foreman with a reason' : rejectWhy} onClick={() => setDialog('reject')} />
           )}
@@ -204,18 +205,25 @@ export default function CardEdit() {
       <ErrorNote error={err} />
       <PdfReady pdf={pdfOut} onClose={() => setPdfOut(null)} />
 
-      <Section title="Hours & Production" icon="timecard" className="tc-grid-panel">
+      <Section title="Hours & Production" className="tc-grid-panel">
         <HoursTab {...ctx} />
         <details className="tc-prod-notes">
           <summary>Cost code notes and budget progress</summary>
           <ProductionTab {...ctx} />
         </details>
       </Section>
-      <Section title="Materials and Subcontract Items" icon="file"><MaterialsTab {...ctx} /></Section>
-      <Section title="Diary and Photos" icon="photo" collapsible defaultOpen={false}><DiaryTab {...ctx} /></Section>
-      <Section title="Sign-off" icon="status"><SignoffTab {...ctx} /></Section>
-      <ActivitySection full={full} />
-      <ContactCard card={card} />
+      <Section title="Materials and Subcontract Items"><MaterialsTab {...ctx} /></Section>
+      <Section title="Diary and Photos" collapsible defaultOpen={false}><DiaryTab {...ctx} /></Section>
+      <Section
+        title="Sign-off" collapsible defaultOpen={signFlags.no + signFlags.missing > 0}
+        badge={signoffBadge(signFlags) || undefined} className={signFlags.no ? 'attention' : ''}
+      >
+        <SignoffTab {...ctx} />
+      </Section>
+      <div className="tc-lower-pair">
+        <ActivitySection full={full} names={names} />
+        <ContactCard card={card} />
+      </div>
 
       {dialog === 'reject' && <RejectDialog onClose={() => setDialog(null)} onReject={(reason) => act(() => rpc('reject_card', { p_card: card.id, p_reason: reason }), async () => { setDialog(null); await reload(); })} />}
       {dialog === 'revise' && (

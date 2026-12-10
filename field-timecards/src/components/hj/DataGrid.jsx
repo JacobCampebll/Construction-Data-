@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
 import { Spinner, NothingToDisplay } from './Feedback.jsx';
 import { toCsv, download } from '../../lib/csv.js';
+import { useHideTestData, withoutTest } from '../../lib/testData.js';
 
 /*
  * Reusable data grid.
@@ -63,6 +64,24 @@ export function computeTotals(rows, columns) {
   return out;
 }
 
+/*
+ * Row groups (HeavyJob's "Drag here to set row groups"): rows grouped by one or
+ * more columns, in first-seen order, each with its count and column totals.
+ * Returns [{ key, values: [v...], rows, sums }].
+ */
+export function groupRows(rows, columns, keys = []) {
+  const cols = keys.map((k) => columns.find((c) => c.key === k)).filter(Boolean);
+  if (!cols.length) return null;
+  const map = new Map();
+  for (const r of rows) {
+    const values = cols.map((c) => text(cellValue(c, r)));
+    const key = values.join('\u0001');
+    if (!map.has(key)) map.set(key, { key, values, rows: [] });
+    map.get(key).rows.push(r);
+  }
+  return [...map.values()].map((g) => ({ ...g, sums: computeTotals(g.rows, columns) }));
+}
+
 export function paginate(rows, page, size) {
   const pages = Math.max(1, Math.ceil(rows.length / size));
   const p = Math.min(Math.max(1, page), pages);
@@ -81,6 +100,8 @@ export function bandsOf(columns) {
   return out;
 }
 
+export const PAGING_MIN = 50;
+
 const fmtTotal = (v) => (typeof v === 'number' ? Number(v.toFixed(2)).toLocaleString('en-US') : v);
 
 export default function DataGrid({
@@ -89,12 +110,22 @@ export default function DataGrid({
   filterRow = true, columnChooser = true, clearFilters = true,
   totals = false, totalsToggle = false, exportName, exportLabel = 'Export to Excel',
   paging = false, emptyText = 'Nothing to display', toolbar, toolbarRight, hideToolbar = false,
-  initialSort, className = '', chooserLabel = 'Show/Hide Columns',
+  initialSort, className = '', chooserLabel = 'Show/Hide Columns', keepTest = false, toolbarEnd, hiddenKeys, onHiddenKeys, rightTools = false, rowGroups = false,
 }) {
+  const [hideTest] = useHideTestData();
+  const allRows = rows;
+  // "Hide test data" (user menu) leaves sample rows out of every grid.
+  rows = useMemo(() => (keepTest ? allRows : withoutTest(allRows, hideTest)), [allRows, keepTest, hideTest]);
   const [sort, setSort] = useState(initialSort || null);
   const [filters, setFilters] = useState({});
   const [search, setSearch] = useState('');
-  const [hidden, setHidden] = useState(() => new Set(columns.filter((c) => c.hidden).map((c) => c.key)));
+  const [hiddenState, setHiddenState] = useState(() => new Set(columns.filter((c) => c.hidden).map((c) => c.key)));
+  // Hidden columns can be controlled from outside (a COLUMNS cell in a filter strip).
+  const hidden = hiddenKeys || hiddenState;
+  const setHidden = (fn) => {
+    const next = typeof fn === 'function' ? fn(hidden) : fn;
+    if (onHiddenKeys) onHiddenKeys(next); else setHiddenState(next);
+  };
   const [showTotals, setShowTotals] = useState(Boolean(totals));
   const [chooser, setChooser] = useState(false);
   const [size, setSize] = useState(paging ? paging.pageSize || 10 : 0);
@@ -114,7 +145,15 @@ export default function DataGrid({
     [rows, columns, filters, search, sort],
   );
   useEffect(() => { setPage(1); }, [filters, search, size, rows.length]);
-  const pg = paging ? paginate(shown, page, size) : null;
+  // Short lists show every row: the "Show N entries" / Search row and the pager
+  // only appear once a list reaches PAGING_MIN rows.
+  const [groupKeys, setGroupKeys] = useState([]);
+  const [dragOver, setDragOver] = useState(false);
+  const groups = rowGroups ? groupRows(shown, columns, groupKeys) : null;
+  const addGroup = (k) => k && setGroupKeys((g) => (g.includes(k) ? g : [...g, k]));
+  // Grouped grids show every row, so groups are never split across pages.
+  const usePaging = !groups && Boolean(paging) && (paging.always || rows.length >= PAGING_MIN);
+  const pg = usePaging ? paginate(shown, page, size) : null;
   const body = pg ? pg.slice : shown;
   const sums = showTotals ? computeTotals(shown, visible) : null;
   const bands = bandsOf(visible);
@@ -132,12 +171,13 @@ export default function DataGrid({
     download(`${exportName}.csv`, toCsv(shown, cols));
   }
 
-  const showToolbar = !hideToolbar && (clearFilters || columnChooser || totalsToggle || exportName || toolbar || toolbarRight);
+  const showToolbar = !hideToolbar && (clearFilters || columnChooser || totalsToggle || exportName || toolbar || toolbarRight || toolbarEnd);
 
   return (
     <div className={`hj-grid ${className}`}>
       {showToolbar && (
-        <div className="hj-grid-toolbar">
+        <div className={`hj-grid-toolbar${rightTools ? ' right' : ''}`}>
+          {rightTools && <span className="hj-grow" />}
           {toolbar}
           {clearFilters && (
             <button type="button" className="hj-link-btn" onClick={() => { setFilters({}); setSearch(''); }} disabled={!anyFilter}>
@@ -175,10 +215,35 @@ export default function DataGrid({
               <Icon name="excel" size={12} />{exportLabel}
             </button>
           )}
+          {toolbarEnd}
         </div>
       )}
 
-      {paging && (
+      {rowGroups && (
+        <div
+          className={`hj-group-bar${dragOver ? ' over' : ''}`}
+          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => { e.preventDefault(); setDragOver(false); addGroup(e.dataTransfer.getData('text/hj-col')); }}
+        >
+          <Icon name="menu" size={12} />
+          {groupKeys.length === 0 && <span className="hj-group-hint">Drag here to set row groups</span>}
+          {groupKeys.map((k) => {
+            const c = columns.find((x) => x.key === k);
+            return (
+              <span key={k} className="hj-group-chip">{c?.label || k}
+                <button type="button" aria-label={`Stop grouping by ${c?.label || k}`} onClick={() => setGroupKeys((g) => g.filter((x) => x !== k))}>×</button>
+              </span>
+            );
+          })}
+          <select className="hj-group-pick" aria-label="Group rows by" value="" onChange={(e) => addGroup(e.target.value)}>
+            <option value="">{groupKeys.length ? 'Then by…' : 'or pick a column…'}</option>
+            {visible.filter((c) => c.label && !groupKeys.includes(c.key) && !c.num).map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+          </select>
+        </div>
+      )}
+
+      {usePaging && (
         <div className="hj-dt-top">
           <label className="hj-dt-length">Show
             <select value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label="Rows per page">
@@ -214,6 +279,8 @@ export default function DataGrid({
                     style={c.width ? { width: c.width } : undefined}
                     aria-sort={dir === 'asc' ? 'ascending' : dir === 'desc' ? 'descending' : undefined}
                     onClick={() => clickSort(c)}
+                    draggable={rowGroups && !c.num ? true : undefined}
+                    onDragStart={rowGroups && !c.num ? (e) => e.dataTransfer.setData('text/hj-col', c.key) : undefined}
                   >
                     <span className="hj-th">
                       {c.label}
@@ -249,7 +316,24 @@ export default function DataGrid({
             )}
           </thead>
           <tbody>
-            {!loading && body.map((r, i) => (
+            {!loading && groups && groups.map((g) => [
+              <tr key={`g:${g.key}`} className="hj-group-row">
+                {lead > 0 && <td />}
+                {visible.map((c, ci) => (
+                  <td key={c.key} className={c.num ? 'num' : ''}>
+                    {ci === 0 ? <b>{g.values.join(' › ') || '(blank)'} <span className="muted">({g.rows.length})</span></b>
+                      : c.key in g.sums ? (c.fmt ? c.fmt(g.sums[c.key]) : fmtTotal(g.sums[c.key])) : ''}
+                  </td>
+                ))}
+              </tr>,
+              ...g.rows.map((r, i) => (
+                <tr key={`${g.key}:${keyOf(r, i)}`} className={`hj-grouped ${rowClassName ? rowClassName(r) || '' : ''}`}>
+                  {lead > 0 && <td className="hj-details-col"><button type="button" className="hj-details-btn" title={detailsLabel} aria-label={detailsLabel} onClick={() => onDetails(r)}><Icon name="search" size={13} /></button></td>}
+                  {visible.map((c) => <td key={c.key} className={c.num ? 'num' : ''}>{c.render ? c.render(r) : text(cellValue(c, r))}</td>)}
+                </tr>
+              )),
+            ])}
+            {!loading && !groups && body.map((r, i) => (
               <tr key={keyOf(r, i)} className={rowClassName ? rowClassName(r) || '' : ''}>
                 {lead > 0 && (
                   <td className="hj-details-col">
