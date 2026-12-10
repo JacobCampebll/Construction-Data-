@@ -108,3 +108,14 @@ describe('rate sets', () => {
     expect(validateRate({ kind: 'pay_class', pay_class_id: 'p', rate: '-1' })).toEqual(['Rate must be 0 or more.']);
   });
 });
+
+describe('reserved "_" keys on a form', () => {
+  const fields = [
+    { key: 'ppe', label: 'PPE checked', type: 'yesno', required: true },
+    { key: '_followups', label: 'Follow-ups', type: 'yesno', required: true },
+  ];
+  it('are never questions: not required, not flagged', () => {
+    expect(missingAnswers(fields, { ppe: 'yes' })).toEqual([]);
+    expect(flaggedAnswers(fields, { ppe: 'no', _followups: 'no' })).toEqual(['PPE checked']);
+  });
+});

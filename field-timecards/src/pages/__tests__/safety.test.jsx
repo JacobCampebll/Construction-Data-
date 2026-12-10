@@ -27,6 +27,20 @@ const data = {
   cost_code: [],
   app_user: [{ email: 'sam@x.com', display_name: 'Sam Safety', role: 'foreman', active: true }],
   v_jobs: [],
+  safety_form_template: [{
+    id: 't1', kind: 'safety', name: 'Shop Inspection', version: 1, active: true, fields: [
+      { key: 'extinguisher', label: 'Fire extinguisher charged', type: 'yesno', required: true },
+      { key: 'clearance', label: '36" access clearance around circuit breaker panels.', type: 'yesno', required: true },
+      { key: 'exits', label: 'Exits marked', type: 'yesno', required: true },
+    ],
+  }],
+  safety_form: [{
+    id: 'sf1', template_id: 't1', kind: 'safety', job_number: '226436', work_date: '2026-12-04', status: 'submitted',
+    submitted_by: 'sam@x.com', submitted_at: '2026-12-04T15:00:00Z', created_at: '2026-12-04T15:00:00Z',
+    answers: { extinguisher: 'no', clearance: 'no', exits: 'yes', notes: 'Shop floor' },
+  }],
+  pre_trip_inspection: [{ id: 'p1', equipment_id: 'q1', work_date: '2026-12-08', job_number: '226436', inspector: 'tom@x.com', items: { lights: 'ok', brakes: 'defect' }, defects_found: true, created_at: '2026-12-08T11:00:00Z' }],
+  equipment_repair_request: [],
 };
 
 const fake = { db: null };
@@ -43,15 +57,16 @@ const { default: Safety } = await import('../Safety.jsx');
 const { default: JobSetup, JobNotesBanner } = await import('../JobSetup.jsx');
 const { default: Capabilities } = await import('../setup/Capabilities.jsx');
 
-const at = (path, el, route = '/safety/:tab?') => render(
+const at = (path, el, route = '/safety/*') => render(
   <MemoryRouter initialEntries={[path]}><Routes><Route path={route} element={el} /></Routes></MemoryRouter>,
 );
 const writes = (table, op) => fake.db.calls.filter((c) => c.table === table && c.ops.some((o) => o[0] === op));
 
-beforeEach(() => { fake.db.calls.length = 0; session.isOffice = false; session.isAdmin = false; data.app_user_capability = []; });
+beforeEach(() => { fake.db.calls.length = 0; session.isOffice = false; session.isAdmin = false; data.app_user_capability = []; window.location.hash = ''; });
 
 describe('Safety', () => {
   it('lists observations with comments and posts a new one tied to the job', async () => {
+    // An old ?job= link fills the Jobs filter; one job picked = the post goes on that job.
     at('/safety/observations?job=226436', <Safety />);
     expect(await screen.findByText('Open trench, no barricade')).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: '1 comment' }));
@@ -63,9 +78,12 @@ describe('Safety', () => {
     expect(row).toEqual({ kind: 'observation', body: 'Good flagging at the gate', job_number: '226436' });
   });
 
-  it('opens a toolbox talk and its sign-in list', async () => {
+  it('lists Meeting History and opens a meeting and its sign-in list', async () => {
     at('/safety/meetings', <Safety />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Trench safety' }));
+    expect(await screen.findByRole('heading', { name: 'Meeting History' })).toBeTruthy();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.getByRole('button', { name: 'New Meeting' })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('link', { name: 'Trench safety' }));
     expect(await screen.findByText('Attendees (1)')).toBeTruthy();
     expect(screen.getByText(/Signed/)).toBeTruthy();
     expect(screen.getByRole('form', { name: 'Add attendee' })).toBeTruthy();
@@ -100,6 +118,140 @@ describe('Safety', () => {
     at('/safety/sds', <Safety />);
     const link = await screen.findByRole('link', { name: 'Open SDS' });
     expect(link.getAttribute('href')).toBe('https://example.com/sds.pdf');
+  });
+});
+
+describe('Safety pages (HCSS chrome)', () => {
+  it('gives every page its HCSS title, no tab strip and no AI text', async () => {
+    session.isOffice = true; session.isAdmin = true;
+    const titles = {
+      '/safety/outstanding': 'Outstanding Items', '/safety/meetings': 'Meeting History', '/safety/inspections': 'Inspection History',
+      '/safety/observations-link': 'Observations Web Link', '/safety/setup/alerts': 'Alerts', '/safety/reports/employee-metrics': 'Employee Metrics Report',
+      '/safety/reports/analytics': 'Analytics', '/safety/reports/meeting-details': 'Meeting Details Report',
+      '/safety/dashboard': 'Safety Dashboard', '/safety/incidents': 'Incidents', '/safety/observations': 'Observations',
+    };
+    for (const [path, title] of Object.entries(titles)) {
+      const { container, unmount } = at(path, <Safety />);
+      expect(await screen.findByRole('heading', { name: title, level: 1 })).toBeTruthy();
+      expect(container.querySelector('[role="tablist"]')).toBeNull();
+      expect(container.textContent).not.toMatch(/\bAI\b|Permission Error/);
+      unmount();
+    }
+  });
+
+  it('shows the HCSS filter row and table words on Inspection History', async () => {
+    at('/safety/inspections', <Safety />);
+    expect(await screen.findByLabelText('Inspection Date Range')).toBeTruthy();
+    expect(screen.getByLabelText('From').disabled).toBe(true);
+    expect(await screen.findByText(/Showing 1 to 2 of 2 entries/)).toBeTruthy();
+    expect(document.querySelector('.hj-dt-length').textContent).toMatch(/^Display.*records$/);
+    expect(document.querySelector('.hj-dt-search').textContent).toBe('Search:');
+    expect(screen.getByRole('button', { name: 'Previous' }).textContent).toBe('«');
+    expect(screen.getByText('Inspected Items: 3')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Create PDF/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show Advanced Filters' }));
+    expect(screen.getByRole('button', { name: 'Hide Advanced Filters' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Inspection Date Range'), { target: { value: 'custom' } });
+    expect(screen.getByLabelText('From').disabled).toBe(false);
+  });
+
+  it('opens a filled inspection at its failed item and shows the follow-up', async () => {
+    at('/safety/inspections/sf1', <Safety />);
+    expect(await screen.findByRole('heading', { name: 'Shop Inspection' })).toBeTruthy();
+    expect(document.getElementById('item-clearance')).toBeTruthy();
+    expect(screen.getAllByText(/Follow-up:/).length).toBe(2);
+  });
+
+  it('builds a dashboard from existing records', async () => {
+    at('/safety/dashboard', <Safety />);
+    const tile = await screen.findByRole('link', { name: /Outstanding Items/ });
+    await waitFor(() => expect(tile.textContent).toContain('3'));
+    expect(screen.getByRole('link', { name: /Open Incidents/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /Certifications expiring in 30 days/ })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Recent activity' })).toBeTruthy();
+  });
+});
+
+describe('Outstanding Items', () => {
+  const rowsOf = () => [...document.querySelectorAll('.sf-out-grid tbody tr')];
+
+  it('lists each failed item with HCSS columns and day counts', async () => {
+    at('/safety/outstanding', <Safety />);
+    const card = await screen.findByRole('region', { name: 'Inspections' });
+    await waitFor(() => expect(rowsOf().length).toBe(3));
+    expect(within(card).getByLabelText('3 outstanding')).toBeTruthy();
+    const heads = [...card.querySelectorAll('thead th')].map((th) => th.textContent.replace(/[⇅▲▼]/g, ''));
+    expect(heads).toEqual(['', 'Date', 'Job', 'Form', 'Type', 'Inspection Item', 'Inspection', 'Recorder', 'Status', 'Assignee', 'Days Outstanding', 'Since Last Update']);
+    expect(screen.getAllByText('Facility')).toHaveLength(2);
+    expect(screen.getByText('Equipment')).toBeTruthy();
+    // Dec 4 to Dec 10 = 6 days: red at threshold 5. Dec 8 = 2 days: black.
+    const six = screen.getAllByText('6').find((el) => el.closest('td'));
+    expect(six.className).toContain('sf-red');
+    expect(screen.getAllByText('2').find((el) => el.closest('td') && el.tagName === 'SPAN').className).not.toContain('sf-red');
+    expect(screen.getByText('Showing 3 entries')).toBeTruthy();
+    expect(screen.getAllByText('Unassigned').length).toBe(3);
+    const long = screen.getByTitle('36" access clearance around circuit breaker panels.');
+    expect(long.className).toContain('sf-trunc');
+    // Search narrows the rows; the foreman sees no Edit.
+    expect(screen.queryByRole('button', { name: /Edit/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'circuit' } });
+    await waitFor(() => expect(rowsOf().length).toBe(1));
+  });
+
+  it('filters from the drawer and groups By Item', async () => {
+    at('/safety/outstanding', <Safety />);
+    await waitFor(() => expect(rowsOf().length).toBe(3));
+    fireEvent.click(screen.getByRole('button', { name: 'Open filters' }));
+    fireEvent.change(screen.getByLabelText('Days Outstanding Threshold'), { target: { value: '7' } });
+    await waitFor(() => expect(screen.getAllByText('6').find((el) => el.closest('td')).className).not.toContain('sf-red'));
+    fireEvent.click(screen.getByRole('button', { name: 'By Item' }));
+    expect(document.querySelectorAll('.sf-out-grid .hj-group-row').length).toBe(3);
+    fireEvent.change(screen.getByLabelText('Date range'), { target: { value: 'custom' } });
+    fireEvent.change(screen.getAllByLabelText('From').at(-1), { target: { value: '2026-12-06' } });
+    await waitFor(() => expect(screen.getByLabelText('1 outstanding')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /Clear/ }));
+    await waitFor(() => expect(screen.getByLabelText('3 outstanding')).toBeTruthy());
+    expect(screen.getByRole('list', { name: 'Section order' }).textContent).toContain('Inspections');
+  });
+
+  it('bulk edits follow-ups into the form answers and keeps every other answer', async () => {
+    session.isOffice = true;
+    at('/safety/outstanding', <Safety />);
+    await waitFor(() => expect(rowsOf().length).toBe(3));
+    const edit = screen.getByRole('button', { name: /Edit/ });
+    expect(edit.disabled).toBe(true);
+    const facility = rowsOf().filter((tr) => tr.textContent.includes('Facility'));
+    facility.forEach((tr) => fireEvent.click(within(tr).getByRole('checkbox')));
+    expect(edit.disabled).toBe(false);
+    fireEvent.click(edit);
+    const dlg = screen.getByRole('dialog', { name: 'Edit Inspections' });
+    expect(within(dlg).getByText('Changes will affect all selected Inspections')).toBeTruthy();
+    expect(within(dlg).getAllByText(/Current Status: Issue Reported/)).toHaveLength(2);
+    const save = within(dlg).getByRole('button', { name: /Save/ });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(within(dlg).getByLabelText('Status'), { target: { value: 'Corrected' } });
+    fireEvent.change(within(dlg).getByLabelText('Assigned to'), { target: { value: 'Reed, Tom' } });
+    fireEvent.keyDown(within(dlg).getByLabelText('Assigned to'), { key: 'Enter' });
+    fireEvent.change(within(dlg).getByLabelText('Follow-up Comments'), { target: { value: 'Recharged and posted' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(writes('safety_form', 'update')).toHaveLength(1));
+    const answers = writes('safety_form', 'update')[0].ops.find((o) => o[0] === 'update')[1].answers;
+    expect(answers).toMatchObject({ extinguisher: 'no', clearance: 'no', exits: 'yes', notes: 'Shop floor' });
+    expect(answers._followups.extinguisher).toMatchObject({ status: 'Corrected', assignees: [{ employee_id: 'e1', name: 'Reed, Tom' }] });
+    expect(answers._followups.clearance.comments[0]).toMatchObject({ by: 'me@x.com', text: 'Recharged and posted' });
+  });
+
+  it('opens Edit Inspections from a Status link, and keeps equipment rows to Repair Requests', async () => {
+    session.isOffice = true;
+    at('/safety/outstanding', <Safety />);
+    await waitFor(() => expect(rowsOf().length).toBe(3));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Issue Reported' })[0]);
+    expect(within(screen.getByRole('dialog', { name: 'Edit Inspections' })).getAllByText(/Current Status/)).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: /Cancel/ }));
+    const eq = rowsOf().find((tr) => tr.textContent.includes('Equipment'));
+    fireEvent.click(within(eq).getByRole('checkbox'));
+    expect(screen.getByRole('button', { name: /Edit/ }).disabled).toBe(true);
+    expect(screen.getByRole('link', { name: 'Repair Requests' })).toBeTruthy();
   });
 });
 

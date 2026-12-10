@@ -73,6 +73,16 @@ const P = {
   people: <><circle cx="12" cy="8" r="3" /><path d="M6.5 20a5.5 5.5 0 0 1 11 0" /><circle cx="5" cy="10" r="2.2" /><path d="M1.5 18.5a4 4 0 0 1 4.5-3.9" /><circle cx="19" cy="10" r="2.2" /><path d="M22.5 18.5a4 4 0 0 0-4.5-3.9" /></>,
   mobile: <><rect x="7" y="2.5" width="10" height="19" rx="2" /><path d="M11 18.5h2" /></>,
   mail: <><rect x="3" y="5.5" width="18" height="13" rx="1.5" /><path d="M3.5 6.5 12 13l8.5-6.5" /></>,
+  // Safety module menu and pages.
+  gauge: <><path d="M3.5 17a9 9 0 1 1 17 0" /><path d="M12 13l4-5" /><circle cx="12" cy="14" r="1.6" /><path d="M6 17h12" /></>,
+  bell: <><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z" /><path d="M10 20a2 2 0 0 0 4 0" /></>,
+  clipboard: <><rect x="5" y="4" width="14" height="18" rx="1" /><path d="M9 4V2.5h6V4M8.5 11l2 2 4-4M8.5 17h7" /></>,
+  scan: <><path d="M6 3h9l4 4v6" /><path d="M6 3v18h6" /><circle cx="16" cy="17" r="3" /><path d="M18.2 19.2L21 22" /></>,
+  paperclip: <path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1L13 4.3a3.4 3.4 0 0 1 4.8 4.8L9.6 17.3a1.7 1.7 0 0 1-2.4-2.4L15 7.2" />,
+  flag: <path d="M5 21V4M5 4h11l-2 4 2 4H5" />,
+  alert: <><path d="M12 3l10 18H2z" /><path d="M12 10v5M12 18h.01" /></>,
+  qr: <><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3" /></>,
+  minus: <path d="M5 12h14" />,
   grip: <><path d="M6 6h.01M12 6h.01M18 6h.01M6 12h.01M12 12h.01M18 12h.01M6 18h.01M12 18h.01M18 18h.01" strokeWidth="3.2" /></>,
 };
 

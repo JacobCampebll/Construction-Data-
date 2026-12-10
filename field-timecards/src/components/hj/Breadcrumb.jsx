@@ -1,4 +1,12 @@
+import { createContext, useContext, useEffect } from 'react';
 import Icon from './Icon.jsx';
+
+// A detail page can name the last crumb ("Safety › Inspections › JSA").
+export const CrumbTailContext = createContext(() => {});
+export function useCrumbTail(label) {
+  const set = useContext(CrumbTailContext);
+  useEffect(() => { set(label || null); return () => set(null); }, [label, set]);
+}
 
 // Page trail under the top bar: small icon, bold "Group / Page" path, dashed rule.
 export default function Breadcrumb({ trail = [], icon, children }) {

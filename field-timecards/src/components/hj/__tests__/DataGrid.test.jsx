@@ -176,3 +176,28 @@ describe('DataGrid component', () => {
     vi.restoreAllMocks();
   });
 });
+
+describe('row checkboxes and HCSS paging (A12)', () => {
+  const many = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, name: `Row ${i + 1}` }));
+  it('selects only the visible page from the header box', () => {
+    const onSelect = vi.fn();
+    render(<DataGrid columns={[{ key: 'name', label: 'Name' }]} rows={many} selectable onSelect={onSelect} hideToolbar filterRow={false}
+      paging={{ pageSize: 25, sizes: [10, 25], always: true, hcss: true }} />);
+    fireEvent.click(screen.getByLabelText('Select all rows on this page'));
+    expect(onSelect).toHaveBeenLastCalledWith(many.slice(0, 25).map((r) => r.id));
+    expect(screen.getByText('Showing 1 to 25 of 30 entries')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Next' }).textContent).toBe('»');
+  });
+  it('says No data available in table when empty', () => {
+    render(<DataGrid columns={[{ key: 'name', label: 'Name' }]} rows={[]} selectable hideToolbar emptyText="No data available in table"
+      paging={{ pageSize: 25, always: true, hcss: true }} />);
+    expect(screen.getByText('No data available in table')).toBeTruthy();
+    expect(screen.getByText('Showing 0 to 0 of 0 entries')).toBeTruthy();
+  });
+  it('groups rows under a fixed column with counts', () => {
+    const { container } = render(<DataGrid columns={[{ key: 'item', label: 'Item' }, { key: 'form', label: 'Form' }]} hideToolbar filterRow={false} groupBy="item"
+      rows={[{ id: 1, item: 'Exits', form: 'A' }, { id: 2, item: 'Exits', form: 'B' }, { id: 3, item: 'PPE', form: 'A' }]} />);
+    const heads = [...container.querySelectorAll('.hj-group-row')].map((r) => r.textContent);
+    expect(heads).toEqual(['Exits (2)', 'PPE (1)']);
+  });
+});

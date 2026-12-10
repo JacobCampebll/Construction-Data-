@@ -27,6 +27,7 @@ import JobSetup from './pages/JobSetup.jsx';
 import Requests from './pages/Requests.jsx';
 import Alerts from './pages/Alerts.jsx';
 import { APP_NAME } from './lib/brand.js';
+import { useMyCapabilities } from './lib/capabilities.js';
 
 export default function App() {
   if (!configured) {
@@ -46,6 +47,7 @@ export default function App() {
 
 function Shell() {
   const { session, profile, error, isOffice, isAdmin, signOut } = useSession();
+  const caps = useMyCapabilities();
   if (session === undefined || (session && profile === undefined)) return <div className="loading"><Spinner /></div>;
   if (!session) return <SignIn />;
   if (!profile) {
@@ -61,7 +63,7 @@ function Shell() {
   }
 
   return (
-    <AppShell profile={profile} isOffice={isOffice} isAdmin={isAdmin} onSignOut={signOut}>
+    <AppShell profile={profile} isOffice={isOffice} isAdmin={isAdmin} isSafety={caps.isSafety} onSignOut={signOut}>
       <Routes>
         <Route path="/" element={isOffice ? <Dashboard /> : <TimeCards scope="mine" />} />
         <Route path="/mine" element={<TimeCards scope="mine" />} />
@@ -70,7 +72,8 @@ function Shell() {
         <Route path="/diary-notes" element={<DiaryNotes />} />
         <Route path="/live/:tab?" element={<LiveData />} />
         <Route path="/field-links" element={<FieldLinks />} />
-        <Route path="/safety/:tab?" element={<Safety />} />
+        <Route path="/safety" element={<Navigate to="/safety/dashboard" replace />} />
+        <Route path="/safety/*" element={<Safety />} />
         <Route path="/job-setup" element={<JobSetup />} />
         <Route path="/requests/:tab?" element={<Requests />} />
         <Route path="/alerts" element={isOffice ? <Alerts /> : <Navigate to="/" />} />
