@@ -83,6 +83,15 @@ describe('ready on first load (P0-09)', () => {
     });
   }
 
+  it('I1: the page makes room for the open filter panel and gives it back on close', () => {
+    const { container } = open('/reports/tm-report');
+    const page = container.querySelector('.hj-report-page');
+    expect(panelOpen(container)).toBe(true);
+    expect(page.className).toContain('hj-filter-open');
+    fireEvent.click(container.querySelector('.hj-filter-x'));
+    expect(page.className).not.toContain('hj-filter-open');
+  });
+
   it('Daily Report with no cards names the day and offers the most recent day with cards', async () => {
     expect(noCardsText('2026-12-09', '2026-12-09')).toBe('No time cards on Wed 12/9');
     expect(noCardsText('2026-12-01', '2026-12-09')).toBe('No time cards for these filters');
@@ -110,6 +119,12 @@ describe('report filters', () => {
     expect(v).toMatchObject({ jobs: 'custom', job: { job_number: '226436' }, foremen: 'all', codes: 'all', scope: 'active' });
     expect(initialReportFilter('', { preset: 'thisPayWeek' }, 1, '2026-12-09').date).toEqual({ preset: 'thisPayWeek', from: '2026-12-07', to: '2026-12-13' });
     expect(initialReportFilter('', { preset: 'today' }, 1, '2026-12-09').date).toMatchObject({ from: '2026-12-09', to: '2026-12-09' });
+  });
+
+  it('?employee= (Weekly Hours names) narrows reports that have an Employees section', () => {
+    const v = initialReportFilter('?employee=1001&from=2026-11-30&to=2026-12-06', { preset: 'last7', value: { who: 'all' } }, 1, '2026-12-09');
+    expect(v).toMatchObject({ who: 'custom', whoText: '1001', date: { from: '2026-11-30', to: '2026-12-06' } });
+    expect(initialReportFilter('?employee=1001', { preset: 'last7' }, 1, '2026-12-09').who).toBeUndefined();
   });
 
   it('summarizes what a report shows', () => {

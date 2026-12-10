@@ -168,11 +168,9 @@
   display: flex; align-items: center; gap: .5rem; background: #fff; color: var(--ink-strong); font-weight: 700;
   font-size: 14px; padding: .4rem .7rem; min-height: 30px; border-bottom: 1px solid var(--line-soft);
 }
-.tc-panel.closed .tc-bar { border-bottom: 0; }
 .tc-bar-title, .tc-bar-toggle { display: inline-flex; align-items: center; gap: .35rem; }
 .tc-bar-title { margin: 0; font-size: inherit; font-weight: 700; }
 .tc-bar-badge { font-size: var(--fs-small); font-weight: 700; color: #fff; background: var(--accent); padding: 0 .4rem; border-radius: var(--radius); }
-.tc-panel.closed .tc-bar-load { margin: 0 auto; }
 .tc-lower-pair { display: grid; grid-template-columns: 1fr; gap: .7rem; align-items: start; }
 @media (min-width: 768px) { .tc-lower-pair { grid-template-columns: 1fr 1fr; } }
 .tc-bar-toggle { background: none; border: 0; font: inherit; color: inherit; cursor: pointer; padding: 0; min-height: var(--tap); }
@@ -226,7 +224,6 @@ a.hj-menu-item { text-decoration: none; }
 .tc-grid th, .tc-grid td { border-right: 1px solid var(--line-soft); }
 .tc-jobbar { background: #000 !important; color: #fff; text-align: left !important; font-size: var(--fs-small); letter-spacing: .03em; padding: .3rem .5rem !important; white-space: nowrap; }
 .tc-code-row th { background: #fff; vertical-align: top; border-bottom: 1px solid var(--line); }
-.tc-col-qty { margin-top: 2px; font-weight: 700; color: var(--ink-strong); white-space: nowrap; }
 /* The whole grid sits on a white sheet, as in HeavyJob. */
 .tc-sheet { background: #fff; border: 1px solid var(--line); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); padding: .4rem; }
 .tc-person { display: flex; align-items: flex-start; gap: .4rem; text-align: left; }
@@ -236,7 +233,6 @@ a.hj-menu-item { text-decoration: none; }
 .tc-person-class { font-size: var(--fs-small); color: var(--ink); font-weight: 400; }
 .tc-person-desc { font-size: var(--fs-label); color: var(--muted); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tc-eq-elbow { color: var(--muted); font-weight: 400; margin-right: .1rem; }
-.tc-row-sep { color: var(--muted); font-weight: 400; }
 .tc-code-row th.hourcode { background: var(--equipment-row); }
 .tc-badges { display: flex; gap: 2px; justify-content: center; margin-top: 2px; }
 .tc-badge { font-size: 9px; font-weight: 700; line-height: 1; padding: 2px 3px; color: #fff; border-radius: var(--radius); }
@@ -251,19 +247,11 @@ a.hj-menu-item { text-decoration: none; }
 .tc-shift-link:hover { text-decoration: underline; }
 .tc-shift-link.static { cursor: default; }
 .tc-shift-link.static:hover { text-decoration: none; }
-.tc-se-col { background: #efefef !important; color: var(--muted); text-align: center; min-width: 64px; font-size: var(--fs-small); }
-.tc-se-head, .tc-total-head { background: #fff !important; font-size: var(--fs-small); vertical-align: middle !important; }
-.tc-total-head { min-width: 78px; }
 .tc-total-head > span { display: block; font-weight: 700; }
 .tc-weekly-btn { margin-top: 3px; border: 1px solid var(--primary); font-weight: 500; background: #fff; color: var(--primary); font: inherit; font-size: 10px; padding: 1px 5px; cursor: pointer; border-radius: var(--radius); white-space: nowrap; }
-.tc-weekly-pop { min-width: 240px; text-align: left; padding-bottom: .3rem; font-weight: 400; }
-.tc-weekly-pop table { margin: .3rem 0; }
-.tc-weekly-pop td { padding: 2px .7rem; }
 .tc-total-col { text-align: center; padding: 2px 4px !important; }
 .tc-tot { display: inline-flex; flex-direction: column; align-items: center; min-width: 44px; line-height: 1.2; }
 .tc-tot b { font-size: var(--fs-grid); color: var(--ink-strong); }
-.tc-tot span { font-size: var(--fs-small); color: var(--muted); }
-.tc-tot.over span { color: var(--bad); font-weight: 700; }
 .tc-row-icon { color: var(--muted); }
 .tc-empno { font-size: var(--fs-label); color: var(--muted); font-weight: 500; }
 .tc-row-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -278,13 +266,7 @@ a.hj-menu-item { text-decoration: none; }
 .tc-qty-in { width: 64px; min-height: 0; height: 24px; padding: 1px 3px; text-align: right; font-size: var(--fs-small); }
 .tc-unit-in { width: 42px; min-height: 0; height: 24px; padding: 1px 3px; font-size: var(--fs-small); text-transform: uppercase; }
 .tc-qty-text { font-weight: 700; }
-.tc-prod-notes summary { cursor: pointer; color: var(--primary); font-size: var(--fs-small); font-weight: 500; min-height: var(--tap); display: flex; align-items: center; }
-.tc-prod-notes[open] summary { margin-bottom: .4rem; }
 
-@media (min-width: 768px) {
-  .tc-grid .hours-in { width: 52px; min-height: 0; height: 24px; padding: 1px 3px; font-size: var(--fs-grid); }
-  .tc-grid thead th { min-width: 66px; }
-}
 @media (max-width: 767px) {
   .tc-qty-in, .tc-unit-in { height: 40px; }
   .tc-qty-in { width: 70px; }
@@ -300,22 +282,12 @@ a.hj-menu-item { text-decoration: none; }
 .tc-tl-text { min-width: 0; }
 .tc-tl-note { color: var(--bad); }
 .tc-tl-time { color: var(--muted); font-size: var(--fs-small); }
-.tc-contact { display: flex; gap: .7rem; align-items: flex-start; font-size: var(--fs-grid); }
-.tc-contact a { display: inline-flex; align-items: center; gap: .25rem; min-height: 24px; }
 
 /* Header status lines: "Approved by Name  Monday, December 7, 2026 at 6:35 AM" */
 .tc-status-lines .tc-status-when { color: var(--muted); margin-left: .6rem; }
 .tc-status-stage .hj-icon { color: var(--good); }
 .tc-stage-btn { white-space: nowrap; }
 
-/* Read-only card (submitted, approved, sent): values read as plain bold text, like HeavyJob's grid. */
-.tc-readonly input:disabled, .tc-readonly select:disabled, .tc-readonly textarea:disabled {
-  border: 0; background: transparent; appearance: none; -webkit-appearance: none;
-  color: var(--ink-strong); font-weight: 700; text-align: center; padding: 0; box-shadow: none; opacity: 1;
-  -webkit-text-fill-color: var(--ink-strong); cursor: default;
-}
-.tc-readonly textarea:disabled { text-align: left; resize: none; font-weight: 400; }
-.tc-readonly select:disabled::-ms-expand { display: none; }
 @media (max-width: 767px) {
   .tc-lines .mini, .tc-line-in { height: var(--tap); font-size: var(--fs-base); }
 }
@@ -332,3 +304,153 @@ a.hj-menu-item { text-decoration: none; }
 .tc-list .hj-date-pair input { min-width: 0; width: 100%; padding-left: .3rem; padding-right: .2rem; }
 /* Phones keep the list in the page: no Un-Pin cell. */
 @media (max-width: 767px) { .tc-list-toolbar .tc-tool.tc-unpin { display: none; } }
+
+/* ================= Pass 2: grid sheet, edit cells, Weekly Hours, lower sections ================= */
+
+/* Sections: a plain bold heading on the page gray, then the white box (HeavyJob). */
+.tc-card { gap: 0; }
+.tc-card > * + * { margin-top: .6rem; }
+.tc-card > .tc-sec, .tc-card > .tc-lower-pair { margin-top: 2.25rem; }
+.tc-sec { display: flex; flex-direction: column; min-width: 0; }
+.tc-sec-head { display: flex; align-items: baseline; gap: .6rem; margin: 0 0 .4rem; min-height: 22px; }
+.tc-sec-title { font-size: 15px; font-weight: 700; margin: 0; color: var(--ink-strong); }
+.tc-sec-badge { font-size: var(--fs-small); font-weight: 700; color: #fff; background: var(--accent); padding: 0 .4rem; border-radius: var(--radius); align-self: center; }
+.tc-sec-actions { margin-left: auto; display: inline-flex; gap: .5rem; align-items: center; }
+.tc-sec-actions .hj-link-btn, .tc-sec-hide { min-height: 0; text-transform: none; font-weight: 400; letter-spacing: 0; text-decoration: none; }
+.tc-sec-hide { margin-left: auto; font-size: var(--fs-small); }
+.tc-sec-actions + .tc-sec-hide { margin-left: 0; }
+.tc-sec.attention > .tc-panel { border-color: var(--accent); }
+.tc-panel-closed { min-height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: .2rem; }
+.tc-panel-closed .tc-bar-load { min-height: 30px; }
+.tc-sec-summary { color: var(--muted); font-size: var(--fs-small); }
+.tc-lower-pair { gap: 14px; }
+.tc-lower-pair > .tc-sec { margin: 0; }
+.tc-none { font-style: italic; color: var(--muted); border: 0; padding: .45rem 0; margin: 0; }
+.tc-diary-text { white-space: pre-wrap; margin: 0; font-size: var(--fs-grid); color: var(--ink-strong); }
+.tc-sign-answer { font-weight: 700; color: var(--ink-strong); min-width: 52px; text-align: right; }
+.tc-sign-answer.a-no { color: var(--bad); }
+.tc-sign-answer.a-none { color: var(--muted); font-weight: 400; }
+
+/* Grid sheet: white, 1px border, soft shadow, 12px inside. */
+.tc-grid-sheet .tc-sheet, .tc-grid-panel .tc-sheet { padding: 12px; }
+.tc-grid-panel .tc-panel-body { padding: 0; }
+.tc-grid-panel .tc-panel { border: 0; background: none; }
+.tc-sheet .grid-scroll { overflow: auto; max-height: calc(100vh - var(--topbar-h) - 24px); }
+.tc-grid { --cell-line: #d4d4d4; border-collapse: separate; border-spacing: 0; }
+.tc-grid th, .tc-grid td { border-right: 1px solid var(--cell-line); border-bottom: 1px solid var(--cell-line); }
+.tc-grid tbody th.sticky { border-left: 1px solid var(--cell-line); }
+.tc-grid .sticky { min-width: 150px; width: 150px; max-width: 170px; }
+
+/* Sticky header rows while the sheet scrolls. */
+.tc-grid thead th { position: sticky; top: 0; z-index: 3; }
+.tc-grid thead .tc-code-row th { top: var(--tc-jobbar-h, 25px); }
+.tc-grid thead th.sticky { left: 0; z-index: 5; }
+
+/* Black job bar over the cost code columns, truncated with the full name in the title. */
+.tc-jobbar { background: var(--grid-black) !important; color: #fff; font-size: 11px; height: var(--tc-jobbar-h, 25px); max-width: 0; overflow: hidden; }
+.tc-jobbar-text { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Cost code header: code, description (2 lines), badges, then the gray quantity strip. */
+.tc-code-row th { background: #fff !important; vertical-align: top; padding: 0 !important; min-width: 150px; width: 150px; text-align: left; }
+.tc-code-row th.hourcode { background: var(--equipment-row) !important; }
+.tc-code-row th.co-col { background: #fdf0e1 !important; }
+.tc-grid thead th { font-size: var(--fs-small); }
+.tc-col-head { text-align: left; padding: .35rem .45rem .3rem; display: flex; flex-direction: column; gap: 2px; min-height: 64px; position: relative; }
+.tc-col-head .col-code { font-weight: 700; font-size: 12px; color: var(--ink-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tc-col-head .col-desc { max-width: none; margin: 0; text-align: left; font-size: 11px; font-weight: 400; color: var(--ink); line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
+.tc-col-head .x { position: absolute; top: 1px; right: 2px; }
+.tc-badges { justify-content: flex-start; }
+.tc-badge { font-size: 9px; padding: 2px 4px; }
+.tc-col-qtybar { background: #e6e6e6; text-align: center; font-weight: 400; border-top: 1px solid #d4d4d4; padding: 2px 4px; font-size: var(--fs-small); color: var(--ink-strong); white-space: nowrap; }
+
+/* Start/End and Total: solid #e6e6e6 top to bottom. */
+.tc-se-col, .tc-total-col { background: #e6e6e6 !important; }
+.tc-se-col { min-width: 110px; width: 110px; }
+.tc-total-col { min-width: 120px; width: 120px; text-align: center; padding: 4px 8px !important; }
+.tc-se-head, .tc-total-head { font-size: 13px !important; font-weight: 700; color: var(--ink-strong); vertical-align: middle !important; text-align: center; }
+.tc-total-head > span { display: block; }
+.tc-weekly-btn { display: inline-flex; align-items: center; gap: 3px; margin-top: 4px; border: 1px solid var(--primary); background: #fff; color: var(--primary); font: inherit; font-size: 11px; font-weight: 500; padding: 2px 7px; cursor: pointer; border-radius: var(--radius); white-space: nowrap; }
+.tc-weekly-btn:hover { background: var(--primary-tint, #e7f2ea); }
+.tc-tot { display: flex; flex-direction: column; align-items: center; width: 100%; line-height: 1.25; gap: 2px; }
+.tc-tot b { font-size: 13px; color: #1f1f1f; }
+.tc-tot span { background: #fff; border: 1px solid #f0f0f0; display: block; width: 100%; padding: 1px 0; font-size: 12px; font-weight: 400; color: var(--ink-strong); }
+.tc-tot.over span { color: var(--bad); font-weight: 700; }
+
+/* Rows: ~50px; each person/machine cell reads as its own box. */
+.tc-emp-row > *, .tc-eq-row > * { height: 50px; vertical-align: middle !important; }
+.tc-grid tbody tr.tc-emp-row:not(:first-child) > *, .tc-grid tbody tr.tc-eq-row.unassigned > * { border-top: 4px solid #fff; }
+.tc-hrs { text-align: center; padding: 0 !important; background: #fff; }
+.tc-hrs b { font-size: 13px; font-weight: 700; color: #1f1f1f; }
+.tc-eq-row .tc-hrs b, .tc-eq-row .tc-tot b { color: #7a5c2e; }
+.tc-person { display: flex; flex-direction: column; align-items: flex-start; gap: 0; line-height: 1.2; min-width: 0; }
+.tc-person-top { display: inline-flex; align-items: center; gap: .3rem; }
+.tc-person-no { font-size: 13px; font-weight: 700; color: var(--ink-strong); }
+.tc-person-name { font-size: 11.5px; font-weight: 400; color: var(--ink-strong); max-width: 100%; }
+.tc-person-class { font-size: 11px; color: #8a8a8a; }
+.tc-person-desc { font-size: 11px; color: var(--ink-strong); max-width: 100%; }
+.tc-eq-cell { display: flex; align-items: center; gap: .3rem; min-width: 0; }
+.tc-eq-row.linked .tc-eq-cell { padding-left: 14px; }
+.tc-eq-lines { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; flex: 1; }
+.tc-eq-no { color: #7a5c2e; font-size: 12.5px; font-weight: 700; }
+.tc-eq-desc { color: #8a6d42; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tc-eq-row .tc-row-icon, .tc-eq-elbow { color: #7a5c2e; }
+
+/* Draft cells: the same white cell with a borderless bold input, so Revise does not re-layout. */
+.tc-grid .hours-in { width: 100%; height: 100%; min-height: 48px; border: 1px solid transparent; border-radius: 0; background: transparent; text-align: center; font-weight: 700; font-size: 13px; color: #1f1f1f; padding: 0 2px; box-shadow: none; }
+.tc-grid .hours-in:hover { border-color: var(--line-soft); }
+.tc-grid .hours-in:focus { outline: 1px solid var(--primary); outline-offset: -1px; border-color: transparent; background: #fff; }
+.tc-eq-row .hours-in { color: #7a5c2e; }
+
+/* Add links: under the rows, and a narrow Add Cost Code column right of the last code. */
+.tc-add-link { display: inline-flex; align-items: center; gap: .25rem; font-size: var(--fs-small); text-transform: none; font-weight: 400; letter-spacing: 0; text-decoration: none; min-height: 26px; white-space: nowrap; }
+.tc-add-links { display: flex; flex-direction: column; align-items: flex-start; }
+.tc-pad .tc-add-links { flex-direction: row; gap: 1rem; flex-wrap: wrap; }
+.tc-add-row th, .tc-add-row td { background: #fff !important; border-bottom: 0 !important; border-right: 0 !important; }
+.tc-addcol { min-width: 64px; width: 64px; background: #fff !important; }
+.tc-addcol-head { vertical-align: middle !important; text-align: center; padding: 2px !important; }
+.tc-addcol-head .tc-add-link { white-space: normal; line-height: 1.15; flex-direction: column; font-size: 11px; }
+
+/* Weekly Hours modal: ~760px, green title bar (HeavyJob's is blue). */
+.modal.tc-wk-modal { max-width: 760px; }
+.tc-wk-modal .modal-head { background: var(--primary); color: #fff; padding: .55rem 1rem; }
+.tc-wk-modal .modal-head h2 { font-size: 15px; color: #fff; }
+.tc-wk-modal .modal-head .btn { color: #fff; border-color: transparent; background: none; }
+.tc-wk-tabs { display: flex; gap: 0; border-bottom: 1px solid var(--line); margin-bottom: .6rem; }
+.tc-wk-tabs button { display: inline-flex; align-items: center; gap: .3rem; background: #f1f1f1; border: 1px solid var(--line); border-bottom: 0; color: var(--primary); font: inherit; font-size: var(--fs-small); padding: .35rem .8rem; cursor: pointer; margin-bottom: -1px; }
+.tc-wk-tabs button.on { background: #fff; color: var(--ink-strong); font-weight: 700; }
+.tc-wk-scroll { overflow: auto; max-height: 55vh; }
+.tc-wk-table { width: 100%; border-collapse: collapse; font-size: var(--fs-grid); }
+.tc-wk-table th, .tc-wk-table td { border: 1px solid #e2e2e2; padding: .3rem .5rem; text-align: center; }
+.tc-wk-day { background: #f1f1f1; font-size: var(--fs-small); letter-spacing: .04em; }
+.tc-wk-week { background: #d9d9d9; font-size: var(--fs-small); letter-spacing: .04em; }
+.tc-wk-sub th { font-size: 11px; font-weight: 700; background: #fafafa; }
+.tc-wk-corner { background: #fff; border-top-color: transparent !important; border-left-color: transparent !important; }
+.tc-wk-name { text-align: left !important; font-weight: 400; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tc-wk-link { color: var(--primary); text-decoration: none; display: inline-flex; align-items: center; gap: .25rem; }
+a.tc-wk-link:hover { text-decoration: underline; }
+.tc-wk-table td.over { color: var(--bad); font-weight: 700; }
+.tc-wk-total th, .tc-wk-total td { font-weight: 700; border-top: 2px solid #555; }
+.tc-wk-total th { text-align: left; }
+.tc-wk-empty { color: var(--muted); font-style: italic; }
+.tc-wk-foot { display: flex; justify-content: flex-end; background: #f5f5f5; margin: .8rem -1rem -1rem; padding: .5rem 1rem; border-top: 1px solid var(--line-soft); }
+
+/* Activity timeline: bold verb, smaller "by Name". */
+.tc-tl-by { font-size: var(--fs-small); font-weight: 400; color: var(--ink); }
+.tc-all-changes { align-self: flex-start; font-size: var(--fs-small); text-transform: none; font-weight: 400; letter-spacing: 0; text-decoration: none; }
+
+/* Contact: dark people avatar, name in caps, Mobile / Phone / E-mail rows. */
+.tc-contact { display: flex; gap: .9rem; align-items: flex-start; font-size: var(--fs-grid); }
+.tc-contact-avatar { width: 64px; height: 64px; }
+.tc-contact-lines { display: flex; flex-direction: column; gap: .2rem; min-width: 0; }
+.tc-contact-name { font-size: 18px; font-weight: 400; color: var(--ink-strong); letter-spacing: .02em; margin-bottom: .15rem; }
+.tc-contact-row { display: flex; align-items: center; gap: .45rem; min-height: 24px; color: var(--muted); }
+.tc-contact-row a { color: var(--primary); word-break: break-all; }
+.tc-ph { color: #9a9a9a; }
+
+@media (max-width: 767px) {
+  .tc-grid .sticky { min-width: 112px; width: 112px; max-width: 132px; }
+  .tc-code-row th { min-width: 110px; width: 110px; }
+  .tc-se-col { min-width: 70px; width: 70px; }
+  .tc-total-col { min-width: 88px; width: 88px; }
+  .tc-card > .tc-sec, .tc-card > .tc-lower-pair { margin-top: 1.5rem; }
+}

@@ -7,11 +7,21 @@ export function initials(name = '') {
 
 const titleCase = (s) => s.split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase()).join(' ');
 
+// A deliverable address: one @, a dotted domain, and not a test/placeholder domain
+// (.invalid, .test, .example, example.com, example.org). Only these become mailto: links.
+const EMAIL_SHAPE = /^[^@\s]+@[^@\s]+\.[^@\s.]+$/;
+const FAKE_DOMAIN = /(\.invalid|\.test|\.example|(^|\.)example\.com|(^|\.)example\.org)$/i;
+export function isRealEmail(email) {
+  const s = String(email ?? '').trim();
+  if (!EMAIL_SHAPE.test(s)) return false;
+  return !FAKE_DOMAIN.test(s.split('@')[1]);
+}
+
 // Placeholder names and test addresses that must never show as a person on a card.
 const FAKE_NAME = /^test( data)?$/i;
 export function isPlaceholderEmail(email = '') {
   const domain = String(email).trim().toLowerCase().split('@')[1] || '';
-  return domain.endsWith('.invalid') || domain === 'example.com' || domain.endsWith('.example.com');
+  return FAKE_DOMAIN.test(domain);
 }
 
 // A person as people read it: their display name when known, otherwise the part of an

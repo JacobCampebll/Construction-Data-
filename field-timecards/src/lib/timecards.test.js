@@ -3,8 +3,9 @@ import {
   cardTitleDate, dateBarLabel, allowedStatuses, statusFlags, groupByDate, interleaveRows,
   columnBadges, quantityLabel, cardTimeline, headerStatusLines, productionLink, defaultListFilter,
   reviewedFilter, filterFromQuery, sortOrder, maxResults, copyRowLabel,
+  weeklyDayLabel, weekOfLabel, weeklyRow, weeklyTotals,
 } from './timecards.js';
-import { initials } from './people.js';
+import { initials, isRealEmail, personName } from './people.js';
 import { initialFilters } from '../pages/reports/kit.jsx';
 
 describe('dates', () => {
@@ -158,5 +159,48 @@ describe('links and initials', () => {
   it('makes initials', () => {
     expect(initials('Reed, Tom')).toBe('RT');
     expect(initials('Tom Reed')).toBe('TR');
+  });
+});
+
+describe('Weekly Hours (G2–G4)', () => {
+  it('labels the day and the pay week', () => {
+    expect(weeklyDayLabel('2026-12-09', '2026-12-10')).toBe('YESTERDAY');
+    expect(weeklyDayLabel('2026-12-10', '2026-12-10')).toBe('TODAY');
+    expect(weeklyDayLabel('2026-12-08', '2026-12-10')).toBe('TUESDAY');
+    expect(weekOfLabel('2026-12-06')).toBe('WEEK OF 12/06');
+    expect(weekOfLabel('2027-01-03')).toBe('WEEK OF 01/03');
+  });
+
+  it('splits Worked / Other and adds this card into the week; the Total row sums every column', () => {
+    const a = weeklyRow({ worked: 10, other: 0 }, { worked: 20, other: 4 });
+    expect(a).toEqual({ dayWorked: 10, dayOther: 0, weekWorked: 30, weekOther: 4, total: 34 });
+    const b = weeklyRow({ worked: 0, other: 8 });
+    expect(b).toEqual({ dayWorked: 0, dayOther: 8, weekWorked: 0, weekOther: 8, total: 8 });
+    expect(weeklyTotals([a, b])).toEqual({ dayWorked: 10, dayOther: 8, weekWorked: 30, weekOther: 12, total: 42 });
+    expect(weeklyTotals([])).toEqual({ dayWorked: 0, dayOther: 0, weekWorked: 0, weekOther: 0, total: 0 });
+  });
+});
+
+describe('isRealEmail (H6)', () => {
+  it('accepts deliverable addresses only', () => {
+    for (const ok of ['pat.lee@theallen.com', 'a@b.co', 'reed@x.com']) expect(isRealEmail(ok)).toBe(true);
+    for (const bad of ['test.foreman@example.invalid', 'x@foo.test', 'x@foo.example', 'x@example.com', 'x@mail.example.com', 'x@example.org',
+      'no-at-sign', 'a@b', 'a@b.', 'a b@c.com', '', null, undefined]) expect(isRealEmail(bad)).toBe(false);
+  });
+
+  it('test domains never print as a person', () => {
+    expect(personName('x@foo.test')).toBe('');
+    expect(personName('x@example.org')).toBe('');
+    expect(personName('pat.lee@theallen.com')).toBe('Pat Lee');
+  });
+});
+
+describe('activity timeline wording (H5)', () => {
+  it('splits the bold verb from the "by Name" part', () => {
+    const ev = cardTimeline({ approved_at: '2026-12-08T14:08:00Z', approved_by: 'nick@x.com', submitted_at: '2026-12-08T12:00:00Z', submitted_by: 'test.foreman@example.invalid' }, { 'nick@x.com': 'Nick Dunn' });
+    expect(ev.map((e) => [e.verb, e.who, e.text])).toEqual([
+      ['Approved', 'Nick Dunn', 'Approved by Nick Dunn'],
+      ['Submitted', '', 'Submitted'],
+    ]);
   });
 });

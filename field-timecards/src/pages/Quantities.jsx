@@ -85,7 +85,7 @@ export function SeriesPicker({ series, hidden, setHidden }) {
   return (
     <aside className="qt-series" aria-label="Series">
       <input type="search" aria-label="Search series" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
-      <div className="actions">
+      <div className="actions qt-select-links">
         <button type="button" className="hj-link-btn" onClick={() => setHidden(new Set([...hidden].filter((c) => !shown.some((x) => x.code === c))))}>Select All</button>
         <button type="button" className="hj-link-btn" onClick={() => setHidden(new Set([...hidden, ...shown.map((x) => x.code)]))}>Deselect All</button>
       </div>
@@ -96,7 +96,7 @@ export function SeriesPicker({ series, hidden, setHidden }) {
             <li key={x.code}>
               <label>
                 <input type="checkbox" checked={!hidden.has(x.code)} onChange={() => { const n = new Set(hidden); if (n.has(x.code)) n.delete(x.code); else n.add(x.code); setHidden(n); }} />
-                <i style={{ background: COLORS[i % COLORS.length] }} aria-hidden="true" />{x.code} <span className="muted">{x.description}</span>
+                <i style={{ background: COLORS[i % COLORS.length] }} aria-hidden="true" /><span className="qt-series-label" title={`${x.code} ${x.description || ''}`}>{x.code} <span className="muted">{x.description}</span></span>
               </label>
             </li>
           );

@@ -37,7 +37,7 @@ export default function DiaryTab({ full, editable, setErr }) {
   const [caption, setCaption] = useState('');
   const [photoErr, setPhotoErr] = useState('');
 
-  const load = () => call('GET', `?card_id=${card.id}`).then((r) => setPhotos(r.photos), (e) => { setPhotos([]); setPhotoErr(e.message); });
+  const load = () => call('GET', `?card_id=${card.id}`).then((r) => setPhotos(r.photos || []), (e) => { setPhotos([]); setPhotoErr(e.message); });
   useEffect(() => { load(); }, [card.id]);
 
   async function saveDiary(v) {
@@ -67,10 +67,14 @@ export default function DiaryTab({ full, editable, setErr }) {
 
   return (
     <section className="panel stack">
-      <label>Daily diary
-        <textarea rows={8} defaultValue={card.diary ?? ''} disabled={!editable} placeholder="Weather, delays, visitors, what got done, anything the office should know."
-          onBlur={(e) => saveDiary(e.target.value)} />
-      </label>
+      {editable ? (
+        <label>Daily diary
+          <textarea rows={8} defaultValue={card.diary ?? ''} placeholder="Weather, delays, visitors, what got done, anything the office should know."
+            onBlur={(e) => saveDiary(e.target.value)} />
+        </label>
+      ) : (
+        <p className="tc-diary-text">{String(card.diary ?? '').trim() || 'No diary notes.'}</p>
+      )}
 
       <h2>Photos</h2>
       {editable && (

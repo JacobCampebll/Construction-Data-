@@ -393,6 +393,10 @@ describe('Quantities (G1–G4)', () => {
     expect(container.querySelectorAll('polyline.qt-line')).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Select All' }));
     expect(container.querySelectorAll('polyline.qt-line')).toHaveLength(2);
+    // I3: each series label is one nowrap line; Select All / Deselect All share one row.
+    const series = screen.getByLabelText('Series');
+    expect(series.querySelectorAll('.qt-series-label').length).toBe(2);
+    expect(series.querySelector('.qt-select-links').children).toHaveLength(2);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search series' }), { target: { value: 'base' } });
     expect(within(screen.getByLabelText('Series')).queryByText('100')).toBeNull();
   });
