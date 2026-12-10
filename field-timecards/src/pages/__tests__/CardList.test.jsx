@@ -19,20 +19,31 @@ vi.mock('../../lib/supabase.js', async () => {
     configured: true,
   };
 });
-vi.mock('../../lib/session.jsx', () => ({ useSession: () => ({ weekStart: 1, isOffice: true }) }));
-vi.mock('../../lib/foremen.js', () => ({ loadForemen: async () => [], whereForeman: (q) => q }));
+vi.mock('../../lib/session.jsx', () => ({ useSession: () => ({ weekStart: 1, isOffice: true, profile: { role: 'office' } }) }));
 
 const { default: CardList, LIST_COLUMNS } = await import('../CardList.jsx');
 
 describe('Time card list table view (P2-09)', () => {
   it('uses the HeavyJob column order and bulk-approves checked submitted cards', async () => {
-    render(<MemoryRouter initialEntries={['/cards?view=table&status=submitted']}><CardList /></MemoryRouter>);
+    const onRefresh = vi.fn();
+    render(<MemoryRouter initialEntries={['/cards?view=table']}><CardList cards={data.time_card} filter={{ date: { from: '2026-12-07', to: '2026-12-13' } }} onRefresh={onRefresh} /></MemoryRouter>);
     const table = await screen.findByRole('table', { name: 'Time cards' });
+    // Same rows as the list it is given (B7): no private filter.
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
+    expect(screen.getByText(/2 cards/)).toBeTruthy();
+    expect(screen.queryByLabelText('From')).toBeNull();
     const heads = [...table.querySelectorAll('thead th')].map((t) => t.textContent).filter(Boolean);
     expect(heads).toEqual(LIST_COLUMNS.map(([, l]) => l));
     expect(heads).toEqual(['Date', 'Foreman', 'Job', 'Job Description', 'Shift', 'Status', 'Labor Hours']);
     fireEvent.click(within(table).getByRole('checkbox', { name: /Select 226436/ }));
     fireEvent.click(screen.getByRole('button', { name: /Approve selected \(1\)/ }));
     await waitFor(() => expect(calls).toEqual([['approve_card', { p_card: 'c1' }]]));
+    await waitFor(() => expect(onRefresh).toHaveBeenCalled());
+  });
+  it('shows a spinner while the list loads and nothing to approve when empty', () => {
+    const { rerender } = render(<MemoryRouter><CardList cards={null} loading /></MemoryRouter>);
+    expect(screen.queryByRole('table')).toBeNull();
+    rerender(<MemoryRouter><CardList cards={[]} /></MemoryRouter>);
+    expect(screen.getByText('No cards match.')).toBeTruthy();
   });
 });

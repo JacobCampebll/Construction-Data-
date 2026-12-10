@@ -27,16 +27,12 @@ describe('AppShell', () => {
     expect(screen.getByText('page body')).toBeTruthy();
   });
 
-  it('keeps All Cards highlighted for a card opened from All Cards', () => {
+  it('keeps the single Time Cards entry highlighted on an open card (B9)', () => {
     sessionStorage.setItem('hj.cards.scope', 'all');
     shell('/card/abc');
-    expect(document.querySelector('.hj-sidebar .is-active').textContent).toBe('All Cards');
-  });
-
-  it('highlights My Cards for a card opened from My Cards', () => {
-    sessionStorage.setItem('hj.cards.scope', 'mine');
-    shell('/card/abc');
-    expect(document.querySelector('.hj-sidebar .is-active').textContent).toBe('My Cards');
+    expect(document.querySelector('.hj-sidebar .is-active').textContent).toBe('Time Cards');
+    expect(screen.queryByText('All Cards')).toBeNull();
+    expect(screen.queryByText('New Card')).toBeNull();
   });
 
   it('marks a report route in the Reports tree', () => {

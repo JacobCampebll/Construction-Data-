@@ -34,12 +34,11 @@ export function buildNav({ isOffice = false, isAdmin = false } = {}) {
       ],
     },
     { key: 'digest', label: 'Daily Digest', icon: 'newspaper', to: '/digest', role: 'office' },
+    // One Time Cards entry, as in HeavyJob. The workspace covers the list, My cards
+    // (list footer / Foremen filter) and New Time Card (landing and list link).
     {
-      key: 'timecards', label: 'Time Cards', icon: 'timecard', role: 'all', children: [
-        { key: 'all-cards', label: 'All Cards', to: '/cards', role: 'office' },
-        { key: 'my-cards', label: 'My Cards', to: isOffice ? '/mine' : '/', role: 'all' },
-        { key: 'new-card', label: 'New Card', to: '/new', role: 'all' },
-      ],
+      key: 'timecards', label: 'Time Cards', icon: 'timecard', role: 'all',
+      to: isOffice ? '/cards' : '/mine', also: isOffice ? ['/mine', '/new'] : ['/', '/new'],
     },
     { key: 'quantities', label: 'Quantities', icon: 'calculator', to: '/quantities', role: 'office' },
     {
@@ -99,7 +98,7 @@ export function matchScore(leaf, pathname, search = '') {
   const { path, query } = split(leaf.to);
   const here = new URLSearchParams(search);
   const pathOk = pathname === path || (leaf.prefix && pathname.startsWith(`${path}/`));
-  if (!pathOk) return 0;
+  if (!pathOk) return leaf.also?.includes(pathname) ? 1 : 0;
   let score = 1;
   for (const [k, v] of query) {
     const got = here.get(k);
@@ -112,9 +111,9 @@ export function matchScore(leaf, pathname, search = '') {
 }
 
 // Routes that are not in the menu but still get a breadcrumb.
-// A card page highlights the list it was opened from (All Cards or My Cards).
+// A card page highlights Time Cards.
 const EXTRA = [
-  { test: (p) => p.startsWith('/card/'), trail: ['Time Cards', 'Time Card'], active: ({ cardScope }) => (cardScope === 'all' ? 'all-cards' : 'my-cards') },
+  { test: (p) => p.startsWith('/card/'), trail: ['Time Cards', 'Time Card'], active: () => 'timecards' },
   { test: (p) => p === '/schedule-jobs', trail: ['Setup', 'Schedule Jobs'], active: () => 's-schedule-jobs' },
   { test: (p) => p === '/reports' || p === '/reports/', trail: ['Reports'], active: () => null },
   { test: (p) => p === '/setup' || p === '/setup/', trail: ['Setup'], active: () => null },
@@ -160,7 +159,7 @@ export function locate(tree, pathname, search = '', opts = {}) {
   if (extra) {
     const top = tree.find((n) => n.label === extra.trail[0]);
     let active = extra.active(opts);
-    if (active === 'all-cards' && !hasKey(tree, active)) active = 'my-cards';
+    if (active && !hasKey(tree, active)) active = null;
     const open = (active && groupsAbove(tree, active)) || (top ? [top.key] : []);
     return { trail: extra.trail, activeKey: active, openKeys: open, icon: top?.icon };
   }

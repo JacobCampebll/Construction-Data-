@@ -5,7 +5,7 @@ import { useSession } from '../lib/session.jsx';
 import { loadCard } from '../lib/cards.js';
 import { dailyReportPdf, showPdf } from '../lib/pdf.js';
 import { niceTime, addDays, longDateTime } from '../lib/dates.js';
-import { personName, actorName } from '../lib/people.js';
+import { personName, actorName, byLine } from '../lib/people.js';
 import { rememberJob } from '../lib/quantities.js';
 import { Modal, ErrorNote, PdfReady } from '../components/ui.jsx';
 import HoursTab from './card/HoursTab.jsx';
@@ -16,7 +16,6 @@ import SignoffTab from './card/SignoffTab.jsx';
 import { Section, ActivitySection, ContactCard } from './card/CardSections.jsx';
 import { useWorkspace } from './timecards/context.js';
 import Icon from '../components/hj/Icon.jsx';
-import StatusIcon from '../components/hj/StatusIcon.jsx';
 import MenuButton from '../components/hj/MenuButton.jsx';
 import { RejectButton, ReviseButton } from '../components/hj/Buttons.jsx';
 import { Spinner } from '../components/hj/Feedback.jsx';
@@ -114,12 +113,8 @@ export default function CardEdit() {
   const editable = cardEditable(card, { isOffice, mine });
   const canSubmit = ['draft', 'rejected'].includes(card.status) && (isOffice || mine);
   const canApprove = isOffice && card.status === 'submitted';
+  // Reject only shows where it works: submitted or approved cards, for the office.
   const canReject = isOffice && ['submitted', 'approved'].includes(card.status);
-  const rejectWhy = {
-    draft: 'Not submitted yet. A card can be rejected once the foreman submits it.',
-    rejected: 'Already rejected. Waiting for the foreman to fix it and submit again.',
-    sent_to_payroll: 'Already sent to payroll. An admin can use Revise to reopen it.',
-  }[card.status];
   const canRevise = card.status !== 'draft' && (
     (card.status === 'sent_to_payroll' && isAdmin) ||
     (card.status !== 'sent_to_payroll' && isOffice) ||
@@ -151,17 +146,24 @@ export default function CardEdit() {
   const stageItems = stageView(card, me).filter((s) => s.canClear).map((s) => (
     { key: `clear-${s.key}`, label: `Clear ${s.label} sign-off`, icon: 'x', disabled: busy, onClick: () => setStage(s, false) }
   ));
+  // HeavyJob's More Actions holds Analyze Production; Allen extras follow a divider.
   const moreItems = [
-    ...stageItems,
     { key: 'analyze', label: 'Analyze Production', icon: 'chart', to: productionLink(card) },
+    { key: 'sep', divider: true },
     { key: 'pdf', label: 'Daily report PDF', icon: 'print', onClick: pdf },
     { key: 'copy', label: 'Copy to another day', icon: 'copy', onClick: () => setDialog('copy') },
-    {
-      key: 'delete', label: 'Delete', icon: 'trash', danger: true, disabled: busy || !canDelete,
-      title: canDelete ? 'Delete this draft' : 'Only a draft can be deleted, by its foreman or an admin.',
-      onClick: () => setDialog('delete'),
-    },
-  ];
+    ...stageItems,
+    canDelete && { key: 'delete', label: 'Delete', icon: 'trash', danger: true, disabled: busy, title: 'Delete this draft', onClick: () => setDialog('delete') },
+  ].filter(Boolean);
+
+  const approve = () => act(() => rpc('approve_card', { p_card: card.id }));
+  // Approve, then open the next card waiting for approval (newest first).
+  const approveNext = () => act(async () => {
+    await rpc('approve_card', { p_card: card.id });
+    const { data } = await db.from('time_card').select('id').eq('status', 'submitted').neq('id', card.id)
+      .order('work_date', { ascending: false }).limit(1);
+    if (data?.[0]) nav(`/card/${data[0].id}`);
+  });
 
   return (
     <div className={`card-page tc-card${editable ? '' : ' tc-readonly'}`}>
@@ -169,39 +171,38 @@ export default function CardEdit() {
       <section className="tc-panel tc-head" aria-label="Card header">
         <div className="tc-head-main">
           <h1 className="tc-date-title">{cardTitleDate(card.work_date)}</h1>
-          <div className="tc-head-job"><Icon name="jobs" size={13} /> <b>{card.job_number}</b> {card.job_name}</div>
-          <div className="tc-head-meta">
-            <Icon name="user" size={12} /> {card.foreman_name} · Shift {card.shift}
-            <GroundConditions card={card} editable={editable} onSaved={reloadHeader} setErr={setErr} flagged={groundFlag} />
+          <div className="tc-head-status">
+            <ul className="tc-status-lines" aria-label="Card status">
+              {statusLines.map((l) => (
+                <li key={l.kind}>
+                  <HeaderIcons kind={l.kind} reviewed={Boolean(card.accounting_reviewed_at)} />
+                  <span className="tc-status-text">{l.text}</span>
+                  {l.at && <span className="tc-status-when">{longDateTime(l.at)}</span>}
+                </li>
+              ))}
+            </ul>
+            {'ground_conditions' in card && (
+              <div className="tc-head-meta">
+                <GroundConditions card={card} editable={editable} onSaved={reloadHeader} setErr={setErr} flagged={groundFlag} />
+              </div>
+            )}
           </div>
-          <ul className="tc-status-lines" aria-label="Card status">
-            {statusLines.map((l, i) => (
-              <li key={l.kind} className={i === 0 ? 'tc-status-first' : ''}>
-                <StatusIcon status={l.status} label={false} />
-                {i === 0 ? <b>{l.text}</b> : <span>{l.text}</span>}
-                {l.at && <span className="tc-status-when">{longDateTime(l.at)}</span>}
-              </li>
-            ))}
-            <StageLines card={card} me={me} names={names} />
-          </ul>
+          <StageLines card={card} me={me} names={names} />
         </div>
         <div className="tc-head-actions">
-          {canSubmit && <button className="btn primary" disabled={busy} onClick={() => { if (needsGround(card)) { setGroundFlag(true); setErr('Pick the ground conditions before submitting.'); } else act(() => rpc('submit_card', { p_card: card.id })); }}>Submit</button>}
-          {canApprove && <button className="btn primary" disabled={busy} onClick={() => act(() => rpc('approve_card', { p_card: card.id }))}>Approve</button>}
-          <StageButtons card={card} me={me} busy={busy} onSet={(st) => setStage(st, true)} />
           <MenuButton label="More Actions" items={moreItems} variant="link" />
-          {isOffice && (
-            <RejectButton disabled={busy || !canReject} title={canReject ? 'Send back to the foreman with a reason' : rejectWhy} onClick={() => setDialog('reject')} />
-          )}
+          {canSubmit && <button className="btn primary" disabled={busy} onClick={() => { if (needsGround(card)) { setGroundFlag(true); setErr('Pick the ground conditions before submitting.'); } else act(() => rpc('submit_card', { p_card: card.id })); }}>Submit</button>}
+          {canApprove && <ApproveButton disabled={busy} onApprove={approve} onApproveNext={approveNext} />}
+          <StageButtons card={card} me={me} busy={busy} onSet={(st) => setStage(st, true)} />
+          {canReject && <RejectButton disabled={busy} title="Send back to the foreman with a reason" onClick={() => setDialog('reject')} />}
           {canRevise && <ReviseButton disabled={busy} onClick={() => setDialog('revise')} />}
         </div>
       </section>
 
       <JobNotesBanner job={card.job_number} date={card.work_date} />
       {card.status === 'rejected' && card.reject_reason && (
-        <div className="banner bad">Rejected by {personName(card.rejected_by, names)} {niceTime(card.rejected_at)}: <b>{card.reject_reason}</b></div>
+        <div className="banner bad">{byLine('Rejected', card.rejected_by, names)} {niceTime(card.rejected_at)}: <b>{card.reject_reason}</b></div>
       )}
-      {isOffice && !canReject && rejectWhy && <p className="muted small">Reject: {rejectWhy}</p>}
       <ErrorNote error={err} />
       <PdfReady pdf={pdfOut} onClose={() => setPdfOut(null)} />
 
@@ -260,31 +261,70 @@ export function GroundConditions({ card, editable, onSaved, setErr, flagged = fa
   }
   return (
     <span className="tc-ground">
-      <span aria-hidden="true">·</span>
       {editable ? (
-        <label>Ground
+        <label>Ground:
           <select value={v} aria-label="Ground conditions" onChange={(e) => save(e.target.value)} className={!v && flagged ? 'needs' : ''}>
             <option value="">Pick…</option>
             {opts.map((o) => <option key={o} value={o}>{o}</option>)}
           </select>
         </label>
-      ) : <span>Ground: <b>{v || 'Not recorded'}</b></span>}
+      ) : <span>Ground: {v || 'Not recorded'}</span>}
     </span>
   );
 }
 
 const STAGE_STATUSES = ['submitted', 'approved', 'sent_to_payroll'];
 
-// Superintendent / PM / Accounting sign-offs that are done, as extra header status lines.
+// Superintendent / PM / Accounting sign-offs that are done, in a small list under the
+// main status lines. Nothing renders until at least one is done.
 export function StageLines({ card, me, names = {} }) {
   if (!STAGE_STATUSES.includes(card.status)) return null;
-  return stageView(card, me).filter((s) => s.done).map((s) => (
-    <li key={`stage-${s.key}`} className="tc-status-stage">
-      <Icon name="check" size={12} />
-      <span>{s.key === 'accounting' ? 'Accounting reviewed' : `${s.label} approved`} by {personName(s.who, names)}</span>
-      {s.when && <span className="tc-status-when">{longDateTime(s.when)}</span>}
-    </li>
-  ));
+  const done = stageView(card, me).filter((s) => s.done);
+  if (!done.length) return null;
+  return (
+    <ul className="tc-stage-lines" aria-label="Sign-offs">
+      {done.map((s) => (
+        <li key={`stage-${s.key}`} className="tc-status-stage">
+          <Icon name="check" size={12} />
+          <span>{byLine(s.key === 'accounting' ? 'Accounting reviewed' : `${s.label} approved`, s.who, names)}</span>
+          {s.when && <span className="tc-status-when">{longDateTime(s.when)}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// Icons before a header status line, in HeavyJob's pairs: plane (submitted),
+// check + ring (approved; the ring fills once accounting reviewed), $ (sent), x (rejected).
+export function HeaderIcons({ kind, reviewed = false }) {
+  if (kind === 'approved') {
+    return (
+      <span className="tc-status-icons st-approved" aria-hidden="true">
+        <Icon name="checkcircle" size={14} /><Icon name={reviewed ? 'checkcirclefill' : 'ring'} size={14} />
+      </span>
+    );
+  }
+  const [name, cls] = {
+    submitted: ['plane', 'st-submitted-dark'], sent: ['dollar', 'st-sent-dark'], rejected: ['x', 'st-rejected'], pending: ['circle', 'st-draft'],
+  }[kind] || ['circle', 'st-draft'];
+  return <span className={`tc-status-icons ${cls}`} aria-hidden="true"><Icon name={name} size={14} /></span>;
+}
+
+// Green "✔ Approve ▾" split button: the main part approves; the caret offers
+// "Approve & open next submitted card".
+export function ApproveButton({ disabled, onApprove, onApproveNext }) {
+  return (
+    <span className="tc-approve-split">
+      <button type="button" className="btn hj-btn approve" disabled={disabled} onClick={onApprove}><Icon name="check" size={13} />Approve</button>
+      <MenuButton
+        label="" className="tc-approve-caret" variant="approve" ariaLabel="Approve options"
+        items={[
+          { key: 'approve', label: 'Approve', icon: 'check', disabled, onClick: onApprove },
+          { key: 'approve-next', label: 'Approve & open next submitted card', icon: 'right', disabled, onClick: onApproveNext },
+        ]}
+      />
+    </span>
+  );
 }
 
 // Small outlined buttons for the open stages this user can sign, beside Revise.

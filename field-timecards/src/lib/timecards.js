@@ -1,23 +1,30 @@
 // Pure helpers for the Time Cards workspace. No database calls here.
 import { parse, addDays, today as todayFn } from './dates.js';
-import { personName } from './people.js';
+import { byLine } from './people.js';
 
 const DAY_LONG = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 const DAY_SHORT = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MONTH_SHORT = MONTH_LONG.map((m) => m.slice(0, 3));
 
-// "SATURDAY, December 05"
-export function cardTitleDate(d) {
-  if (!d) return '';
-  const x = parse(d);
-  return `${DAY_LONG[x.getUTCDay()]}, ${MONTH_LONG[x.getUTCMonth()]} ${String(x.getUTCDate()).padStart(2, '0')}`;
+// TODAY / YESTERDAY for those two days, otherwise the weekday from `names`.
+function dayWord(d, today, names) {
+  if (today && d === today) return 'TODAY';
+  if (today && d === addDays(today, -1)) return 'YESTERDAY';
+  return names[parse(d).getUTCDay()];
 }
 
-// "SAT, Dec 5"
-export function dateBarLabel(d) {
+// "SATURDAY, December 05"; "YESTERDAY, December 09"; "TODAY, December 10"
+export function cardTitleDate(d, today = todayFn()) {
+  if (!d) return '';
   const x = parse(d);
-  return `${DAY_SHORT[x.getUTCDay()]}, ${MONTH_SHORT[x.getUTCMonth()]} ${x.getUTCDate()}`;
+  return `${dayWord(d, today, DAY_LONG)}, ${MONTH_LONG[x.getUTCMonth()]} ${String(x.getUTCDate()).padStart(2, '0')}`;
+}
+
+// "SAT, Dec 5"; "YESTERDAY, Dec 9"; "TODAY, Dec 10"
+export function dateBarLabel(d, today = todayFn()) {
+  const x = parse(d);
+  return `${dayWord(d, today, DAY_SHORT)}, ${MONTH_SHORT[x.getUTCMonth()]} ${x.getUTCDate()}`;
 }
 
 export const STATUS_LINE = {
@@ -28,40 +35,66 @@ export const STATUS_LINE = {
   sent_to_payroll: 'Sent to Payroll',
 };
 
-// Which workflow steps a card has reached.
-export function statusFlags(status) {
-  return {
+// Which workflow steps a card has reached. Pass the card to also get Reviewed
+// (accounting review is a column on the card, not a status).
+export function statusFlags(status, card = null) {
+  const f = {
     submitted: ['submitted', 'approved', 'sent_to_payroll'].includes(status),
     approved: ['approved', 'sent_to_payroll'].includes(status),
     sent: status === 'sent_to_payroll',
     rejected: status === 'rejected',
   };
+  if (card) f.reviewed = Boolean(card.accounting_reviewed_at);
+  return f;
 }
 
 export const ALL_STATUSES = ['draft', 'submitted', 'approved', 'sent_to_payroll', 'rejected'];
 
 /*
- * Status filter: tri-state Yes / No / Both for Submitted, Approved and Sent to
- * Payroll, plus an Include rejected switch. Returns the statuses to query.
+ * Status filter: tri-state Yes / No / Both for Submitted, Approved, Reviewed and
+ * Sent to Payroll, plus an Include rejected switch. Returns the statuses to query.
+ * Reviewed lives in its own column, so the query also needs reviewedFilter();
+ * here Reviewed = Yes only drops drafts, which can never be reviewed.
  */
-export function allowedStatuses({ submitted = 'both', approved = 'both', sent = 'both' } = {}, includeRejected = true) {
+export function allowedStatuses({ submitted = 'both', approved = 'both', sent = 'both', reviewed = 'both' } = {}, includeRejected = true) {
   return ALL_STATUSES.filter((s) => {
     if (s === 'rejected') return includeRejected;
     const f = statusFlags(s);
     const ok = (want, has) => want === 'both' || (want === 'yes' ? has : !has);
+    if (reviewed === 'yes' && s === 'draft') return false;
     return ok(submitted, f.submitted) && ok(approved, f.approved) && ok(sent, f.sent);
   });
 }
 
+// Reviewed = Yes / No as a column test on accounting_reviewed_at; null for Both.
+export function reviewedFilter(status = {}) {
+  return status.reviewed === 'yes' || status.reviewed === 'no' ? status.reviewed : null;
+}
+
 // Group cards (already sorted) under their work date, newest first.
-export function groupByDate(cards) {
+export function groupByDate(cards, today = todayFn()) {
   const out = [];
   for (const c of cards) {
     const last = out[out.length - 1];
     if (last && last.date === c.work_date) last.cards.push(c);
-    else out.push({ date: c.work_date, label: dateBarLabel(c.work_date), cards: [c] });
+    else out.push({ date: c.work_date, label: dateBarLabel(c.work_date, today), cards: [c] });
   }
   return out;
+}
+
+// Sort keys for Options → Time Cards Sort Order. Each is [column, ascending] in order.
+export const SORT_ORDERS = {
+  date: [['work_date', false], ['foreman_name', true], ['job_number', true]],
+  job: [['job_number', true], ['work_date', false], ['foreman_name', true]],
+  foreman: [['foreman_name', true], ['work_date', false], ['job_number', true]],
+};
+export const sortOrder = (key) => SORT_ORDERS[key] || SORT_ORDERS.date;
+
+// Max Results: a whole number from 1 to 1000, 100 when blank or bad.
+export function maxResults(v) {
+  const n = Math.floor(Number(v));
+  if (!Number.isFinite(n) || n < 1) return 100;
+  return Math.min(n, 1000);
 }
 
 /*
@@ -144,47 +177,75 @@ export function quantityLabel(col) {
  */
 export function cardTimeline(card, names = {}) {
   if (!card) return [];
-  const n = (w) => personName(w, names);
   const ev = [];
   if (card.sent_to_payroll_at) ev.push({ kind: 'sent', icon: 'dollar', text: 'Sent to Payroll', at: card.sent_to_payroll_at });
-  if (card.approved_at && card.approved_by) ev.push({ kind: 'approved', icon: 'check', text: `Approved by ${n(card.approved_by)}`, at: card.approved_at });
-  if (card.rejected_at && card.rejected_by) ev.push({ kind: 'rejected', icon: 'x', text: `Rejected by ${n(card.rejected_by)}`, at: card.rejected_at, note: card.reject_reason || '' });
-  if (card.submitted_at && card.submitted_by) ev.push({ kind: 'submitted', icon: 'plane', text: `Submitted by ${n(card.submitted_by)}`, at: card.submitted_at });
-  if (card.created_at) ev.push({ kind: 'created', icon: 'plus', text: `Created${card.created_by ? ` by ${n(card.created_by)}` : ''}`, at: card.created_at });
+  if (card.approved_at && card.approved_by) ev.push({ kind: 'approved', icon: 'check', text: byLine('Approved', card.approved_by, names), at: card.approved_at });
+  if (card.rejected_at && card.rejected_by) ev.push({ kind: 'rejected', icon: 'x', text: byLine('Rejected', card.rejected_by, names), at: card.rejected_at, note: card.reject_reason || '' });
+  if (card.submitted_at && card.submitted_by) ev.push({ kind: 'submitted', icon: 'plane', text: byLine('Submitted', card.submitted_by, names), at: card.submitted_at });
+  if (card.created_at) ev.push({ kind: 'created', icon: 'plus', text: byLine('Created', card.created_by, names), at: card.created_at });
   return ev.sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 
 /*
- * Status lines for the card header, HeavyJob style: the events ARE the status.
- * Approved card: "Approved by Name" then "Submitted by Name"; sent card leads with
- * "Sent to Payroll"; a draft shows a single "Pending" line. Always at least one line.
+ * Status lines for the card header, HeavyJob style: one line per event that the
+ * card's status stands on. Submitted: "Submitted by". Approved: "Approved by".
+ * Sent: "Approved by" then "Sent to Payroll". Rejected: "Rejected by". A draft shows
+ * a single "Pending" line. Always at least one line.
  */
 export function headerStatusLines(card, names = {}) {
   if (!card) return [];
   if (card.status === 'draft') return [{ kind: 'pending', status: 'draft', text: STATUS_LINE.draft, at: null }];
-  const f = statusFlags(card.status);
+  const ev = Object.fromEntries(cardTimeline(card, names).map((e) => [e.kind, e]));
+  const want = {
+    submitted: ['submitted'], approved: ['approved'], sent_to_payroll: ['approved', 'sent'], rejected: ['rejected'],
+  }[card.status] || [];
   const kindStatus = { sent: 'sent_to_payroll', approved: 'approved', submitted: 'submitted', rejected: 'rejected' };
-  const lines = cardTimeline(card, names).filter((e) => (
-    (e.kind === 'sent' && f.sent)
-    || (e.kind === 'approved' && f.approved)
-    || (e.kind === 'submitted' && f.submitted && !f.sent)
-    || (e.kind === 'rejected' && f.rejected)
-  )).map((e) => ({ ...e, status: kindStatus[e.kind] }));
-  if (!lines.length || lines[0].status !== card.status) {
-    lines.unshift({ kind: card.status, status: card.status, text: STATUS_LINE[card.status] || card.status, at: null });
-  }
+  const lines = want.filter((k) => ev[k]).map((k) => ({ ...ev[k], status: kindStatus[k] }));
+  if (!lines.length) lines.push({ kind: card.status, status: card.status, text: STATUS_LINE[card.status] || card.status, at: null });
   return lines;
 }
 
-// Default list range: two weeks for the office, 45 days for a foreman's own cards.
-export function defaultListFilter(scope, today = todayFn()) {
-  const back = scope === 'mine' ? 44 : 13;
+// Default list filter. The office starts on This Pay Week, as in HeavyJob; a foreman's
+// own list keeps 45 days (Custom) so last week's card is still there.
+export function defaultListFilter(scope, today = todayFn(), weekStart = 1) {
+  const date = scope === 'mine'
+    ? { preset: 'custom', from: addDays(today, -44), to: addDays(today, 1) }
+    : { preset: 'thisPayWeek', ...payWeek(today, weekStart, 0) };
   return {
-    date: { preset: 'custom', from: addDays(today, -back), to: addDays(today, 1) },
-    jobs: 'all', job: null,
+    date,
+    jobs: 'active', job: null, tags: [],
     foremen: 'all', foreman: '',
-    status: { submitted: 'both', approved: 'both', sent: 'both' },
-    options: ['rejected'],
+    status: { submitted: 'both', approved: 'both', reviewed: 'both', sent: 'both' },
+    rejected: true,
+    max: 100,
+    sort: 'date',
+  };
+}
+
+// Pay week containing today, shifted by `weeks` (-1 = last pay week).
+export function payWeek(today, weekStart = 1, weeks = 0) {
+  const diff = (parse(today).getUTCDay() - weekStart + 7) % 7;
+  const from = addDays(today, -diff + weeks * 7);
+  return { from, to: addDays(from, 6) };
+}
+
+// Filter for a ?status= deep link (Dashboard): that status only, the last 60 days.
+export function filterFromQuery(params, base, today = todayFn()) {
+  const want = params?.get?.('status');
+  if (!want) return base;
+  const status = { submitted: 'both', approved: 'both', reviewed: 'both', sent: 'both' };
+  if (want === 'submitted') Object.assign(status, { submitted: 'yes', approved: 'no' });
+  else if (want === 'approved') Object.assign(status, { approved: 'yes', sent: 'no' });
+  else if (want === 'sent_to_payroll') status.sent = 'yes';
+  else if (want === 'draft') status.submitted = 'no';
+  // Rejected only: no other status passes Submitted = No with Sent = Yes.
+  else if (want === 'rejected') Object.assign(status, { submitted: 'no', sent: 'yes' });
+  return {
+    ...base,
+    jobs: 'all',
+    date: { preset: 'custom', from: addDays(today, -60), to: today },
+    status,
+    rejected: want === 'rejected' || want === 'submitted',
   };
 }
 
@@ -192,4 +253,11 @@ export function defaultListFilter(scope, today = todayFn()) {
 export function productionLink(card) {
   const p = new URLSearchParams({ job: card.job_number, from: card.work_date, to: card.work_date });
   return `/reports/production-analysis?${p}`;
+}
+
+// "Mon, Dec 7 · 226436: US 60" — one row in Copy Previous.
+export function copyRowLabel(c) {
+  const x = parse(c.work_date);
+  const day = DAY_SHORT[x.getUTCDay()];
+  return `${day[0]}${day.slice(1).toLowerCase()}, ${MONTH_SHORT[x.getUTCMonth()]} ${x.getUTCDate()} · ${c.job_number}: ${c.job_name || ''}`.trim();
 }

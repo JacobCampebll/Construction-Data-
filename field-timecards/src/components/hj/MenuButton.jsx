@@ -4,9 +4,9 @@ import Icon from './Icon.jsx';
 
 /*
  * Dropdown button ("More Actions ▾").
- * items: [{ key, label, icon, onClick, to, disabled, title, danger }]
+ * items: [{ key, label, icon, onClick, to, disabled, title, danger }] or { key, divider: true }
  */
-export default function MenuButton({ label = 'More Actions', items = [], align = 'right', className = '', icon, variant = 'outline' }) {
+export default function MenuButton({ label = 'More Actions', items = [], align = 'right', className = '', icon, variant = 'outline', ariaLabel }) {
   const [open, setOpen] = useState(false);
   const ref = useRef();
   useEffect(() => {
@@ -20,14 +20,16 @@ export default function MenuButton({ label = 'More Actions', items = [], align =
   return (
     <div className={`hj-pop hj-menubutton ${className}`} ref={ref}>
       <button
-        type="button" className={variant === 'link' ? 'hj-link-btn hj-more-link' : 'btn hj-btn outline'}
-        aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
+        type="button"
+        className={{ link: 'hj-link-btn hj-more-link', approve: 'btn hj-btn approve hj-caret' }[variant] || 'btn hj-btn outline'}
+        aria-haspopup="menu" aria-expanded={open} aria-label={ariaLabel} onClick={() => setOpen(!open)}
       >
-        {icon && <Icon name={icon} size={13} />}{label} <Icon name="down" size={11} />
+        {icon && <Icon name={icon} size={13} />}{label}{label ? ' ' : ''}<Icon name="down" size={11} />
       </button>
       {open && (
         <div className={`hj-menu ${align === 'left' ? 'left' : ''}`} role="menu">
           {items.filter(Boolean).map((it) => {
+            if (it.divider) return <hr key={it.key} className="hj-menu-sep" />;
             const body = <>{it.icon && <Icon name={it.icon} size={14} />}{it.label}</>;
             const cls = `hj-menu-item ${it.danger ? 'danger' : ''}`;
             if (it.to && !it.disabled) {

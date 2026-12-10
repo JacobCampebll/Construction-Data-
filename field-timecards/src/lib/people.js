@@ -7,17 +7,36 @@ export function initials(name = '') {
 
 const titleCase = (s) => s.split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase()).join(' ');
 
+// Placeholder names and test addresses that must never show as a person on a card.
+const FAKE_NAME = /^test( data)?$/i;
+export function isPlaceholderEmail(email = '') {
+  const domain = String(email).trim().toLowerCase().split('@')[1] || '';
+  return domain.endsWith('.invalid') || domain === 'example.com' || domain.endsWith('.example.com');
+}
+
 // A person as people read it: their display name when known, otherwise the part of an
-// email before the @, title-cased ("test.foreman@x" -> "Test Foreman"). Never the raw email.
+// email before the @, title-cased ("pat.lee@x" -> "Pat Lee"). Never the raw email.
+// Test names ("Test", "Test Data") and test addresses (.invalid, example.com) read as ''
+// so callers can drop the "by …" part instead of printing a fake name.
 export function personName(who, names = {}) {
   if (who == null) return '';
   const s = String(who).trim();
   if (!s) return '';
   const known = names[s] || names[s.toLowerCase()];
-  if (known) return known;
+  if (known && !FAKE_NAME.test(String(known).trim())) return known;
+  if (FAKE_NAME.test(s)) return '';
   if (!s.includes('@')) return s;
-  return titleCase(s.split('@')[0].replace(/[._+-]+/g, ' ')) || 'Someone';
+  if (isPlaceholderEmail(s)) return '';
+  const fromEmail = titleCase(s.split('@')[0].replace(/[._+-]+/g, ' '));
+  if (FAKE_NAME.test(fromEmail)) return '';
+  return fromEmail || 'Someone';
 }
+
+// "Approved by Pat Lee", or just "Approved" when the name is unknown or a test account.
+export const byLine = (verb, who, names = {}) => {
+  const n = personName(who, names);
+  return n ? `${verb} by ${n}` : verb;
+};
 
 const SYSTEM_ACTORS = new Set(['', 'postgres', 'service_role', 'supabase_admin', 'authenticator', 'system']);
 
@@ -25,5 +44,5 @@ const SYSTEM_ACTORS = new Set(['', 'postgres', 'service_role', 'supabase_admin',
 export function actorName(actor, names = {}) {
   const s = actor == null ? '' : String(actor).trim();
   if (SYSTEM_ACTORS.has(s.toLowerCase())) return 'System sync';
-  return personName(s, names);
+  return personName(s, names) || 'Someone';
 }

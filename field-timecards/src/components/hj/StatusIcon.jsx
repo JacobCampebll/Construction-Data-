@@ -20,21 +20,32 @@ export default function StatusIcon({ status, size = 14, label = true }) {
   );
 }
 
-// The three workflow steps, lit as the card reaches them.
-export function StatusSteps({ status }) {
-  if (status === 'draft') return <span className="hj-steps"><StatusIcon status="draft" /></span>;
-  if (status === 'rejected') return <span className="hj-steps"><StatusIcon status="rejected" /></span>;
-  const f = statusFlags(status);
-  const step = (on, name, cls, text) => (
-    <span className={`hj-status-icon ${on ? cls : 'st-off'}`} title={text} data-on={on ? '1' : '0'}>
-      <Icon name={name} size={13} /><span className="hj-sr">{text}{on ? '' : ' (not yet)'}</span>
-    </span>
-  );
-  return (
-    <span className="hj-steps">
-      {step(f.submitted, 'plane', 'st-submitted', 'Submitted')}
-      {step(f.approved, 'check', 'st-approved', 'Approved')}
-      {step(f.sent, 'dollar', 'st-sent', 'Sent to Payroll')}
-    </span>
-  );
+/*
+ * Right-hand icons on a Time Cards list row, as in HeavyJob:
+ *   draft -> nothing; submitted -> paper plane;
+ *   approved / sent -> green check + green ring (the ring fills in once accounting reviewed);
+ *   rejected -> red x.
+ * Only steps the card has reached are drawn; labels are positive statements.
+ */
+export function StatusSteps({ status, card }) {
+  const c = card || { status };
+  const st = c.status;
+  if (st === 'submitted') {
+    return <span className="hj-steps"><span className="hj-status-icon st-submitted" title="Submitted" aria-label="Submitted" role="img"><Icon name="plane" size={13} /></span></span>;
+  }
+  if (st === 'rejected') {
+    return <span className="hj-steps"><span className="hj-status-icon st-rejected" title="Rejected" aria-label="Rejected" role="img"><Icon name="x" size={13} /></span></span>;
+  }
+  if (st === 'approved' || st === 'sent_to_payroll') {
+    const reviewed = statusFlags(st, c).reviewed;
+    return (
+      <span className="hj-steps">
+        <span className="hj-status-icon st-approved" title="Approved" aria-label="Approved" role="img"><Icon name="checkcircle" size={14} /></span>
+        {reviewed
+          ? <span className="hj-status-icon st-approved" title="Reviewed" aria-label="Reviewed" role="img"><Icon name="checkcirclefill" size={14} /></span>
+          : <span className="hj-status-icon st-approved st-ring" aria-hidden="true"><Icon name="ring" size={14} /></span>}
+      </span>
+    );
+  }
+  return null;
 }

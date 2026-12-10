@@ -38,15 +38,19 @@ export const RADIO_ACTIVE_TAGS_CUSTOM = [['active', 'Active'], ['tags', 'By Job 
  * sections: [{ key, label, icon, type, ... }]
  *   type 'date'   -> preset select + from/to.  value[key] = { preset, from, to }
  *   type 'radio'  -> options [[v, label]].     value[key] = v  (or { mode, ... } via renderCustom)
- *                    renderCustom(draft, setField) shown when the 'custom' option is picked.
+ *                    renderCustom(draft, setField) shown when the 'custom' option is picked;
+ *                    renderTags(draft, setField) when 'tags' is picked.
  *   type 'checks' -> options [[v, label]].     value[key] = [v, ...]
  *   type 'tristate' -> items [[k, label]], Yes / No / Both per item. value[key] = { k: 'yes'|'no'|'both' }
+ *                   check: [key, label] adds a checkbox under the rows. value[key] = true|false
+ *   type 'number' -> min, max, default.       value[key] = number
+ *   type 'fields' -> fields: [section, ...] each with its own small label, under one bar
  *   type 'custom' -> render(draft, setField)
  * value: applied filter values. onApply(next) fires on the Apply button.
  * variant: 'default' | 'report' (orange outline for reports).
  * canApply(draft): false disables Apply (e.g. a required job is missing).
- * inline: render in place (no handle, not fixed), e.g. inside the Time Cards side panel.
- *   onClose fires from the X; header shows `backLabel` as a link when given.
+ * inline: render in place (no handle, not fixed), e.g. inside the Time Cards side panel,
+ *   whose own title bar stays on top. Only the `backLabel` link closes it (onClose).
  */
 export default function FilterPanel({
   sections = [], value = {}, onApply, open: openProp, onOpenChange, defaultOpen = false,
@@ -72,13 +76,8 @@ export default function FilterPanel({
       {inline && backLabel && (
         <button type="button" className="hj-link-btn hj-filter-back" onClick={close}><Icon name="back" size={12} />{backLabel}</button>
       )}
-      {/* HeavyJob's slide-out panel has no title bar, only the sections; the inline Time Cards panel keeps one. */}
-      {inline ? (
-        <div className="hj-filter-head">
-          <span><Icon name="funnel" size={13} /> {title}</span>
-          <button type="button" className="hj-filter-close" aria-label="Close" onClick={close}><Icon name="close" size={14} /></button>
-        </div>
-      ) : (
+      {/* No title bar here: inline, the host panel's title bar ("Time Cards") stays on top. */}
+      {!inline && (
         <button type="button" className="hj-filter-x" aria-label="Close" onClick={close}><Icon name="close" size={13} /></button>
       )}
       <div className="hj-filter-body">
@@ -129,9 +128,11 @@ function SectionBody({ section: s, draft, setField, weekStart, today }) {
         <select aria-label={`${s.label} range`} value={d.preset} onChange={(e) => pick(e.target.value)}>
           {(s.presets || DATE_PRESETS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
+        {/* HeavyJob: [date][cal] - [date][cal], no From/To labels. */}
         <div className="hj-date-pair">
-          <label>From<input type="date" value={d.from || ''} onChange={(e) => setField(s.key, { ...d, preset: 'custom', from: e.target.value })} /></label>
-          <label>To<input type="date" value={d.to || ''} onChange={(e) => setField(s.key, { ...d, preset: 'custom', to: e.target.value })} /></label>
+          <input type="date" aria-label="From" placeholder="MM/DD/YYYY" value={d.from || ''} onChange={(e) => setField(s.key, { ...d, preset: 'custom', from: e.target.value })} />
+          <span className="hj-date-dash" aria-hidden="true">-</span>
+          <input type="date" aria-label="To" placeholder="MM/DD/YYYY" value={d.to || ''} onChange={(e) => setField(s.key, { ...d, preset: 'custom', to: e.target.value })} />
         </div>
       </>
     );
@@ -141,7 +142,7 @@ function SectionBody({ section: s, draft, setField, weekStart, today }) {
     const cur = v ?? opts[0][0];
     return (
       <>
-        <div className="hj-radio-group" role="radiogroup" aria-label={s.label}>
+        <div className={`hj-radio-group ${opts.length > 2 || s.stack ? 'stack' : ''}`} role="radiogroup" aria-label={s.label}>
           {opts.map(([k, l]) => (
             <label key={k} className="hj-radio">
               <input type="radio" name={`hj-${s.key}`} value={k} checked={cur === k} onChange={() => setField(s.key, k)} />{l}
@@ -149,6 +150,7 @@ function SectionBody({ section: s, draft, setField, weekStart, today }) {
           ))}
         </div>
         {cur === 'custom' && s.renderCustom && <div className="hj-filter-custom">{s.renderCustom(draft, setField)}</div>}
+        {cur === 'tags' && s.renderTags && <div className="hj-filter-custom">{s.renderTags(draft, setField)}</div>}
       </>
     );
   }
@@ -179,8 +181,28 @@ function SectionBody({ section: s, draft, setField, weekStart, today }) {
             ))}
           </div>
         ))}
+        {s.check && (
+          <label className="hj-radio hj-tristate-check">
+            <input type="checkbox" checked={draft[s.check[0]] !== false} onChange={(e) => setField(s.check[0], e.target.checked)} />{s.check[1]}
+          </label>
+        )}
       </div>
     );
+  }
+  if (s.type === 'number') {
+    const cur = v ?? s.default ?? '';
+    return (
+      <input type="number" className="hj-number" aria-label={s.label} min={s.min} max={s.max} step={1} value={cur}
+        onChange={(e) => setField(s.key, e.target.value === '' ? '' : Number(e.target.value))} />
+    );
+  }
+  if (s.type === 'fields') {
+    return (s.fields || []).map((f) => (
+      <div key={f.key} className="hj-subfield">
+        <span className="hj-sublabel">{f.label}</span>
+        <SectionBody section={f} draft={draft} setField={setField} weekStart={weekStart} today={today} />
+      </div>
+    ));
   }
   if (s.type === 'custom' && s.render) return s.render(draft, setField);
   return null;

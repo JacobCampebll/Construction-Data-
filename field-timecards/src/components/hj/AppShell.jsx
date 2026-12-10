@@ -83,8 +83,8 @@ export function TopBar({ profile, onSignOut }) {
           {help.open && (
             <div className="hj-menu hj-help-menu" role="menu">
               <div className="hj-menu-title">Help</div>
-              <p>Foremen start a card from <b>Time Cards → New Card</b>, add crew and hours, then submit.</p>
-              <p>The office reviews cards under <b>Time Cards → All Cards</b>. Questions about access go to the office.</p>
+              <p>Foremen start a card from <b>Time Cards → Start from Scratch</b>, add crew and hours, then submit.</p>
+              <p>The office reviews cards under <b>Time Cards</b>. Questions about access go to the office.</p>
             </div>
           )}
         </div>

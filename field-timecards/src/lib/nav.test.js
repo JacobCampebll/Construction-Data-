@@ -16,8 +16,9 @@ describe('buildNav', () => {
   it('gives foremen only their pages', () => {
     const tree = buildNav({});
     expect(labels(tree)).toEqual(['Time Cards', 'Safety', 'Tools', 'Reports']);
-    expect(labels(tree[0].children)).toEqual(['My Cards', 'New Card']);
-    expect(tree[0].children[0].to).toBe('/');
+    // B9: one Time Cards entry with no children, as in HeavyJob.
+    expect(tree[0].children).toBeUndefined();
+    expect(tree[0].to).toBe('/mine');
     expect(labels(tree[1].children)).toEqual(['Observations', 'Toolbox Talks', 'Incidents', 'Forms', 'Certifications', 'SDS Library']);
     expect(labels(tree[2].children)).toEqual(['Photos & Docs', 'Allen Tools']);
     const allen = node(tree[2].children, 'Allen Tools');
@@ -139,12 +140,15 @@ describe('locate', () => {
     expect(w.icon).toBe('reports');
   });
 
-  it('highlights the list a card was opened from', () => {
-    expect(locate(tree, '/card/1', '', { cardScope: 'all' }).activeKey).toBe('all-cards');
-    expect(locate(tree, '/card/1', '', { cardScope: 'mine' }).activeKey).toBe('my-cards');
-    expect(locate(tree, '/card/1').activeKey).toBe('my-cards');
-    // Foremen have no All Cards item.
-    expect(locate(buildNav({}), '/card/1', '', { cardScope: 'all' }).activeKey).toBe('my-cards');
+  it('highlights the single Time Cards entry on every Time Cards page (B9)', () => {
+    const office = buildNav({ isOffice: true });
+    expect(node(office, 'Time Cards').to).toBe('/cards');
+    expect(node(office, 'Time Cards').children).toBeUndefined();
+    for (const p of ['/cards', '/mine', '/new', '/card/1']) expect(locate(office, p).activeKey).toBe('timecards');
+    expect(locate(office, '/card/1').trail).toEqual(['Time Cards', 'Time Card']);
+    expect(locate(office, '/').activeKey).toBe('dashboard');
+    const foreman = buildNav({});
+    for (const p of ['/', '/mine', '/new', '/card/1']) expect(locate(foreman, p).activeKey).toBe('timecards');
   });
 
   it('returns an empty trail for unknown pages', () => {
