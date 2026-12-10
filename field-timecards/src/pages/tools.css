@@ -57,40 +57,7 @@
 .dg-day { margin: 0 0 1rem; }
 .dg-diary { white-space: pre-wrap; margin: .3rem 0; }
 
-/* ---------- Quantities ---------- */
-.qt-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .6rem; padding: .5rem .7rem; background: var(--section-bar); border-radius: var(--radius-sm); margin-bottom: .6rem; }
-.qt-bar label { display: flex; flex-direction: column; font-size: var(--fs-label); color: var(--muted); }
-.qt-bar .grow { flex: 1 1 14rem; }
-.qt-range { display: flex; flex-direction: column; align-items: center; gap: .3rem; margin-bottom: .6rem; }
-.qt-range-center { position: relative; display: flex; align-items: center; gap: .4rem; font-size: 14px; }
-.qt-range-title { font-weight: 700; color: var(--ink-strong); margin-right: .3rem; }
-.qt-arrow { border: 0; background: none; color: var(--primary); cursor: pointer; font-size: 13px; min-width: 28px; min-height: var(--tap); }
-.qt-range-label { border: 0; background: none; font: inherit; color: var(--ink-strong); cursor: pointer; border-bottom: 1px dashed var(--muted); padding: 0 .2rem; }
-.qt-range-label:hover { color: var(--primary); border-bottom-color: var(--primary); }
-.qt-range-pop {
-  position: absolute; z-index: 30; top: 100%; left: 50%; transform: translateX(-50%); display: flex; gap: .5rem; align-items: flex-end;
-  background: #fff; border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0, 0, 0, .15); padding: .5rem .7rem; font-size: var(--fs-grid);
-}
-.qt-range-opts { display: flex; align-items: center; gap: 1rem; font-size: var(--fs-grid); }
-.qt-range-opts label { flex-direction: row; align-items: center; gap: .35rem; }
-.qt-range-opts select { width: auto; }
-.qt-title-tabs { justify-content: center; }
-.qt-title-tabs button { font-size: 18px; font-weight: 700; padding: .3rem 1.2rem; }
-.qt-chart-box { min-width: 0; }
-.qt-chart .hj-chart-scroll { width: 100%; }
-.qt-day { font-size: 10px; }
-.qt-layout { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: .8rem; align-items: start; }
-.qt-series { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .5rem; background: var(--panel-bg); max-height: 26rem; overflow: auto; }
-.qt-series ul { list-style: none; margin: .4rem 0 0; padding: 0; }
-.qt-series li label { display: flex; flex-direction: row; align-items: center; gap: .4rem; min-height: 1.9rem; font-size: var(--fs-grid); margin: 0; }
-.qt-series li input { width: auto; margin: 0; }
-.qt-series input[type=search] { width: 100%; }
-.qt-series li i { display: inline-block; width: 12px; height: 3px; }
-.qt-weekend { fill: #f1f1f1; opacity: 1; }
-.qt-line { fill: none; stroke-width: 2; }
-.qt-budget { stroke: #9a9a9a; stroke-dasharray: 5 4; }
 @media (max-width: 767.98px) {
-  .qt-layout { grid-template-columns: 1fr; }
   .co-original { margin-left: 0; }
 }
 
@@ -133,11 +100,6 @@
 
 /* ---------- Daily Digest person feed ---------- */
 .dg-person h2 { margin: 0 0 .2rem; }
-
-/* ---------- Quantities phase grouping ---------- */
-.qt-group-bar { display: flex; flex-wrap: wrap; gap: .8rem; align-items: flex-end; margin-bottom: .5rem; }
-.qt-group-bar label { display: flex; flex-direction: column; font-size: var(--fs-grid); gap: .15rem; }
-.qt-group-codes { display: inline-block; max-width: 22rem; white-space: normal; }
 
 /* ---------- Live Allen data ---------- */
 .live-bar { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; margin: .5rem 0; }
@@ -262,12 +224,6 @@
 .diary-toggle h2 { margin: 0; font-size: var(--fs-base); font-weight: 700; }
 .diary-panel.closed { padding-top: .35rem; padding-bottom: .35rem; }
 
-/* Legends stay on one line per series (HeavyJob): no wrapping, scroll sideways if needed. */
-.qt-series ul { overflow-x: auto; }
-.qt-series li label { white-space: nowrap; }
-.qt-series li i { flex: none; }
-.qt-series-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.qt-select-links { display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: .8rem; white-space: nowrap; }
 .co-legend { flex-wrap: nowrap; overflow-x: auto; }
 .co-legend-label { white-space: nowrap; }
 .cap-legend, .cap-legend * { white-space: nowrap; }

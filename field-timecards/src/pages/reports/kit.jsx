@@ -122,6 +122,10 @@ export function useRows(load, deps) {
 // ---------------------------------------------------------------------------
 export const n2 = (v) => (v == null || v === '' || Number.isNaN(Number(v)) ? '' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 }));
 export const n3 = (v) => (v == null || v === '' || Number.isNaN(Number(v)) ? '' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 3 }));
+// Fixed decimals, as HeavyJob's Quantities grids print them: q3(2) = '2.000', h2(39) = '39.00', q3(11923) = '11,923.000'.
+const fixed = (dp) => (v) => (v == null || v === '' || Number.isNaN(Number(v)) ? '' : Number(v).toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp }));
+export const q3 = fixed(3);
+export const h2 = fixed(2);
 export const sum = (rows, k) => rows.reduce((s, r) => s + (Number(typeof k === 'function' ? k(r) : r[k]) || 0), 0);
 export const rate = (a, b) => (b > 0 && a ? Number((a / b).toFixed(3)) : null);
 export const dateCell = (r) => niceDate(r.work_date);

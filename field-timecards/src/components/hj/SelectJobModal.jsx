@@ -18,33 +18,28 @@ export const resetAllJobs = () => { allJobsCache = null; };
 export const jobStatus = (j, today = todayFn()) => (j?.completion_date && String(j.completion_date).slice(0, 10) < today ? 'Completed' : 'Active');
 
 /*
- * "Select Job" modal. variant 'search' (Daily Digest): Code ▲ | Description.
- * variant 'filters' (Quantities) adds an Active / Completed / All radio over the derived status.
+ * "Select Job" modal. variant 'search' (Daily Digest): Code ▲ | Description with a Search box.
+ * variant 'filters' (Quantities): Code ▲ | Description | Status with a Filter... row under the
+ * headers and a numbered pager. Status is derived from completion_date (Active / Completed).
  * onPick({ job_number, job_name }). footLeft: extra link at the footer's left (All jobs).
  */
 export default function SelectJobModal({ value, onPick, onClose, variant = 'search', footLeft = null }) {
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState('');
-  const [status, setStatus] = useState('Active');
   useEffect(() => {
     let live = true;
     loadAllJobs().then((r) => live && setRows(r), () => live && setErr("Couldn't load the job list. Check your connection and reopen."));
     return () => { live = false; };
   }, []);
-  const list = variant === 'filters' && rows ? rows.filter((j) => status === 'All' || jobStatus(j) === status) : rows;
-  const toolbar = variant === 'filters' ? (
-    <div className="hj-pick-radios" role="radiogroup" aria-label="Job status">
-      {['Active', 'Completed', 'All'].map((s) => (
-        <label key={s} className="hj-radio"><input type="radio" name="job-status" checked={status === s} onChange={() => setStatus(s)} />{s}</label>
-      ))}
-    </div>
-  ) : null;
+  const filters = variant === 'filters';
+  const columns = [{ key: 'job_number', label: 'Code' }, { key: 'job_name', label: 'Description' }];
+  if (filters) columns.push({ key: 'status', label: 'Status', text: (j) => jobStatus(j), render: (j) => jobStatus(j) });
   return (
     <PickTableModal
-      title="Select Job" className="hj-select-job"
-      columns={[{ key: 'job_number', label: 'Code' }, { key: 'job_name', label: 'Description' }]}
-      rows={list || []} loading={!rows && !err} error={err} rowKey={(j) => j.job_number} value={value || null}
-      toolbar={toolbar} footLeft={footLeft}
+      title="Select Job" className={`hj-select-job${filters ? ' hj-select-job-filters' : ''}`}
+      columns={columns} columnFilters={filters} pager={filters ? 'numbers' : 'input'}
+      rows={rows || []} loading={!rows && !err} error={err} rowKey={(j) => j.job_number} value={value || null}
+      footLeft={footLeft}
       onCancel={onClose} onOk={(j) => onPick({ job_number: j.job_number, job_name: j.job_name || '' })}
     />
   );

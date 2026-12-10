@@ -66,6 +66,7 @@ const { default: ChangeOrders } = await import('../ChangeOrders.jsx');
 const { default: Files, photoDocRows } = await import('../Files.jsx');
 const { default: Digest } = await import('../Digest.jsx');
 const { default: Quantities } = await import('../Quantities.jsx');
+const { resetAllJobs } = await import('../../components/hj/SelectJobModal.jsx');
 const { default: ExportAccounting } = await import('../setup/ExportAccounting.jsx');
 
 function Where() {
@@ -504,63 +505,245 @@ describe('Daily Digest (HeavyJob layout)', () => {
 });
 
 // ---------------------------------------------------------------------------
-describe('Quantities (G1–G4)', () => {
+describe('Quantities (HeavyJob Progress and Planning, E–H)', () => {
   const prod = [
-    { code: '100', description: 'Surface', unit: 'TON', work_date: '2026-12-04', quantity: 20 },
-    { code: '100', description: 'Surface', unit: 'TON', work_date: '2026-12-07', quantity: 40 },
-    { code: '200', description: 'Base', unit: 'TON', work_date: '2026-12-08', quantity: 25 },
+    { code: '100', description: 'Surface', unit: 'TON', work_date: '2026-12-04', quantity: 20, labor_hours: 8, card_id: 'c1' },
+    { code: '100', description: 'Surface', unit: 'TON', work_date: '2026-12-07', quantity: 40, labor_hours: 12, card_id: 'c3' },
+    { code: '200', description: 'Base', unit: 'TON', work_date: '2026-12-08', quantity: 25, labor_hours: 6, card_id: 'c4' },
   ];
-  beforeEach(() => { data.v_production_saved ||= data.v_production; data.v_production = prod; });
+  const progress = [
+    { job_number: '226436', code: '100', description: 'Surface', unit: 'TON', budget_qty: 200, qty_to_date: 60, budget_hours: 100, hours_to_date: 20 },
+    { job_number: '226436', code: '200', description: 'Base', unit: 'TON', budget_qty: 100, qty_to_date: 25, budget_hours: 50, hours_to_date: 6 },
+  ];
+  const now = today();
+  const saved = { '100': { '2026-12-07': { qty: 30, hours: 10 }, [now]: { qty: 5, hours: 40 } } };
+  const RANGE = '/quantities?job=226436&from=2026-12-04&to=2026-12-08';
+  const heads = (root) => [...root.querySelectorAll('thead tr:not(.hj-filter-row) th')].map((t) => t.textContent.replace(/[⇅▲▼]/g, '').trim()).filter(Boolean);
+  beforeEach(() => {
+    data.v_production_saved ||= data.v_production;
+    data.v_production = prod;
+    data.v_cost_code_progress_saved ||= data.v_cost_code_progress;
+    data.v_cost_code_progress = progress;
+    data.setting_saved ||= data.setting;
+    data.setting = (ops) => (ops.some((o) => o[0] === 'eq' && o[2] === 'production_targets:226436') ? [{ key: 'production_targets:226436', value: saved }] : data.setting_saved);
+  });
+  afterEach(() => {
+    data.v_production = data.v_production_saved;
+    data.v_cost_code_progress = data.v_cost_code_progress_saved;
+    data.setting = data.setting_saved;
+    localStorage.clear();
+  });
 
-  it('starts on Progress and Planning with the job filter bar', () => {
-    show('/quantities', <Quantities />);
-    expect(screen.getByRole('tab', { name: 'Progress and Planning' })).toBeTruthy();
-    expect(screen.getByPlaceholderText('Select job')).toBeTruthy();
-    expect(screen.getByRole('combobox', { name: 'Cost codes' }).textContent).toContain('All Cost Codes');
-    expect(screen.getByRole('button', { name: 'Apply Filter' }).disabled).toBe(true);
-    expect(screen.getByText(/Select a job and Apply Filter/)).toBeTruthy();
+  it('fresh browser: title, tab, Select job link, empty chart frame and empty table (E1, E2, E8)', () => {
+    const { container } = show('/quantities', <Quantities />);
+    expect(screen.getByRole('heading', { name: 'Quantities' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Progress and Planning' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Select job' })).toBeTruthy();
+    const codes = screen.getByRole('combobox', { name: 'Cost codes' });
+    expect([...codes.options].map((o) => o.textContent)).toEqual(['All Cost Codes', 'Cost Code Tags', 'Custom Cost Codes']);
+    expect(screen.getByRole('button', { name: /Apply Filter/ }).disabled).toBe(true);
+    expect(screen.getByRole('img', { name: 'Quantities by day' })).toBeTruthy();
+    expect(container.querySelectorAll('[data-weekend]').length).toBeGreaterThan(0);
+    expect(heads(container.querySelector('.qt-details'))).toEqual([
+      'Cost Code', 'Description', 'Unit', 'Budgeted Quantity', 'To-Date Quantity', 'Remaining Quantity', '% Complete',
+      '2 Week Target Quantity', '2 Week Target Labor Hours', 'Edit Targets',
+    ]);
+    expect(container.querySelector('.qt-details .hj-filter-row')).toBeTruthy();
+    expect(screen.queryByText(/Select a job and Apply Filter/)).toBeNull();
   });
 
   it('starts on the last job opened and applies it (P0-09)', async () => {
     localStorage.setItem('hj:last-job', '226436');
-    try {
-      show('/quantities', <Quantities />);
-      await waitFor(() => expect(where()).toContain('job=226436'));
-      expect(screen.queryByText(/Select a job and Apply Filter/)).toBeNull();
-    } finally { localStorage.removeItem('hj:last-job'); }
+    show('/quantities', <Quantities />);
+    await waitFor(() => expect(where()).toContain('job=226436'));
+    expect(await screen.findByRole('button', { name: '226436: US 60 Resurfacing' })).toBeTruthy();
   });
 
-  it('draws one line per budgeted cost code with weekend shading and series toggles', async () => {
-    const { container } = show('/quantities?job=226436&from=2026-12-04&to=2026-12-08', <Quantities />);
-    await waitFor(() => expect(container.querySelectorAll('polyline.qt-line')).toHaveLength(2));
-    expect(screen.getByRole('combobox', { name: 'Show' }).value).toBe('percent');
-    expect(screen.getByRole('checkbox', { name: 'Cumulative' }).checked).toBe(true);
+  it('date range ▶ is off at today; Show has six modes; Cumulative starts off (E5, E6, E7)', async () => {
+    show('/quantities?job=226436', <Quantities />);
+    expect(screen.getByRole('button', { name: 'Later dates' }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Earlier dates' }));
+    expect(screen.getByRole('button', { name: 'Later dates' }).disabled).toBe(false);
+    const showSel = screen.getByRole('combobox', { name: 'Show' });
+    expect([...showSel.options].map((o) => o.textContent)).toEqual([
+      'Quantity Percent Complete', 'Labor Hour Percent Complete', 'Labor Hours', 'Labor Hours / Unit', 'Units / Labor Hour', 'Actual vs Targets',
+    ]);
+    expect(showSel.value).toBe('qty_pct');
+    const cum = screen.getByRole('checkbox', { name: 'Cumulative' });
+    expect(cum.checked).toBe(false);
+    fireEvent.click(cum);
+    expect(where()).toContain('cum=1');
+  });
+
+  it('old ?show=percent links still open Quantity Percent Complete', () => {
+    show('/quantities?job=226436&show=percent', <Quantities />);
+    expect(screen.getByRole('combobox', { name: 'Show' }).value).toBe('qty_pct');
+  });
+
+  it('chart: dots only on days with production, full weekday labels, legend toggles and bottom links (F3–F6)', async () => {
+    const { container } = show(RANGE, <Quantities />);
+    await waitFor(() => expect(container.querySelectorAll('.qt-series-g')).toHaveLength(2));
+    const g100 = container.querySelector('.qt-series-g[data-code="100"]');
+    expect([...g100.querySelectorAll('circle')].map((c) => c.getAttribute('data-date'))).toEqual(['2026-12-04', '2026-12-07']);
+    expect(g100.querySelector('circle title').textContent).toBe('100 · 12/04/2026 · 10.0%');
+    expect(container.querySelector('.qt-budget')).toBeNull();
+    expect([...container.querySelectorAll('.qt-day tspan')].slice(0, 2).map((t) => t.textContent)).toEqual(['Friday', '12/04/2026']);
+    expect(container.querySelectorAll('.qt-day')).toHaveLength(5);
     expect([...container.querySelectorAll('[data-weekend]')].map((r) => r.getAttribute('data-weekend'))).toEqual(['2026-12-05', '2026-12-06']);
-    expect(screen.getByRole('button', { name: 'Earlier dates' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Deselect All' }));
-    expect(container.querySelectorAll('polyline.qt-line')).toHaveLength(0);
-    fireEvent.click(screen.getByRole('button', { name: 'Select All' }));
-    expect(container.querySelectorAll('polyline.qt-line')).toHaveLength(2);
-    // I3: each series label is one nowrap line; Select All / Deselect All share one row.
-    const series = screen.getByLabelText('Series');
-    expect(series.querySelectorAll('.qt-series-label').length).toBe(2);
-    expect(series.querySelector('.qt-select-links').children).toHaveLength(2);
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search series' }), { target: { value: 'base' } });
-    expect(within(screen.getByLabelText('Series')).queryByText('100')).toBeNull();
+    const legend = screen.getByLabelText('Series');
+    const row = within(legend).getByRole('button', { name: /100: Surface/ });
+    expect(legend.querySelector('input[type=checkbox]')).toBeNull();
+    fireEvent.click(row);
+    expect(row.className).toContain('off');
+    expect(container.querySelectorAll('.qt-series-g')).toHaveLength(1);
+    const links = container.querySelector('.qt-frame-foot .qt-select-links');
+    fireEvent.click(within(links).getByRole('button', { name: 'Select All' }));
+    expect(container.querySelectorAll('.qt-series-g')).toHaveLength(2);
+    fireEvent.click(within(links).getByRole('button', { name: 'Deselect All' }));
+    expect(container.querySelectorAll('.qt-series-g')).toHaveLength(0);
+    fireEvent.change(within(legend).getByRole('searchbox', { name: 'Search series' }), { target: { value: 'base' } });
+    expect(within(legend).queryByRole('button', { name: /100: Surface/ })).toBeNull();
+    fireEvent.click(within(legend).getByRole('button', { name: 'Clear search' }));
+    expect(within(legend).getByRole('button', { name: /100: Surface/ })).toBeTruthy();
+    expect(screen.getByRole('img', { name: /Quantities and labor hours come from time cards/ })).toBeTruthy();
   });
 
-  it('Details tab shows the cost code grid with computed columns', async () => {
-    const { container } = show('/quantities?job=226436', <Quantities />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Details' }));
-    await screen.findByText('Surface');
-    const heads = [...container.querySelectorAll('thead tr:not(.hj-filter-row) th')].map((t) => t.textContent.replace(/[⇅▲▼]/g, '').trim()).filter(Boolean);
-    expect(heads).toEqual(['Cost Code', 'Description', 'Unit', 'Budgeted Quantity', 'To-Date Quantity', 'Remaining Quantity', '% Complete']);
-    const first = container.querySelector('tbody tr').textContent;
-    expect(first).toContain('100');
-    expect(first).toContain('140');
-    expect(first).toContain('30%');
-    expect(screen.getByRole('button', { name: /Export to Excel/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Show\/Hide Columns/ })).toBeTruthy();
+  it('Actual vs Targets: Cost Code row replaces Cumulative; two panels with saved targets (E7, F7)', async () => {
+    const { container } = show(`${RANGE}&show=targets`, <Quantities />);
+    const code = await screen.findByRole('combobox', { name: 'Cost Code' });
+    await waitFor(() => expect(code.value).toBe('100'));
+    expect(screen.queryByRole('checkbox', { name: 'Cumulative' })).toBeNull();
+    expect(screen.getByRole('img', { name: 'Actual vs targets' })).toBeTruthy();
+    expect(within(screen.getByLabelText('Legend')).getByText('Actual')).toBeTruthy();
+    await waitFor(() => expect(container.querySelector('.qt-target[data-panel="qty"] circle[data-date="2026-12-07"]').getAttribute('data-value')).toBe('30'));
+    expect(container.querySelector('.qt-actual[data-panel="qty"] circle[data-date="2026-12-07"]').getAttribute('data-value')).toBe('40');
+    expect(container.querySelector('.qt-actual[data-panel="hours"] circle[data-date="2026-12-04"]').getAttribute('data-value')).toBe('8');
+  });
+
+  it('Details tab: collapsible code rows, one row per date newest first; table stays visible (G1, G2, H1)', async () => {
+    const { container } = show(RANGE, <Quantities />);
+    await waitFor(() => expect(container.querySelectorAll('.qt-series-g')).toHaveLength(2));
+    fireEvent.click(screen.getByRole('tab', { name: 'Details' }));
+    const tree = screen.getByRole('table', { name: 'Quantity details' });
+    expect(heads(tree)).toEqual(['Date', 'Quantity', 'Units', 'Labor Hours']);
+    const open = within(tree).getByRole('button', { name: /100: Surface/ });
+    expect(open.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(open);
+    fireEvent.click(within(tree).getByRole('button', { name: /200: Base/ }));
+    const days = [...tree.querySelectorAll('.qt-tree-day')].map((r) => [...r.cells].map((c) => c.textContent));
+    expect(days).toEqual([['12/07/2026', '40.000', 'TON', '12.00'], ['12/04/2026', '20.000', 'TON', '8.00'], ['12/08/2026', '25.000', 'TON', '6.00']]);
+    expect(within(tree).getByRole('link', { name: '12/07/2026' }).getAttribute('href')).toBe('/card/c3');
+    expect(container.querySelector('.qt-details')).toBeTruthy();
+  });
+
+  it('cost code table: HeavyJob formats, 2-week targets, pencil per row, number filter (H2, H3, H7, H9)', async () => {
+    const { container } = show(RANGE, <Quantities />);
+    await screen.findByRole('button', { name: 'Edit targets for 100' });
+    expect(screen.getByRole('button', { name: 'Edit targets for 200' })).toBeTruthy();
+    const cells = [...container.querySelectorAll('.qt-details tbody tr')][0].cells;
+    await waitFor(() => expect(cells[7].textContent).toBe('5.000'));
+    expect([...cells].slice(0, 9).map((c) => c.textContent)).toEqual(['100', 'Surface', 'TON', '200.000', '60.000', '140.000', '30.00', '5.000', '40.00']);
+    expect(container.querySelector('.qt-details th[aria-sort="ascending"]').textContent).toContain('Cost Code');
+    fireEvent.click(screen.getByRole('button', { name: /Filter operator for % Complete/ }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Greater than/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Filter % Complete' }), { target: { value: '26' } });
+    expect([...container.querySelectorAll('.qt-details tbody tr')].map((r) => r.cells[0].textContent)).toEqual(['100']);
+    expect(screen.getByText(/Showing 1 to 1 of 1 entries/)).toBeTruthy();
+  });
+
+  it('Export writes the visible columns of the filtered rows (H4)', async () => {
+    show(RANGE, <Quantities />);
+    await screen.findByRole('button', { name: 'Edit targets for 100' });
+    fireEvent.click(screen.getByRole('button', { name: /Export to Excel/ }));
+    const [name, body] = csv.download.mock.calls[0];
+    expect(name).toBe('quantities_226436_2026-12-04_2026-12-08.csv');
+    expect(body.split(/\r?\n/)[0]).toBe('Cost Code,Description,Unit,Budgeted Quantity,To-Date Quantity,Remaining Quantity,% Complete,2 Week Target Quantity,2 Week Target Labor Hours,Edit Targets');
+  });
+
+  it('Show/Hide Columns is a modal in HeavyJob order and the choice is kept (H5, H6)', async () => {
+    const { container, unmount } = show(RANGE, <Quantities />);
+    await screen.findByRole('button', { name: 'Edit targets for 100' });
+    fireEvent.click(screen.getByRole('button', { name: /Show\/Hide Columns/ }));
+    const dlg = screen.getByRole('dialog', { name: 'Show/Hide Columns' });
+    const items = [...dlg.querySelectorAll('label')].map((l) => [l.textContent, l.querySelector('input').checked]);
+    expect(items).toEqual([
+      ['Description', true], ['Unit', true], ['Budgeted Quantity', true], ['To-Date Quantity', true], ['Remaining Quantity', true], ['% Complete', true],
+      ['2 Week Target Quantity', true], ['2 Week Target Labor Hours', true], ['Edit Targets', true],
+      ['Budgeted Labor Hours', false], ['To-Date Labor Hours', false], ['Remaining Labor Hours', false], ['Budgeted Labor Hours/Unit', false],
+      ['To-Date Labor Hours/Unit', false], ['Budgeted Units/Labor Hour', false], ['To-Date Units/Labor Hour', false],
+    ]);
+    fireEvent.click(within(dlg).getByRole('checkbox', { name: 'Budgeted Labor Hours' }));
+    fireEvent.click(within(dlg).getByRole('checkbox', { name: 'Unit' }));
+    fireEvent.click(within(dlg).getAllByRole('button', { name: 'Close' }).at(-1));
+    expect(screen.queryByRole('dialog', { name: 'Show/Hide Columns' })).toBeNull();
+    expect(heads(container.querySelector('.qt-details'))).toContain('Budgeted Labor Hours');
+    expect(heads(container.querySelector('.qt-details'))).not.toContain('Unit');
+    unmount();
+    const again = show(RANGE, <Quantities />);
+    await screen.findByRole('button', { name: 'Edit targets for 100' });
+    expect(heads(again.container.querySelector('.qt-details'))).toContain('Budgeted Labor Hours');
+    expect(heads(again.container.querySelector('.qt-details'))).not.toContain('Unit');
+  });
+
+  it('Production Targets modal: summary grid, 14 days from today, Save after a change (H10, H11)', async () => {
+    show(RANGE, <Quantities />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit targets for 100' }));
+    const dlg = screen.getByRole('dialog', { name: 'Production Targets' });
+    expect(within(dlg).getByRole('heading', { name: '100: Surface' })).toBeTruthy();
+    const sum = [...within(dlg).getByRole('table', { name: 'Budget summary' }).querySelectorAll('tbody tr')].map((r) => [...r.cells].map((c) => c.textContent));
+    expect(sum).toEqual([
+      ['Quantity', '200.000 TON', '60.000 TON', '140.000 TON', '30.0 %'],
+      ['Hours', '100.00 Hours', '20.00 Hours', '80.00 Hours', '20.0 %'],
+      ['Rate', '2.000 TON/Hour', '3.000 TON/Hour', '1.750 TON/Hour', ''],
+    ]);
+    const grid = within(dlg).getByRole('table', { name: 'Daily targets' });
+    expect(grid.querySelectorAll('tbody tr')).toHaveLength(14);
+    const [y, m, d] = now.split('-');
+    const first = within(grid).getByRole('textbox', { name: `Target quantity ${m}/${d}/${y}` });
+    expect(first.value).toBe('5.000');
+    expect(within(grid).getAllByRole('textbox', { name: /Target labor hours/ })[1].value).toBe('0.00');
+    const save = within(dlg).getByRole('button', { name: /Save/ });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(first, { target: { value: '-2' } });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(first, { target: { value: '6.5' } });
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Production Targets' })).toBeNull());
+    const up = fake.db.calls.find((c) => c.table === 'setting' && c.ops.some((o) => o[0] === 'upsert'));
+    const [, row, opts] = up.ops.find((o) => o[0] === 'upsert');
+    expect(opts).toEqual({ onConflict: 'key' });
+    expect(row.key).toBe('production_targets:226436');
+    expect(row.value['100'][now]).toEqual({ qty: 6.5, hours: 40 });
+    expect(row.value['100']['2026-12-07']).toEqual({ qty: 30, hours: 10 });
+  });
+
+  it('Select Job modal has Status, a filter row and a numbered pager; Apply turns solid on a change (E2, E3)', async () => {
+    resetAllJobs();
+    show('/quantities?job=226436', <Quantities />);
+    const apply = screen.getByRole('button', { name: /Apply Filter/ });
+    expect(apply.className).toContain('outline');
+    fireEvent.click(await screen.findByRole('button', { name: /226436/ }));
+    const dlg = screen.getByRole('dialog', { name: 'Select Job' });
+    expect([...dlg.querySelectorAll('thead th button')].map((b) => b.textContent.replace(/[⇕▲▼]/g, '').trim())).toEqual(['Code', 'Description', 'Status']);
+    expect(within(dlg).getByRole('textbox', { name: 'Filter Status' })).toBeTruthy();
+    expect(await within(dlg).findByText('Active')).toBeTruthy();
+    expect(within(dlg).getByRole('navigation', { name: 'Pages' }).textContent).toContain('1');
+    fireEvent.change(within(dlg).getByRole('textbox', { name: 'Filter Status' }), { target: { value: 'completed' } });
+    expect(within(dlg).getByText('No matching entries found')).toBeTruthy();
+    fireEvent.click(within(dlg).getByRole('button', { name: /Cancel/ }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Cost codes' }), { target: { value: 'custom' } });
+    const pick = screen.getByRole('dialog', { name: 'Custom Cost Codes' });
+    fireEvent.click(await within(pick).findByRole('checkbox', { name: '200: Base' }));
+    fireEvent.click(within(pick).getByRole('button', { name: /OK/ }));
+    const codes = screen.getByRole('combobox', { name: 'Cost codes' });
+    expect(codes.value).toBe('custom');
+    expect(codes.options[2].textContent).toBe('1 cost code');
+    expect(apply.className).toContain('run');
+    fireEvent.click(apply);
+    expect(where()).toContain('codes=200');
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit targets for 100' })).toBeNull());
+    expect(screen.getByRole('button', { name: 'Edit targets for 200' })).toBeTruthy();
   });
 });
 

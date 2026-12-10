@@ -2,124 +2,33 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { phaseGroupsByCode } from '../lib/fieldOps.js';
 import { db, must } from '../lib/supabase.js';
-import { today, addDays, niceDate } from '../lib/dates.js';
-import { useLoad, ErrorNote, JobPicker } from '../components/ui.jsx';
+import { useSession } from '../lib/session.jsx';
+import { today, addDays } from '../lib/dates.js';
+import { useLoad, ErrorNote } from '../components/ui.jsx';
 import DataGrid from '../components/hj/DataGrid.jsx';
 import Icon from '../components/hj/Icon.jsx';
-import { NothingToDisplay, Spinner } from '../components/hj/Feedback.jsx';
+import { Spinner } from '../components/hj/Feedback.jsx';
+import SelectJobModal, { loadAllJobs } from '../components/hj/SelectJobModal.jsx';
 import { fetchAll, n2 } from './reports/kit.jsx';
-import { axisTicks, useWidth } from './reports/production.jsx';
-import { quantitySeries, quantityDetails, dayRange, isWeekend, shiftRange, groupPhases, rememberJob, lastJob, rangeLabel, dayAxisLines } from '../lib/quantities.js';
+import {
+  quantitySeries, quantityDetails, quantityDayRows, activeCodes, dayRange, shiftRange, groupPhases, rememberJob, lastJob,
+  rangeLabel, atLatest, SHOW_MODES, showMode, readCodeFilter, writeCodeFilter, resolveCodes, sameCodeFilter,
+} from '../lib/quantities.js';
+import { loadTargets, twoWeekTotals, targetSeries } from '../lib/productionTargets.js';
+import { QuantityChart, TargetsChart, SeriesLegend, SeriesLinks, COLORS } from './quantities/Charts.jsx';
+import DetailsTree from './quantities/DetailsTree.jsx';
+import TargetsModal from './quantities/TargetsModal.jsx';
+import CodeFilter from './quantities/CodeFilter.jsx';
+import { tableColumns, loadHiddenColumns, saveHiddenColumns } from './quantities/columns.jsx';
+import './quantities/quantities.css';
 
-export const SHOW_OPTIONS = [['percent', 'Quantity Percent Complete'], ['quantity', 'Installed Quantity']];
-// Allen green first, then the existing series colors.
-export const COLORS = ['#166534', '#1f6fb2', '#e07b00', '#3c9a4c', '#c0392b', '#8e44ad', '#16a085', '#d35400', '#2c3e50', '#b8860b', '#7f8c8d'];
+export { COLORS };
+export const SHOW_OPTIONS = SHOW_MODES.map((m) => [m.key, m.label]);
 const iso = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : null);
-
-/*
- * Line chart: one line per cost code across the days in range, weekends shaded.
- * show 'percent' draws a dashed 100% (budgeted) line.
- */
-export function QuantityChart({ series = [], days = [], show = 'percent', height = 320 }) {
-  // The measured box is always rendered, so the chart can read its width once data arrives.
-  const [boxRef, boxW] = useWidth(960);
-  return <div className="qt-chart-box" ref={boxRef}><ChartBody series={series} days={days} show={show} height={height} boxW={boxW} /></div>;
-}
-
-function ChartBody({ series, days, show, height, boxW }) {
-  if (!series.length || !days.length) {
-    return <div className="hj-hatched"><NothingToDisplay>{show === 'percent' ? 'Nothing to chart: no budgeted cost codes with quantities in this range.' : 'Nothing to chart.'}</NothingToDisplay></div>;
-  }
-  const top = 14; const bottom = 46; const left = 70; const right = 14;
-  // Fill the card's width; long ranges keep a 36px day and scroll.
-  const step = Math.max(36, (Math.max(boxW, 320) - left - right) / days.length);
-  const width = left + right + step * days.length;
-  const fluid = width <= boxW + 1;
-  const plotH = height - top - bottom;
-  const vals = series.flatMap((s) => s.points.map((p) => p.value));
-  const ticks = axisTicks(0, Math.max(show === 'percent' ? 100 : 0, ...vals, 1));
-  const hi = Math.max(...ticks);
-  const x = (i) => left + step / 2 + i * step;
-  const y = (v) => top + ((hi - v) / (hi || 1)) * plotH;
-  const labelEvery = Math.ceil(days.length / Math.max(4, Math.floor((width - left) / 64)));
-  const yTitle = show === 'percent' ? 'Actual Qty / Budgeted Qty' : 'Installed Quantity';
-  return (
-    <figure className="hj-chart qt-chart">
-      <div className="hj-chart-scroll">
-        <svg viewBox={`0 0 ${width} ${height}`} width={fluid ? '100%' : width} height={height} preserveAspectRatio="none" role="img" aria-label="Quantities by day">
-          <text className="hj-axis-title" transform={`translate(14 ${top + plotH / 2}) rotate(-90)`} textAnchor="middle">{yTitle}</text>
-          {days.map((d, i) => (isWeekend(d) ? <rect key={`w${d}`} className="qt-weekend" data-weekend={d} x={x(i) - step / 2} y={top} width={step} height={plotH} /> : null))}
-          {ticks.map((t) => (
-            <g key={t} className="hj-tick">
-              <line x1={left} x2={width - right} y1={y(t)} y2={y(t)} />
-              <text x={left - 6} y={y(t)} dy="0.32em" textAnchor="end">{show === 'percent' ? `${n2(t)}%` : n2(t)}</text>
-            </g>
-          ))}
-          {show === 'percent' && <line className="qt-line qt-budget" x1={left} x2={width - right} y1={y(100)} y2={y(100)} />}
-          {series.map((s, si) => (
-            <polyline key={s.code} className="qt-line" data-code={s.code} stroke={COLORS[si % COLORS.length]}
-              points={s.points.map((p, i) => `${x(i)},${y(p.value)}`).join(' ')}>
-              <title>{`${s.code} ${s.description}`}</title>
-            </polyline>
-          ))}
-          {days.map((d, i) => {
-            if (i % labelEvery !== 0) return null;
-            const [wd, date] = dayAxisLines(d);
-            return (
-              <text key={`l${d}`} className="hj-bar-label qt-day" x={x(i)} y={height - bottom + 16} textAnchor="middle">
-                <tspan x={x(i)}>{wd}</tspan><tspan x={x(i)} dy="1.2em">{date}</tspan>
-              </text>
-            );
-          })}
-        </svg>
-      </div>
-    </figure>
-  );
-}
-
-// Series list beside the chart: search, Select All / Deselect All, one checkbox per cost code.
-export function SeriesPicker({ series, hidden, setHidden }) {
-  const [q, setQ] = useState('');
-  const s = q.trim().toLowerCase();
-  const shown = s ? series.filter((x) => `${x.code} ${x.description}`.toLowerCase().includes(s)) : series;
-  return (
-    <aside className="qt-series" aria-label="Series">
-      <input type="search" aria-label="Search series" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
-      <div className="actions qt-select-links">
-        <button type="button" className="hj-link-btn" onClick={() => setHidden(new Set([...hidden].filter((c) => !shown.some((x) => x.code === c))))}>Select All</button>
-        <button type="button" className="hj-link-btn" onClick={() => setHidden(new Set([...hidden, ...shown.map((x) => x.code)]))}>Deselect All</button>
-      </div>
-      <ul>
-        {shown.map((x) => {
-          const i = series.indexOf(x);
-          return (
-            <li key={x.code}>
-              <label>
-                <input type="checkbox" checked={!hidden.has(x.code)} onChange={() => { const n = new Set(hidden); if (n.has(x.code)) n.delete(x.code); else n.add(x.code); setHidden(n); }} />
-                <i style={{ background: COLORS[i % COLORS.length] }} aria-hidden="true" /><span className="qt-series-label" title={`${x.code} ${x.description || ''}`}>{x.code} <span className="muted">{x.description}</span></span>
-              </label>
-            </li>
-          );
-        })}
-      </ul>
-    </aside>
-  );
-}
-
-const pct = (v) => (v == null ? '' : `${n2(v)}%`);
-export const DETAIL_COLUMNS = [
-  { key: 'code', label: 'Cost Code' },
-  { key: 'description', label: 'Description' },
-  { key: 'unit', label: 'Unit' },
-  { key: 'budget_qty', label: 'Budgeted Quantity', num: true, render: (r) => n2(r.budget_qty) },
-  { key: 'qty_to_date', label: 'To-Date Quantity', num: true, render: (r) => n2(r.qty_to_date) },
-  { key: 'remaining', label: 'Remaining Quantity', num: true, render: (r) => n2(r.remaining) },
-  { key: 'pct', label: '% Complete', num: true, render: (r) => pct(r.pct) },
-];
 
 export const GROUP_OPTIONS = [['none', 'No grouping'], ['prefix', 'Cost code prefix'], ['unit', 'Unit (category)'], ['tag', 'Transaction tag'], ['phase_group', 'Phase group (Setup)']];
 export const PREFIX_OPTIONS = [['1', 'First 1 character'], ['2', 'First 2 characters'], ['3', 'First 3 characters'], ['4', 'First 4 characters'], ['segment', 'Up to the first . or -']];
-const hpct = (v) => (v == null ? '' : `${n2(v)}%`);
+const pct = (v) => (v == null ? '' : `${n2(v)}%`);
 export const GROUP_COLUMNS = [
   { key: 'label', label: 'Group' },
   { key: 'count', label: 'Cost Codes', num: true },
@@ -130,7 +39,7 @@ export const GROUP_COLUMNS = [
   { key: 'pct', label: '% Complete', num: true, render: (r) => pct(r.pct) },
   { key: 'budget_hours', label: 'Budgeted Hours', num: true, render: (r) => n2(r.budget_hours) },
   { key: 'hours_to_date', label: 'To-Date Hours', num: true, render: (r) => n2(r.hours_to_date) },
-  { key: 'hours_pct', label: '% Hours Used', num: true, render: (r) => hpct(r.hours_pct) },
+  { key: 'hours_pct', label: '% Hours Used', num: true, render: (r) => pct(r.hours_pct) },
 ];
 
 // Phase group names per cost code on one job (Setup → Phase Groups).
@@ -142,44 +51,67 @@ async function loadPhaseGroups(jobNo, codes) {
   return phaseGroupsByCode(codes, groups || [], pats || [], jobNo);
 }
 
-// Tag names per cost code on one job (cost_code → cost_code_tag → tag).
-async function loadCodeTags(jobNo) {
+// Tag links for one job's cost codes: { names: { code: [tag names] }, codesByTag: { tagId: [codes] } }.
+async function loadCodeTagLinks(jobNo) {
   const codes = must(await db.from('cost_code').select('id,code').eq('job_number', jobNo).limit(5000));
-  if (!codes.length) return {};
+  if (!codes.length) return { names: {}, codesByTag: {} };
   const links = must(await db.from('cost_code_tag').select('cost_code_id,tag_id').in('cost_code_id', codes.map((c) => c.id)));
-  if (!links.length) return {};
+  if (!links.length) return { names: {}, codesByTag: {} };
   const tags = must(await db.from('tag').select('id,name').in('id', [...new Set(links.map((l) => l.tag_id))]));
   const tagName = new Map(tags.map((t) => [t.id, t.name]));
   const codeOf = new Map(codes.map((c) => [c.id, c.code]));
-  const out = {};
+  const names = {}; const codesByTag = {};
   for (const l of links) {
     const code = codeOf.get(l.cost_code_id);
+    if (!code) continue;
+    (codesByTag[l.tag_id] ||= []).push(code);
     const name = tagName.get(l.tag_id);
-    if (code && name) (out[code] ||= []).push(name);
+    if (name) (names[code] ||= []).push(name);
   }
-  return out;
+  return { names, codesByTag };
 }
+
+// Cost code tags people can filter by.
+async function loadCostCodeTags() {
+  const rows = must(await db.from('tag').select('id,name,applies_to').in('applies_to', ['any', 'cost_code']).order('name'));
+  return (rows || []).filter((t) => !t.applies_to || t.applies_to === 'any' || t.applies_to === 'cost_code');
+}
+
+const jobLabel = (j) => (j ? `${j.job_number}${j.job_name ? `: ${j.job_name}` : ''}` : '');
 
 // Quantities → Progress and Planning.
 export default function Quantities() {
+  const { isAdmin } = useSession();
   const [params, setParams] = useSearchParams();
   const now = today();
-  // Applied filter (job and cost code) lives in the URL; the bar edits a draft until Apply Filter.
+  // Applied filter (job and cost codes) lives in the URL; the bar edits a draft until Apply Filter.
   const jobNo = params.get('job') || '';
-  const code = params.get('code') || '';
+  const applied = useMemo(() => readCodeFilter(params), [params]);
   const [draftJob, setDraftJob] = useState(jobNo ? { job_number: jobNo, job_name: '' } : null);
-  const [draftCode, setDraftCode] = useState(code);
+  const [draftSel, setDraftSel] = useState(applied);
+  const [pickJob, setPickJob] = useState(false);
   const [range, setRange] = useState(() => ({ from: iso(params.get('from')) || addDays(now, -13), to: iso(params.get('to')) || now }));
-  const [show, setShow] = useState('percent');
-  const [cumulative, setCumulative] = useState(true);
+  const show = showMode(params.get('show'));
+  const cumulative = params.get('cum') === '1';
   const [sub, setSub] = useState('chart');
   const [hidden, setHidden] = useState(() => new Set());
+  const [legendQ, setLegendQ] = useState('');
   const [groupBy, setGroupBy] = useState('none');
   const [prefixLen, setPrefixLen] = useState('1');
+  const [tcode, setTcode] = useState('');
+  const [editRow, setEditRow] = useState(null);
+  const [hiddenCols, setHiddenCols] = useState(() => loadHiddenColumns());
+  const [targetsRev, setTargetsRev] = useState(0);
+
+  const setParam = (k, v) => {
+    const p = new URLSearchParams(params);
+    if (v) p.set(k, v); else p.delete(k);
+    setParams(p, { replace: true });
+  };
 
   // No job in the link: start on the last job this user opened, or the newest job with cards, and apply it.
   useEffect(() => {
-    if (jobNo) { rememberJob(jobNo); if (draftJob?.job_number !== jobNo) setDraftJob({ job_number: jobNo, job_name: '' }); return undefined; }
+    if (jobNo) { rememberJob(jobNo); if (draftJob?.job_number !== jobNo) setDraftJob({ job_number: jobNo, job_name: '' }); setDraftSel(applied); return undefined; }
     let live = true;
     (async () => {
       let pick = lastJob();
@@ -187,37 +119,81 @@ export default function Quantities() {
         const { data } = await db.from('time_card').select('job_number').order('work_date', { ascending: false }).limit(1);
         pick = data?.[0]?.job_number || '';
       }
-      if (live && pick) setParams({ job: pick }, { replace: true });
+      if (live && pick) { const n = new URLSearchParams(params); n.set('job', pick); setParams(n, { replace: true }); }
     })().catch(() => {});
     return () => { live = false; };
   }, [jobNo]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A job number from the link gets its name from the job list.
+  useEffect(() => {
+    if (!draftJob || draftJob.job_name) return undefined;
+    let live = true;
+    loadAllJobs().then((rows) => {
+      const j = rows.find((r) => r.job_number === draftJob.job_number);
+      if (live && j?.job_name) setDraftJob((d) => (d?.job_number === j.job_number ? { ...d, job_name: j.job_name } : d));
+    }, () => {});
+    return () => { live = false; };
+  }, [draftJob?.job_number]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const progress = useLoad(async () => (jobNo ? fetchAll(() => db.from('v_cost_code_progress').select('*').eq('job_number', jobNo).order('code')) : []), [jobNo]);
   const draftCodes = useLoad(async () => (draftJob ? must(await db.from('v_cost_code_progress').select('code,description').eq('job_number', draftJob.job_number).order('code')) : []), [draftJob?.job_number]);
-  const prod = useLoad(async () => (jobNo ? fetchAll(() => db.from('v_production').select('code,description,unit,work_date,quantity')
+  const prod = useLoad(async () => (jobNo ? fetchAll(() => db.from('v_production').select('code,description,unit,work_date,quantity,labor_hours,card_id')
     .eq('job_number', jobNo).lte('work_date', range.to).neq('status', 'rejected').order('work_date')) : []), [jobNo, range.to]);
+  const ccTags = useLoad(loadCostCodeTags, []);
+  const tagLinks = useLoad(async () => (jobNo ? loadCodeTagLinks(jobNo) : { names: {}, codesByTag: {} }), [jobNo]);
+  const targets = useLoad(async () => (jobNo ? loadTargets(db, jobNo) : {}), [jobNo, targetsRev]);
 
-  const codes = code ? [code] : undefined;
+  const codes = useMemo(() => resolveCodes(applied, tagLinks.data?.codesByTag || {}), [applied, tagLinks.data]);
+  const codeKey = codes ? codes.join(',') : '*';
   const days = useMemo(() => dayRange(range.from, range.to), [range]);
-  const series = useMemo(() => quantitySeries(prod.data || [], progress.data || [], { from: range.from, to: range.to, show, cumulative, codes }), [prod.data, progress.data, range, show, cumulative, code]); // eslint-disable-line react-hooks/exhaustive-deps
+  const isTargets = show === 'targets';
+  const series = useMemo(() => (isTargets ? [] : quantitySeries(prod.data || [], progress.data || [], { from: range.from, to: range.to, show, cumulative, codes: codes || undefined })),
+    [prod.data, progress.data, range, show, cumulative, codeKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const visible = series.filter((x) => !hidden.has(x.code));
-  const details = useMemo(() => quantityDetails(progress.data || [], codes), [progress.data, code]); // eslint-disable-line react-hooks/exhaustive-deps
+  const active = useMemo(() => activeCodes(prod.data || [], range.from, range.to, codes || undefined), [prod.data, range, codeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The Details tab lists the chart's codes (the cost code filter applies; legend toggles don't).
+  const chartCodes = isTargets ? active : series.map((s) => s.code);
+  const dayGroups = useMemo(() => quantityDayRows(prod.data || [], chartCodes, range.from, range.to), [prod.data, chartCodes.join(','), range]); // eslint-disable-line react-hooks/exhaustive-deps
+  const details = useMemo(() => quantityDetails(progress.data || [], codes || undefined), [progress.data, codeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tableRows = useMemo(() => details.map((d) => {
+    const tw = twoWeekTotals(targets.data || {}, d.code, now);
+    return { ...d, tw_qty: tw.qty, tw_hours: tw.hours };
+  }), [details, targets.data, now]);
   const codeTags = useLoad(async () => {
     if (!jobNo) return {};
-    if (groupBy === 'tag') return loadCodeTags(jobNo);
+    if (groupBy === 'tag') return (await loadCodeTagLinks(jobNo)).names;
     if (groupBy === 'phase_group') return loadPhaseGroups(jobNo, details.map((d) => d.code));
     return {};
   }, [jobNo, groupBy, details.length]);
   const groups = useMemo(() => groupPhases(details, groupBy, { prefixLen, tagsByCode: codeTags.data || {} }), [details, groupBy, prefixLen, codeTags.data]);
 
+  // Actual vs Targets: one cost code, defaulting to the first with activity in range.
+  const tOptions = details.map((d) => d.code);
+  const tSel = tOptions.includes(tcode) ? tcode : active.find((c) => tOptions.includes(c)) || tOptions[0] || '';
+  const tRow = details.find((d) => d.code === tSel);
+  const tActual = useMemo(() => {
+    const qty = days.map(() => 0); const hours = days.map(() => 0);
+    const at = new Map(days.map((d, i) => [d, i]));
+    for (const r of prod.data || []) {
+      if (r.code !== tSel || !at.has(r.work_date)) continue;
+      const i = at.get(r.work_date);
+      qty[i] += Number(r.quantity) || 0; hours[i] += Number(r.labor_hours) || 0;
+    }
+    return { qty, hours };
+  }, [prod.data, tSel, days]);
+  const tTarget = useMemo(() => targetSeries(targets.data || {}, tSel, days), [targets.data, tSel, days]);
+
+  const dirty = (draftJob?.job_number || '') !== jobNo || !sameCodeFilter(draftSel, applied);
   const apply = () => {
-    const next = {};
-    if (draftJob) next.job = draftJob.job_number;
-    if (draftJob && draftCode) next.code = draftCode;
+    if (!draftJob) return;
+    const p = new URLSearchParams(params);
+    p.set('job', draftJob.job_number);
+    writeCodeFilter(draftSel, p);
     setHidden(new Set());
-    setParams(next);
+    setParams(p);
   };
   const move = (dir) => setRange(shiftRange(range.from, range.to, dir));
+  const latest = atLatest(range.to, now);
   const [editRange, setEditRange] = useState(false);
   const rangeRef = useRef();
   useEffect(() => {
@@ -227,98 +203,149 @@ export default function Quantities() {
     return () => document.removeEventListener('mousedown', close);
   }, [editRange]);
 
+  const columns = useMemo(() => tableColumns(setEditRow), []);
+  const loading = Boolean(jobNo) && (progress.loading || prod.loading);
+  const noJob = !jobNo;
+  const groupTools = (
+    <span className="qt-groupby" role="group" aria-label="Phase grouping">
+      <label>Group by:
+        <select aria-label="Group phases by" value={groupBy} onChange={(e) => setGroupBy(e.target.value)}>
+          {GROUP_OPTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </select>
+      </label>
+      {groupBy === 'prefix' && (
+        <select aria-label="Prefix" value={prefixLen} onChange={(e) => setPrefixLen(e.target.value)}>
+          {PREFIX_OPTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </select>
+      )}
+    </span>
+  );
+  const info = `Quantities and labor hours come from time cards that are not rejected; budgets from Setup → Cost Codes. ${cumulative ? 'Cumulative from the start of the job.' : 'Each day on its own.'} Weekends are shaded.`;
+
   return (
-    <div className="page">
-      <div className="hj-tabs qt-title-tabs" role="tablist" aria-label="Quantities">
-        <button role="tab" aria-selected="true" className="on">Progress and Planning</button>
-      </div>
-      <div className="qt-bar" role="group" aria-label="Quantity filters">
-        <label className="grow"><span><Icon name="cone" size={12} /> Job</span>
-          <JobPicker value={draftJob} onChange={(j) => { setDraftJob(j); setDraftCode(''); }} placeholder="Select job" />
-        </label>
-        <label><span><Icon name="dollar" size={12} /> Cost Codes</span>
-          <select aria-label="Cost codes" value={draftCode} onChange={(e) => setDraftCode(e.target.value)} disabled={!draftJob}>
-            <option value="">All Cost Codes</option>
-            {(draftCodes.data || []).map((c) => <option key={c.code} value={c.code}>{c.code} {c.description || ''}</option>)}
-          </select>
-        </label>
-        <button type="button" className="btn hj-btn outline" onClick={apply} disabled={!draftJob}>Apply Filter</button>
+    <div className="page qt-page">
+      <div className="qt-title"><Icon name="quantities" size={14} /><h1>Quantities</h1></div>
+      <div className="qt-tabs" role="tablist" aria-label="Quantities">
+        <button type="button" role="tab" aria-selected="true" className="on">Progress and Planning</button>
       </div>
 
-      {!jobNo ? (
-        <section className="panel"><div className="hj-hatched"><NothingToDisplay>Select a job and Apply Filter to see its quantities.</NothingToDisplay></div></section>
-      ) : (
-        <section className="panel stack">
-          <div className="qt-range">
-            <div className="qt-range-center" ref={rangeRef}>
-              <span className="qt-range-title">Date Range</span>
+      <div className="qt-bar" role="group" aria-label="Quantity filters">
+        <div className="qt-pick">
+          <span className="qt-circ" aria-hidden="true"><Icon name="cone" size={14} /></span>
+          <button type="button" className="qt-joblink" title={jobLabel(draftJob) || 'Select job'} onClick={() => setPickJob(true)}>
+            {draftJob ? jobLabel(draftJob) : 'Select job'}
+          </button>
+        </div>
+        <div className="qt-pick">
+          <span className="qt-circ" aria-hidden="true"><Icon name="dollar" size={14} /></span>
+          <CodeFilter value={draftSel} onChange={setDraftSel} codes={draftCodes.data || []} tags={ccTags.data || []} disabled={!draftJob} />
+        </div>
+        <span className="hj-grow" />
+        <button type="button" className={`btn hj-btn ${dirty && draftJob ? 'run' : 'outline'} qt-apply`} onClick={apply} disabled={!draftJob}>
+          <Icon name="check" size={12} /> Apply Filter
+        </button>
+      </div>
+
+      <section className="panel qt-card">
+        <div className="qt-controls">
+          <div className="qt-range" ref={rangeRef}>
+            <span className="qt-range-title">Date Range</span>
+            <div className="qt-range-row">
               <button type="button" className="qt-arrow" aria-label="Earlier dates" onClick={() => move(-1)}>◀</button>
               <button type="button" className="qt-range-label" aria-expanded={editRange} title="Change dates" onClick={() => setEditRange(!editRange)}>{rangeLabel(range.from, range.to)}</button>
-              <button type="button" className="qt-arrow" aria-label="Later dates" onClick={() => move(1)}>▶</button>
-              {editRange && (
-                <div className="qt-range-pop" role="dialog" aria-label="Date range">
-                  <label>From <input type="date" value={range.from} max={range.to} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} /></label>
-                  <label>To <input type="date" value={range.to} min={range.from} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} /></label>
-                  <button type="button" className="btn small" onClick={() => setEditRange(false)}>Done</button>
-                </div>
-              )}
+              <button type="button" className="qt-arrow" aria-label="Later dates" disabled={latest} onClick={() => move(1)}>▶</button>
             </div>
-            <div className="qt-range-opts">
-              <label>Show:
-                <select aria-label="Show" value={show} onChange={(e) => setShow(e.target.value)}>
-                  {SHOW_OPTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            {editRange && (
+              <div className="qt-range-pop" role="dialog" aria-label="Date range">
+                <label>From <input type="date" value={range.from} max={range.to} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} /></label>
+                <label>To <input type="date" value={range.to} min={range.from} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} /></label>
+                <button type="button" className="btn small" onClick={() => setEditRange(false)}>Done</button>
+              </div>
+            )}
+          </div>
+          <div className="qt-show">
+            <div className="qt-show-row">
+              <label><b>Show:</b>
+                <select aria-label="Show" value={show} onChange={(e) => setParam('show', e.target.value === 'qty_pct' ? '' : e.target.value)}>
+                  {SHOW_MODES.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}
                 </select>
               </label>
-              <label className="check"><input type="checkbox" checked={cumulative} onChange={(e) => setCumulative(e.target.checked)} /> Cumulative</label>
+              {!isTargets && <label className="check"><input type="checkbox" checked={cumulative} onChange={(e) => setParam('cum', e.target.checked ? '1' : '')} /> Cumulative</label>}
             </div>
-          </div>
-          <div className="hj-tabs" role="tablist" aria-label="Chart or details">
-            <button role="tab" aria-selected={sub === 'chart'} className={sub === 'chart' ? 'on' : ''} onClick={() => setSub('chart')}>Chart</button>
-            <button role="tab" aria-selected={sub === 'details'} className={sub === 'details' ? 'on' : ''} onClick={() => setSub('details')}>Details</button>
-          </div>
-          <ErrorNote error={progress.error || prod.error || draftCodes.error || codeTags.error} />
-          {(progress.loading || prod.loading) ? <Spinner /> : sub === 'chart' ? (
-            <>
-              <div className="qt-layout">
-                <QuantityChart series={visible} days={days} show={show} />
-                {series.length > 0 && <SeriesPicker series={series} hidden={hidden} setHidden={setHidden} />}
-              </div>
-              <p className="small muted">{niceDate(range.from)} – {niceDate(range.to)}. {cumulative ? 'Cumulative from the start of the job.' : 'Each day on its own.'} Quantities come from time cards that are not rejected; budgets from Setup → Cost Codes. Weekends are shaded.</p>
-            </>
-          ) : (
-            <>
-              <div className="qt-group-bar" role="group" aria-label="Phase grouping">
-                <label>Group phases by
-                  <select aria-label="Group phases by" value={groupBy} onChange={(e) => setGroupBy(e.target.value)}>
-                    {GROUP_OPTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            {isTargets && (
+              <div className="qt-show-row">
+                <label><b>Cost Code:</b>
+                  <select aria-label="Cost Code" value={tSel} onChange={(e) => setTcode(e.target.value)} disabled={!tOptions.length}>
+                    {!tOptions.length && <option value="">No cost codes</option>}
+                    {details.map((d) => <option key={d.code} value={d.code}>{d.code}: {d.description}</option>)}
                   </select>
                 </label>
-                {groupBy === 'prefix' && (
-                  <label>Prefix
-                    <select aria-label="Prefix" value={prefixLen} onChange={(e) => setPrefixLen(e.target.value)}>
-                      {PREFIX_OPTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                    </select>
-                  </label>
-                )}
-                {groupBy === 'tag' && <span className="small muted">Tags come from Setup → Cost Codes. A code with two tags is counted in both groups.</span>}
               </div>
-              {groups ? (
-                codeTags.loading && groupBy === 'tag' ? <Spinner /> : (
-                  <DataGrid
-                    columns={GROUP_COLUMNS} rows={groups} rowKey="key"
-                    exportName={`quantities_${jobNo}_by_${groupBy}`} emptyText="Nothing to display" className="qt-groups" clearFilters={false} rightTools
-                  />
-                )
+            )}
+          </div>
+        </div>
+
+        <div className="qt-frame">
+          <div className="qt-subtabs" role="tablist" aria-label="Chart or details">
+            <button type="button" role="tab" aria-selected={sub === 'chart'} className={sub === 'chart' ? 'on' : ''} onClick={() => setSub('chart')}>Chart</button>
+            <button type="button" role="tab" aria-selected={sub === 'details'} className={sub === 'details' ? 'on' : ''} onClick={() => setSub('details')}>Details</button>
+            <span className="qt-info" title={info} aria-label={info} role="img">ⓘ</span>
+          </div>
+          <div className="qt-frame-body">
+            <ErrorNote error={progress.error || prod.error || draftCodes.error || codeTags.error || targets.error} />
+            {loading ? <Spinner /> : sub === 'chart' ? (
+              isTargets ? (
+                <TargetsChart days={days} actual={tActual} target={tTarget} unit={tRow?.unit || ''} />
               ) : (
-                <DataGrid
-                  columns={DETAIL_COLUMNS} rows={details} rowKey="code" initialSort={{ key: 'code', dir: 'asc' }}
-                  exportName={`quantities_${jobNo}`} emptyText="Nothing to display" className="qt-details" clearFilters={false} rightTools
-                />
-              )}
-              {groups && <p className="small muted">Quantities only add up within one unit, so groups with mixed units show hours only. Grouping is a view: nothing is saved.</p>}
+                <>
+                  <div className="qt-layout">
+                    <QuantityChart series={visible} allSeries={series} days={days} show={show}
+                      emptyText={noJob ? '' : 'No production in this date range'} />
+                    <SeriesLegend series={series} hidden={hidden} setHidden={setHidden} q={legendQ} setQ={setLegendQ} />
+                  </div>
+                  <div className="qt-frame-foot"><SeriesLinks series={series} hidden={hidden} setHidden={setHidden} q={legendQ} /></div>
+                </>
+              )
+            ) : (
+              <DetailsTree key={`${jobNo}|${codeKey}`} groups={dayGroups} jobNo={jobNo} />
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className="panel qt-table-panel">
+        {groups ? (
+          codeTags.loading && groupBy === 'tag' ? <Spinner /> : (
+            <>
+              <DataGrid
+                columns={GROUP_COLUMNS} rows={groups} rowKey="key"
+                exportName={`quantities_${jobNo}_by_${groupBy}`} emptyText="Nothing to display" className="qt-groups qt-table" clearFilters={false} rightTools
+                toolbarRight={groupTools}
+              />
+              <p className="small muted">Quantities only add up within one unit, so groups with mixed units show hours only. Grouping is a view: nothing is saved.</p>
             </>
-          )}
-        </section>
+          )
+        ) : (
+          <DataGrid
+            columns={columns} rows={tableRows} rowKey="code" initialSort={{ key: 'code', dir: 'asc' }} loading={!noJob && progress.loading}
+            exportName={`quantities_${jobNo}`} exportFile={`quantities_${jobNo}_${range.from}_${range.to}.csv`}
+            emptyText="Nothing to display" className="qt-details qt-table" clearFilters={false} rightTools chooserModal
+            hiddenKeys={hiddenCols} onHiddenKeys={(s) => { setHiddenCols(s); saveHiddenColumns(s); }}
+            paging={{ pageSize: 25, sizes: [25, 50, 100], always: true, hcss: true }}
+            toolbarRight={groupTools}
+          />
+        )}
+      </section>
+
+      {pickJob && (
+        <SelectJobModal variant="filters" value={draftJob?.job_number}
+          onClose={() => setPickJob(false)}
+          onPick={(j) => { setPickJob(false); if (j.job_number !== draftJob?.job_number) setDraftSel({ mode: 'all', codes: [], tags: [] }); setDraftJob(j); }} />
+      )}
+      {editRow && (
+        <TargetsModal row={editRow} jobNo={jobNo} targets={targets.data || {}} today={now} canSave={isAdmin}
+          onClose={() => setEditRow(null)}
+          onSaved={() => { setEditRow(null); setTargetsRev((n) => n + 1); }} />
       )}
     </div>
   );

@@ -10,11 +10,22 @@ import { Spinner } from './Feedback.jsx';
  * OK picks it. OK stays disabled until a row is highlighted.
  *   columns: [{ key, label, render?(row), text?(row) }]   rows: [...]   rowKey(row)
  *   toolbar: node at the top-left (radios)   footLeft: node at the footer's left
+ *   columnFilters: a "Filter..." input under each header (filters combine with AND)
+ *   pager 'numbers': « 1 2 3 … N » instead of the page box
  */
+
+// Numbered pager pages: the first 3, an ellipsis and the last; around the current page further in.
+export function numberPages(cur, pages) {
+  if (pages <= 5) return Array.from({ length: pages }, (_, i) => i + 1);
+  if (cur <= 3) return [1, 2, 3, '…', pages];
+  if (cur >= pages - 2) return [1, '…', pages - 2, pages - 1, pages];
+  return [1, '…', cur - 1, cur, cur + 1, '…', pages];
+}
 export default function PickTableModal({
   title, columns, rows, rowKey, loading = false, error = '', value = null, onOk, onCancel,
-  toolbar = null, footLeft = null, pageSize = 10, initialSort, className = '',
+  toolbar = null, footLeft = null, pageSize = 10, initialSort, className = '', columnFilters = false, pager = 'input',
 }) {
+  const [colQ, setColQ] = useState({});
   const [q, setQ] = useState('');
   const [sort, setSort] = useState(initialSort || { key: columns[0].key, dir: 'asc' });
   const [page, setPage] = useState(1);
@@ -24,15 +35,17 @@ export default function PickTableModal({
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
-    const list = s ? (rows || []).filter((r) => columns.some((c) => textOf(c, r).toLowerCase().includes(s))) : [...(rows || [])];
+    const cf = Object.entries(colQ).map(([k, v]) => [columns.find((c) => c.key === k), v.trim().toLowerCase()]).filter(([c, v]) => c && v);
+    const list = (rows || []).filter((r) => (!s || columns.some((c) => textOf(c, r).toLowerCase().includes(s)))
+      && cf.every(([c, v]) => textOf(c, r).toLowerCase().includes(v)));
     const col = columns.find((c) => c.key === sort.key) || columns[0];
     list.sort((a, b) => textOf(col, a).localeCompare(textOf(col, b), undefined, { numeric: true, sensitivity: 'base' }) * (sort.dir === 'asc' ? 1 : -1));
     return list;
-  }, [rows, q, sort, columns]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rows, q, colQ, sort, columns]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pages = Math.max(1, Math.ceil(shown.length / pageSize));
   const cur = Math.min(page, pages);
-  useEffect(() => { setPage(1); }, [q, rows]);
+  useEffect(() => { setPage(1); }, [q, colQ, rows]);
   useEffect(() => { setPageText(String(cur)); }, [cur]);
   const slice = shown.slice((cur - 1) * pageSize, cur * pageSize);
   const picked = (rows || []).find((r) => rowKey(r) === sel);
@@ -45,7 +58,7 @@ export default function PickTableModal({
     <Modal title={title} onClose={onCancel} className={`hj-pick-modal ${className}`.trim()} wide>
       <div className="hj-pick-top">
         <div className="hj-pick-toolbar">{toolbar}</div>
-        <label className="hj-pick-search">Search:<input type="search" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} autoFocus /></label>
+        {!columnFilters && <label className="hj-pick-search">Search:<input type="search" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} autoFocus /></label>}
       </div>
       <table className="hj-pick-table">
         <thead>
@@ -57,6 +70,11 @@ export default function PickTableModal({
               </th>
             );
           })}</tr>
+          {columnFilters && (
+            <tr className="hj-pick-filters">{columns.map((c) => (
+              <th key={c.key}><input aria-label={`Filter ${c.label}`} placeholder="Filter..." value={colQ[c.key] || ''} onChange={(e) => setColQ((x) => ({ ...x, [c.key]: e.target.value }))} /></th>
+            ))}</tr>
+          )}
         </thead>
         <tbody>
           {loading && <tr><td colSpan={columns.length} className="hj-pick-loading"><Spinner label="Loading" /></td></tr>}
@@ -74,6 +92,15 @@ export default function PickTableModal({
       </table>
       <div className="hj-pick-info">
         <span className="small">Showing {first} to {last} of {shown.length} entries</span>
+        {pager === 'numbers' ? (
+          <span className="hj-pager hj-pager-nums" role="navigation" aria-label="Pages">
+            <button type="button" aria-label="Previous page" disabled={cur <= 1} onClick={() => go(cur - 1)}>«</button>
+            {numberPages(cur, pages).map((n, i) => (n === '…'
+              ? <span key={`g${i}`} className="hj-pager-gap">…</span>
+              : <button key={n} type="button" className={n === cur ? 'on' : ''} aria-current={n === cur ? 'page' : undefined} onClick={() => go(n)}>{n}</button>))}
+            <button type="button" aria-label="Next page" disabled={cur >= pages} onClick={() => go(cur + 1)}>»</button>
+          </span>
+        ) : (
         <span className="hj-pager" role="navigation" aria-label="Pages">
           <button type="button" aria-label="First page" disabled={cur <= 1} onClick={() => go(1)}>«</button>
           <button type="button" aria-label="Previous page" disabled={cur <= 1} onClick={() => go(cur - 1)}>‹</button>
@@ -83,6 +110,7 @@ export default function PickTableModal({
           <button type="button" aria-label="Next page" disabled={cur >= pages} onClick={() => go(cur + 1)}>›</button>
           <button type="button" aria-label="Last page" disabled={cur >= pages} onClick={() => go(pages)}>»</button>
         </span>
+        )}
       </div>
       <div className="hj-pick-foot">
         <div>{footLeft}</div>
