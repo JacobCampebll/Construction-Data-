@@ -16,6 +16,7 @@ vi.mock('../../../lib/supabase.js', async () => {
   const db = f({
     app_user: [{ email: 'office@x.com', display_name: 'Chris Frazier' }],
     employee: r.employees, pay_class: r.payClasses,
+    signoff_question: [{ id: 'q1', prompt: 'Injured today?', sort: 1 }],
   });
   return {
     db, must: ({ data }) => data, friendly: (e) => String(e), configured: true,
@@ -104,5 +105,87 @@ describe('Approved card opens read-only (P0-01, P0-02)', () => {
     expect(screen.getByLabelText('572100.01.10 hours for Reed, Tom').disabled).toBe(false);
     expect([...container.querySelectorAll('.tc-status-lines li')]).toHaveLength(1);
     expect(container.querySelector('.tc-status-lines li b').textContent).toBe('Pending');
+  });
+});
+
+describe('Card lower page and action cluster (P1-04, P1-05, P1-06)', () => {
+  it('materials are one table row per line, plain text when read-only', async () => {
+    state.session = officeSession;
+    state.full = makeFull({ rest: { mats: [
+      { id: 'M1', card_cost_code_id: 'K2', item: 'Tack', quantity: 120, unit: 'GAL', vendor_name: 'Marathon', ticket_number: 'T-9' },
+      { id: 'M2', card_cost_code_id: 'K1', item: 'Surface mix', quantity: 372.13, unit: 'TON', loads: 18, received_installed: 'installed' },
+    ] } });
+    const { container } = open();
+    await screen.findByText('Hours & Production');
+    const table = screen.getByRole('table', { name: 'Materials' });
+    const heads = [...table.querySelectorAll('thead th')].map((h) => h.textContent);
+    expect(heads.slice(0, 5)).toEqual(['Item', 'Cost Type', 'Qty', 'Unit', 'Cost Code']);
+    const rows = [...table.querySelectorAll('tbody tr')];
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('Marathon');
+    expect(rows[0].textContent).toContain('572200.02.00');
+    expect(rows[1].textContent).toContain('Installed');
+    expect(table.querySelectorAll('input, select')).toHaveLength(0);
+    expect(container.querySelector('.mat-card')).toBeNull();
+    expect(screen.getAllByText('No matching records found.').length).toBeGreaterThan(0);
+  });
+
+  it('editable materials get inputs, the Pick a material list and a remove ×', async () => {
+    state.session = foremanSession;
+    state.full = makeFull({ card: { status: 'draft' } });
+    open();
+    await screen.findByText('Hours & Production');
+    const table = screen.getByRole('table', { name: 'Materials' });
+    expect(table.querySelector('input[aria-label="Item for Tack"]').value).toBe('Tack');
+    expect(screen.getByRole('button', { name: 'Remove line' })).toBeTruthy();
+  });
+
+  it('plain headings; Diary closed with Click to load; Sign-off opens when answers are missing', async () => {
+    state.session = officeSession;
+    state.full = makeFull();
+    const { container } = open();
+    await screen.findByText('Hours & Production');
+    expect(container.querySelector('.tc-bar-title svg')).toBeNull();
+    const diary = screen.getByRole('region', { name: 'Diary and Photos' });
+    expect(diary.textContent).toContain('▾ Click to load');
+    const sign = await screen.findByRole('region', { name: 'Sign-off' });
+    await waitFor(() => expect(sign.querySelector('.tc-bar-badge')?.textContent).toBe('2 missing'));
+  });
+
+  it('Sign-off stays collapsed when every answer is in', async () => {
+    state.session = officeSession;
+    state.full = makeFull({ rest: { signs: [
+      { id: 's1', card_employee_id: 'CE1', question_id: 'q1', answer: 'yes' },
+      { id: 's2', card_employee_id: 'CE2', question_id: 'q1', answer: 'waived' },
+    ] } });
+    open();
+    await screen.findByText('Hours & Production');
+    const sign = screen.getByRole('region', { name: 'Sign-off' });
+    expect(sign.querySelector('.tc-bar-toggle').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('Activity and Contact sit side by side; the timeline uses names and long dates', async () => {
+    state.session = officeSession;
+    state.full = makeFull();
+    const { container } = open();
+    await screen.findByText('Hours & Production');
+    const pair = container.querySelector('.tc-lower-pair');
+    expect([...pair.children].map((c) => c.getAttribute('aria-label'))).toEqual(['Activity', 'Contact']);
+    await waitFor(() => expect(pair.querySelector('.tc-timeline').textContent).toContain('Approved by Chris Frazier'));
+    expect(pair.querySelector('.tc-timeline').textContent).toContain('Sunday, December 6, 2026');
+    expect(screen.getByRole('button', { name: /Download Revision History/ })).toBeTruthy();
+    expect(pair.textContent).not.toMatch(/@x\.com/);
+  });
+
+  it('More Actions, Reject, Revise in that order; More Actions is a link', async () => {
+    state.session = officeSession;
+    state.full = makeFull();
+    const { container } = open();
+    await screen.findByText('Hours & Production');
+    const btns = [...container.querySelectorAll('.tc-head-actions > button, .tc-head-actions > .hj-menubutton > button')]
+      .map((b) => b.textContent.trim()).filter((t) => /More Actions|Reject|Revise/.test(t));
+    expect(btns).toEqual(['More Actions', 'Reject', 'Revise']);
+    expect(screen.getByRole('button', { name: /More Actions/ }).className).toContain('hj-link-btn');
+    expect(screen.getByRole('button', { name: 'Revise' }).querySelector('.hj-icon')).toBeTruthy();
   });
 });

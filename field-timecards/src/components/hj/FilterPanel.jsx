@@ -72,10 +72,15 @@ export default function FilterPanel({
       {inline && backLabel && (
         <button type="button" className="hj-link-btn hj-filter-back" onClick={close}><Icon name="back" size={12} />{backLabel}</button>
       )}
-      <div className="hj-filter-head">
-        <span><Icon name="funnel" size={13} /> {title}</span>
-        <button type="button" className="hj-filter-close" aria-label="Close" onClick={close}><Icon name="close" size={14} /></button>
-      </div>
+      {/* HeavyJob's slide-out panel has no title bar, only the sections; the inline Time Cards panel keeps one. */}
+      {inline ? (
+        <div className="hj-filter-head">
+          <span><Icon name="funnel" size={13} /> {title}</span>
+          <button type="button" className="hj-filter-close" aria-label="Close" onClick={close}><Icon name="close" size={14} /></button>
+        </div>
+      ) : (
+        <button type="button" className="hj-filter-x" aria-label="Close" onClick={close}><Icon name="close" size={13} /></button>
+      )}
       <div className="hj-filter-body">
         {sections.map((s) => (
           <section key={s.key} className="hj-filter-section">
@@ -87,7 +92,7 @@ export default function FilterPanel({
         ))}
       </div>
       <div className="hj-filter-foot">
-        <button type="button" className="btn hj-btn primary block" onClick={apply} disabled={!applyOk}><Icon name="check" size={13} /> Apply</button>
+        <button type="button" className="btn hj-btn run hj-apply" onClick={apply} disabled={!applyOk}><Icon name="check" size={13} /> Apply</button>
       </div>
     </>
   );

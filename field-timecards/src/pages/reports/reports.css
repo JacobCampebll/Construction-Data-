@@ -14,8 +14,10 @@
 .hj-report-strip { margin-bottom: .6rem; }
 .hj-strip-input { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 2px 6px; font: inherit; min-width: 12rem; height: calc(var(--tap) - 4px); }
 .hj-strip-value select { font: inherit; height: calc(var(--tap) - 4px); }
-.hj-analyzing { display: inline-flex; align-items: center; gap: .4rem; font-size: var(--fs-label); text-transform: uppercase; color: var(--muted); padding: 0 .8rem; }
-.hj-analyzing select { text-transform: none; color: var(--ink); background: var(--grid-row-alt); }
+.hj-page-title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; margin: .1rem 0 .3rem; }
+.hj-page-title-row h1 { margin: 0; font-size: var(--fs-title); font-weight: 700; color: var(--ink-strong); }
+.hj-analyzing { display: inline-flex; align-items: center; gap: .4rem; font-size: var(--fs-grid); color: var(--ink); border: 1px solid var(--line); background: #fff; padding: .2rem .6rem; }
+.hj-analyzing .hj-icon { color: var(--primary); }
 .hj-report-more { margin-top: 1rem; }
 .hj-report-more > summary { cursor: pointer; font-weight: 600; color: var(--primary); padding: .3rem 0; }
 .hj-question-key { margin: 0 0 .5rem; padding-left: 1.2rem; color: var(--muted); }

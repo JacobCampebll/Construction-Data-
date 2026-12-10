@@ -10,6 +10,12 @@ import { Spinner } from '../components/hj/Feedback.jsx';
 
 const ALL = ['draft', 'submitted', 'approved', 'sent_to_payroll'];
 
+// HeavyJob time card list order: Date, Foreman, Job, Job Description, Shift, Status, Hours.
+export const LIST_COLUMNS = [
+  ['date', 'Date'], ['foreman', 'Foreman'], ['job', 'Job'], ['job_name', 'Job Description'],
+  ['shift', 'Shift'], ['status', 'Status'], ['hours', 'Labor Hours'],
+];
+
 export default function CardList() {
   const { weekStart } = useSession();
   const ws = weekStartOf(today(), weekStart);
@@ -113,22 +119,24 @@ export default function CardList() {
 
       {rows === null ? <Spinner /> : rows.length === 0 ? <p className="muted">No cards match.</p> : (
         <div className="grid-scroll">
-          <table className="data">
+          <table className="data" aria-label="Time cards">
             <thead>
               <tr>
                 <th><input type="checkbox" aria-label="Select all" checked={sel.size > 0 && sel.size === rows.length} onChange={(e) => setSel(e.target.checked ? new Set(rows.map((r) => r.id)) : new Set())} /></th>
-                <th>Date</th><th>Job</th><th>Foreman</th><th className="num">Labor hrs</th><th>Status</th><th />
+                {LIST_COLUMNS.map(([k, l]) => <th key={k} className={k === 'hours' ? 'num' : undefined}>{l}</th>)}<th />
               </tr>
             </thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>
-                  <td><input type="checkbox" checked={sel.has(r.id)} onChange={() => setSel((s) => { const n = new Set(s); n.has(r.id) ? n.delete(r.id) : n.add(r.id); return n; })} /></td>
-                  <td className="nowrap">{niceDate(r.work_date)}{r.shift > 1 ? ` · S${r.shift}` : ''}</td>
-                  <td><b>{r.job_number}</b> <span className="small">{r.job_name}</span></td>
+                  <td><input type="checkbox" aria-label={`Select ${r.job_number} ${r.work_date}`} checked={sel.has(r.id)} onChange={() => setSel((s) => { const n = new Set(s); n.has(r.id) ? n.delete(r.id) : n.add(r.id); return n; })} /></td>
+                  <td className="nowrap"><Link to={`/card/${r.id}`}>{niceDate(r.work_date)}</Link></td>
                   <td>{r.foreman_name}</td>
-                  <td className="num">{hrs(labor(r)) || '0'}</td>
+                  <td><b>{r.job_number}</b></td>
+                  <td className="small">{r.job_name}</td>
+                  <td>{r.shift || 1}</td>
                   <td><Status value={r.status} />{r.status === 'rejected' && <div className="small error-text">{r.reject_reason}</div>}</td>
+                  <td className="num">{hrs(labor(r)) || '0'}</td>
                   <td><Link className="btn small" to={`/card/${r.id}`}>Open</Link></td>
                 </tr>
               ))}

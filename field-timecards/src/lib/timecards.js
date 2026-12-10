@@ -99,6 +99,39 @@ export function columnBadges(col, mats = [], subs = []) {
 }
 
 // "372.13 TON"
+// Sign-off answers on a card: how many are "No" and how many are still missing.
+// The Sign-off section opens by itself when either is above zero.
+export function signoffFlags(emps = [], questions = [], signs = []) {
+  const got = new Map(signs.map((s) => [`${s.card_employee_id}|${s.question_id}`, s.answer]));
+  let no = 0;
+  let missing = 0;
+  for (const e of emps) {
+    for (const q of questions) {
+      const a = got.get(`${e.id}|${q.id}`);
+      if (a === 'no') no += 1;
+      else if (!a) missing += 1;
+    }
+  }
+  return { no, missing };
+}
+
+export function signoffBadge({ no, missing }) {
+  const parts = [];
+  if (no) parts.push(`${no} No`);
+  if (missing) parts.push(`${missing} missing`);
+  return parts.join(' · ');
+}
+
+// Hours grid keyboard (P2-12): Enter / ↓ go to the same cost code on the next
+// row, Shift+Enter / ↑ to the row above. Tab keeps the browser's left→right order.
+// Returns the row step (-1, 1) or 0 when the key does not move.
+export function gridStep(key, shiftKey = false) {
+  if (key === 'Enter') return shiftKey ? -1 : 1;
+  if (key === 'ArrowDown') return 1;
+  if (key === 'ArrowUp') return -1;
+  return 0;
+}
+
 export function quantityLabel(col) {
   if (col.quantity == null || col.quantity === '') return '';
   const n = Number(col.quantity).toLocaleString('en-US', { maximumFractionDigits: 3 });

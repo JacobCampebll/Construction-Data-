@@ -31,7 +31,7 @@ vi.mock('../../../lib/supabase.js', async () => {
 vi.mock('../../../lib/session.jsx', () => ({ useSession: () => ({ weekStart: 1, isOffice: true, isAdmin: true, reload() {} }) }));
 
 const { default: Setup, PREF_TABS } = await import('../Setup.jsx');
-const { default: Admin, TABLES, RATE_TABLES, gridColumns } = await import('../../Admin.jsx');
+const { default: Admin, TABLES, RATE_TABLES, gridColumns, prefDraft, prefChanges, prefIsLive, jobTagsText } = await import('../../Admin.jsx');
 const { tagGroup, tagLabel, groupTags } = await import('../../admin/Tags.jsx');
 
 function Where() {
@@ -141,8 +141,13 @@ describe('Setup routes', () => {
   it('Job List has the JOB STATUS and JOB TAGS strip and no Add Job', async () => {
     const { container } = open('/setup/jobs');
     const strip = container.querySelector('.hj-setup-strip');
-    expect([...strip.querySelectorAll('.hj-strip-label')].map((l) => l.textContent)).toEqual(['JOB STATUS', 'JOB TAGS', 'SEARCH']);
+    expect([...strip.querySelectorAll('.hj-strip-label')].map((l) => l.textContent)).toEqual(['JOB STATUS', 'JOB TAGS']);
     expect(within(strip).getByRole('combobox', { name: 'Job status' }).value).toBe('active');
+    expect(within(strip).getByText('Click to select')).toBeTruthy();
+    expect(screen.getByRole('searchbox', { name: 'Search jobs' })).toBeTruthy();
+    fireEvent.click(within(strip).getByRole('button', { name: /JOB TAGS/ }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'District 7' }));
+    expect(within(strip).getByRole('button', { name: /JOB TAGS/ }).textContent).toContain('District 7');
     expect(screen.queryByRole('button', { name: /Add Job/ })).toBeNull();
     await screen.findByText('US 60 Resurfacing');
   });
@@ -196,8 +201,40 @@ describe('Preferences (I18)', () => {
     expect(await screen.findByText('Monday')).toBeTruthy();
   });
 
+  it('Time Card Options is the two-column HeavyJob card with one Save (P1-14)', async () => {
+    const { container } = open('/setup/preferences');
+    await screen.findByText(/Require every sign-off answer/);
+    expect([...container.querySelectorAll('.pref-col h3')].map((h) => h.textContent)).toEqual(['Approvals', 'Time Card Adjustments', 'Preferences']);
+    expect(screen.getByRole('radio', { name: 'Clear Approvals' }).checked).toBe(true);
+    expect(screen.getByRole('combobox', { name: /First Day of Pay Week/ }).value).toBe('1');
+    const save = screen.getByRole('button', { name: /Save/ });
+    expect(save.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: 'Keep Approvals' }));
+    expect(save.disabled).toBe(false);
+  });
+
+  it('prefDraft fills defaults and prefChanges returns only edits', () => {
+    const d = prefDraft({ clear_approval_on_edit: true, pay_week_start: 1 });
+    expect(d.approvals_approve).toBe(true);
+    expect(d.approvals_review).toBe(false);
+    expect(d.require_signoff).toBe(true);
+    expect(prefChanges({}, { ...prefDraft({}), approvals_review: true, pay_week_start: 0 })).toEqual({ approvals_review: true, pay_week_start: 0 });
+    expect(prefChanges({}, prefDraft({}))).toEqual({});
+    expect(prefIsLive('clear_approval_on_edit')).toBe(true);
+    expect(prefIsLive('approvals_review')).toBe(false);
+  });
+
   it('opens a tab from the URL', async () => {
     open('/setup/preferences?tab=signatures');
     expect(await screen.findByDisplayValue('Were you injured today?')).toBeTruthy();
+  });
+});
+
+describe('jobTagsText', () => {
+  const tags = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }];
+  it('reads Click to select until tags are picked', () => {
+    expect(jobTagsText(tags, [])).toBe('Click to select');
+    expect(jobTagsText(tags, ['b'])).toBe('B');
+    expect(jobTagsText(tags, ['a', 'b', 'c'])).toBe('A, B +1');
   });
 });

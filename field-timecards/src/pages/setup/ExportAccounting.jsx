@@ -97,6 +97,7 @@ export function MappingEditor({ layout, saved, st }) {
   const [format, setFormat] = useState(start);
   const [cols, setCols] = useState(() => (Array.isArray(start.columns) ? start.columns : []));
   const [picking, setPicking] = useState(false);
+  const [ordering, setOrdering] = useState(false);
   const [picked, setPicked] = useState([]);
   const [fixed, setFixed] = useState({ header: '', value: '' });
   const [json, setJson] = useState('');
@@ -127,12 +128,16 @@ export function MappingEditor({ layout, saved, st }) {
       <div className="ea-top">
         <TemplateOptions format={format} setFormat={setFormat} isCost={isCost} onReset={() => { setFormat(DEFAULT_COST_FORMAT); setCols(DEFAULT_COST_FORMAT.columns); }} />
         <button type="button" className="btn hj-btn primary" onClick={() => setPicking(!picking)}><Icon name="plus" size={12} />Select Fields</button>
+        <button type="button" className={`btn hj-btn outline${ordering ? ' on' : ''}`} aria-pressed={ordering} onClick={() => setOrdering(!ordering)}>
+          <Icon name="pencil" size={12} />{ordering ? 'Done editing' : 'Edit order'}
+        </button>
       </div>
       <p className="small muted">
         {isCost
           ? 'Columns of the job cost hours and costs file (Cost export), in file order.'
           : 'Columns of the payroll file sent to accounting (Payroll), in file order.'}{' '}
         Accounting Field is the column heading in the file; Description is what fills it.
+        Use Edit order to rename fields or change their order.
       </p>
       {picking && (
         <fieldset className="ea-picker">
@@ -159,31 +164,41 @@ export function MappingEditor({ layout, saved, st }) {
           </div>
         </fieldset>
       )}
-      <div className="grid-scroll">
-        <table className="ea-table" aria-label={`${layout.label} mapping`}>
-          <thead><tr><th>#</th><th>Accounting Field</th><th>Description (required)</th><th className="num">Order</th><th aria-label="Remove" /></tr></thead>
+      <div className="grid-scroll ea-card">
+        <table className={`ea-table${ordering ? ' editing' : ''}`} aria-label={`${layout.label} mapping`}>
+          <thead><tr>{ordering && <th>#</th>}<th>Accounting Field</th><th>Description (required)</th>{ordering && <th className="num">Order</th>}<th aria-label="Remove" /></tr></thead>
           <tbody>
-            {groups.length === 0 && <tr><td colSpan={5} className="muted">No fields yet. Use + Select Fields.</td></tr>}
+            {groups.length === 0 && <tr><td colSpan={ordering ? 5 : 3} className="muted">No fields yet. Use + Select Fields.</td></tr>}
             {groups.map((g) => [
-              <tr key={`g-${g.group}`} className="ea-group"><td colSpan={5}>{g.group}</td></tr>,
+              <tr key={`g-${g.group}`} className="ea-group"><td colSpan={ordering ? 5 : 3}>{g.group}</td></tr>,
               ...g.rows.map(({ index, col }) => (
                 <tr key={index} data-index={index}>
-                  <td className="muted">{index + 1}</td>
-                  <td><input aria-label={`Accounting field ${index + 1}`} value={col.header || ''} onChange={(e) => setCols(updateColumn(cols, index, { header: e.target.value }))} /></td>
+                  {ordering && <td className="muted">{index + 1}</td>}
+                  <td>
+                    {ordering
+                      ? <input aria-label={`Accounting field ${index + 1}`} value={col.header || ''} onChange={(e) => setCols(updateColumn(cols, index, { header: e.target.value }))} />
+                      : <span className="ea-text">{col.header || '—'}</span>}
+                  </td>
                   <td>
                     {g.group === FIXED_GROUP
-                      ? <input aria-label={`Fixed value ${index + 1}`} value={col.value ?? ''} onChange={(e) => setCols(updateColumn(cols, index, { value: e.target.value }))} placeholder="Fixed value" />
-                      : (
-                        <select aria-label={`Field ${index + 1}`} value={col.field} onChange={(e) => setCols(updateColumn(cols, index, { field: e.target.value }))}>
-                          {layout.defs.map((d) => <option key={d.field} value={d.field}>{d.help}</option>)}
-                        </select>
-                      )}
+                      ? (ordering
+                        ? <input aria-label={`Fixed value ${index + 1}`} value={col.value ?? ''} onChange={(e) => setCols(updateColumn(cols, index, { value: e.target.value }))} placeholder="Fixed value" />
+                        : <span className="ea-text">{col.value === '' || col.value == null ? '(blank)' : col.value}</span>)
+                      : (ordering
+                        ? (
+                          <select aria-label={`Field ${index + 1}`} value={col.field} onChange={(e) => setCols(updateColumn(cols, index, { field: e.target.value }))}>
+                            {layout.defs.map((d) => <option key={d.field} value={d.field}>{d.help}</option>)}
+                          </select>
+                        )
+                        : <span className="ea-text">{layout.defs.find((d) => d.field === col.field)?.help || col.field}</span>)}
                   </td>
-                  <td className="num">
-                    <button type="button" className="ea-move" aria-label={`Move ${col.header} earlier`} disabled={index === 0} onClick={() => setCols(moveColumn(cols, index, -1))}>↑</button>
-                    <button type="button" className="ea-move" aria-label={`Move ${col.header} later`} disabled={index === cols.length - 1} onClick={() => setCols(moveColumn(cols, index, 1))}>↓</button>
-                  </td>
-                  <td><button type="button" className="ea-remove" aria-label={`Remove ${col.header || 'field'}`} onClick={() => setCols(removeColumn(cols, index))}>−</button></td>
+                  {ordering && (
+                    <td className="num">
+                      <button type="button" className="ea-move" aria-label={`Move ${col.header} earlier`} disabled={index === 0} onClick={() => setCols(moveColumn(cols, index, -1))}>↑</button>
+                      <button type="button" className="ea-move" aria-label={`Move ${col.header} later`} disabled={index === cols.length - 1} onClick={() => setCols(moveColumn(cols, index, 1))}>↓</button>
+                    </td>
+                  )}
+                  <td className="ea-x"><button type="button" className="ea-remove" aria-label={`Remove ${col.header || 'field'}`} title="Remove" onClick={() => setCols(removeColumn(cols, index))}>−</button></td>
                 </tr>
               )),
             ])}

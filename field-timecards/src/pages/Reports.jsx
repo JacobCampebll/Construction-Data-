@@ -4,6 +4,7 @@ import { REPORT_TREE, findReport, legacyReportPath, reportPath } from '../lib/re
 import ProductionAnalysis from './reports/production.jsx';
 import DailyReport from './reports/daily.jsx';
 import ScheduleVsCards from './reports/schedule.jsx';
+import TmReport from './reports/tm.jsx';
 import { WeeklyReport, HoursReport } from './reports/weekly.jsx';
 import { TimeCardHistory, TimeCardStatus } from './reports/history.jsx';
 import {
@@ -31,6 +32,7 @@ export const REPORT_PAGES = {
   'employee-detail': (p) => <DetailPage {...p} kind="employee" />,
   'equipment-detail': (p) => <DetailPage {...p} kind="equipment" />,
   'materials-and-subs': (p) => <MaterialsSubsPage {...p} />,
+  'tm-report': (p) => <TmReport {...p} />,
   'job-cost': (p) => <CostPage {...p} which="job" />,
   'unit-cost': (p) => <CostPage {...p} which="unit" />,
 };

@@ -4,6 +4,7 @@ import FilterPanel from '../../components/hj/FilterPanel.jsx';
 import { StatusSteps } from '../../components/hj/StatusIcon.jsx';
 import { Spinner, NothingToDisplay } from '../../components/hj/Feedback.jsx';
 import { groupByDate, STATUS_LINE } from '../../lib/timecards.js';
+import { useHideTestData, withoutTest } from '../../lib/testData.js';
 
 // Icon before the status words, like HeavyJob's "$ Sent to Payroll".
 const ROW_ICON = { sent_to_payroll: 'dollar', approved: 'check', submitted: 'plane', rejected: 'x' };
@@ -32,7 +33,8 @@ export default function PinnedList({
       </div>
     );
   }
-  const groups = groupByDate(cards || []);
+  const [hideTest] = useHideTestData();
+  const groups = groupByDate(withoutTest(cards || [], hideTest));
   return (
     <div className="tc-list">
       <div className="tc-list-title">{title}</div>

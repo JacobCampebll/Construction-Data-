@@ -33,7 +33,7 @@ function Selector({ icon, value, change, children, label }) {
   const ref = useOutside(open, () => setOpen(false));
   return (
     <div className="dg-sel" ref={ref}>
-      <Icon name={icon} size={20} />
+      <span className="dg-icon" aria-hidden="true"><Icon name={icon} size={15} /></span>
       <div>
         <b>{value}</b>
         <button type="button" className="dg-change" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}>{change} ▾</button>
@@ -225,7 +225,7 @@ export default function Digest() {
           )}
           {feedDays(start, days).map((d) => <FeedDay key={d} date={d} now={now} day={byDay[d]} showJob={!jobNo} />)}
           <div className="dg-more no-print">
-            <button type="button" className="btn hj-btn outline" onClick={() => setDays((n) => n + PAGE_DAYS)}>LOAD MORE ENTRIES</button>
+            <button type="button" className="btn hj-btn run dg-more-btn" onClick={() => setDays((n) => n + PAGE_DAYS)}>LOAD MORE ENTRIES</button>
           </div>
         </>
       )}

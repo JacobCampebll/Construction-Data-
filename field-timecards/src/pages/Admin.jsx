@@ -9,7 +9,7 @@ import { toCsv, download } from '../lib/csv.js';
 import { Modal, ErrorNote, useLoad } from '../components/ui.jsx';
 import SetupList from '../components/hj/SetupList.jsx';
 import FilterStrip from '../components/hj/FilterStrip.jsx';
-import { LinkButton } from '../components/hj/Buttons.jsx';
+import Icon from '../components/hj/Icon.jsx';
 
 // Setup tables. key = natural key used for CSV upsert. ref = lookup by another table's key.
 /*
@@ -344,7 +344,7 @@ export function TableAdmin({ name, cfg, readOnly = false, head }) {
       plural={cfg.label}
       onAdd={readOnly ? undefined : () => setEdit({})}
       onImport={readOnly ? undefined : () => setImporting(true)}
-      actions={!readOnly && <LinkButton icon="download" onClick={template}>CSV template</LinkButton>}
+      onTemplate={readOnly ? undefined : template}
       activeFilter={cfg.fields.some((f) => f.k === 'active')}
       columns={columns}
       rows={data.data?.rows || []}
@@ -356,10 +356,8 @@ export function TableAdmin({ name, cfg, readOnly = false, head }) {
       paging={cfg.pageSize ? { pageSize: cfg.pageSize, sizes: [10, 25, 50, 100] } : { pageSize: 50, sizes: [25, 50, 100, 500] }}
       head={head}
       toolbar={cfg.byJob && <input className="hj-inline-input" placeholder="Job number" aria-label="Job number" value={job} onChange={(e) => setJob(e.target.value)} />}
-      notes={<>
-        {readOnly && <p className="small muted">View only. An admin changes these in Setup → Rates.</p>}
-        <p className="muted small">Sample rows are marked TEST.</p>
-      </>}
+      notes={readOnly && <p className="small muted">View only. An admin changes these in Setup → Rates.</p>}
+      help="Sample rows are marked TEST"
     >
       {edit && <EditRow name={name} cfg={cfg} row={edit} refs={refs} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); data.reload(); }} />}
       {importing && <ImportCsv name={name} cfg={cfg} onClose={() => setImporting(false)} onDone={data.reload} />}
@@ -660,10 +658,17 @@ function EditUser({ user, lists, onClose, onSaved }) {
 }
 
 // Jobs are read only here: they come from ILS, the Monday Morning Report and the crew schedule.
+// JOB TAGS strip text: "Click to select" until tags are picked, then their names.
+export function jobTagsText(tags, ids, empty = 'Click to select') {
+  const names = tags.filter((t) => ids.includes(t.id)).map((t) => t.name);
+  if (!names.length) return empty;
+  return names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ');
+}
+
 export function Jobs() {
   const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') || '');
   const [status, setStatus] = useState('active');
-  const [tag, setTag] = useState('');
+  const [tagIds, setTagIds] = useState([]);
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState('');
   const tags = useLoad(async () => must(await db.from('tag').select('id,name').eq('active', true).in('applies_to', ['any', 'job']).order('name')), []);
@@ -671,7 +676,7 @@ export function Jobs() {
     const t = setTimeout(async () => {
       setErr('');
       try {
-        const tagged = tag ? must(await db.from('job_tag').select('job_number').eq('tag_id', tag)).map((r) => r.job_number) : null;
+        const tagged = tagIds.length ? [...new Set(must(await db.from('job_tag').select('job_number').in('tag_id', tagIds)).map((r) => r.job_number))] : null;
         let qq = db.from('v_jobs').select('*').order('job_number', { ascending: false }).limit(tagged ? 2000 : 200);
         const s = q.trim().replace(/[%,()]/g, ' ');
         if (s) qq = qq.or(`job_number.ilike.${s}%,job_name.ilike.%${s}%`);
@@ -681,8 +686,9 @@ export function Jobs() {
       } catch (e) { setErr(friendly(e)); setRows([]); }
     }, 200);
     return () => clearTimeout(t);
-  }, [q, status, tag]);
-  const tagName = (tags.data || []).find((t) => t.id === tag)?.name;
+  }, [q, status, tagIds.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tagName = jobTagsText(tags.data || [], tagIds, '');
+  const toggleTag = (id) => setTagIds(tagIds.includes(id) ? tagIds.filter((x) => x !== id) : [...tagIds, id]);
   const columns = [
     { key: 'job_number', label: 'Job', render: (j) => <b>{j.job_number}</b> },
     { key: 'job_name', label: 'Name' },
@@ -705,16 +711,19 @@ export function Jobs() {
                 <option value="active">Active</option><option value="all">All</option>
               </select>
             ) },
-            { key: 'tags', label: 'JOB TAGS', value: (
-              <select aria-label="Job tags" value={tag} onChange={(e) => setTag(e.target.value)}>
-                <option value="">All</option>
-                {(tags.data || []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select>
+            { key: 'tags', label: 'JOB TAGS', value: jobTagsText(tags.data || [], tagIds), title: 'Pick job tags', popover: (
+              <fieldset className="hj-pop-checks" aria-label="Job tags">
+                {(tags.data || []).length === 0 && <p className="muted small">No job tags yet.</p>}
+                {(tags.data || []).map((t) => (
+                  <label key={t.id} className="check"><input type="checkbox" checked={tagIds.includes(t.id)} onChange={() => toggleTag(t.id)} /> {t.name}</label>
+                ))}
+                {tagIds.length > 0 && <button type="button" className="hj-link-btn" onClick={() => setTagIds([])}>Clear tags</button>}
+              </fieldset>
             ) },
-            { key: 'search', label: 'SEARCH', value: <input className="hj-strip-input" aria-label="Search jobs" placeholder="Job number or name" value={q} onChange={(e) => setQ(e.target.value)} /> },
           ]}
         />
       )}
+      toolbar={<input className="hj-grid-search" type="search" aria-label="Search jobs" placeholder="Search job number or name" value={q} onChange={(e) => setQ(e.target.value)} />}
       notes={<p className="muted small">Jobs come from Allen's job system, the Monday Morning Report and the crew schedule, so they are read only here. Active = on the MMR or the crew schedule{tagName ? `; showing jobs tagged ${tagName}` : ''}.</p>}
     />
   );
@@ -757,23 +766,102 @@ export function useSettings() {
     const { error } = await db.from('setting').upsert({ key, value }, { onConflict: 'key' });
     if (error) setErr(friendly(error)); else { setOk('Saved.'); data.reload(); reload(); }
   }
-  return { s: data.data, error: data.error, err, setErr, ok, put };
+  // Several settings in one save (Preferences → Save).
+  async function putMany(values) {
+    const rows = Object.entries(values).map(([key, value]) => ({ key, value }));
+    setErr(''); setOk('');
+    if (!rows.length) { setOk('Nothing to save.'); return true; }
+    const { error } = await db.from('setting').upsert(rows, { onConflict: 'key' });
+    if (error) { setErr(friendly(error)); return false; }
+    setOk('Saved.'); data.reload(); reload?.();
+    return true;
+  }
+  return { s: data.data, error: data.error, err, setErr, ok, put, putMany };
 }
+
+/*
+ * Preferences (HeavyJob 39), stored in the key/value setting table.
+ * Live today: clear_approval_on_edit (Clear / Keep Approvals), require_signoff, pay_week_start.
+ * The rest are saved for when the matching rules are built; they do not change approvals yet.
+ */
+export const PREF_APPROVALS = [
+  ['approvals_approve', 'Approve', true],
+  ['approvals_review', 'Review', false],
+  ['approvals_accept', 'Accept', false],
+];
+export const PREF_CHECKS = [
+  ['accept_field_revisions_approved', 'Accept revisions of approved time cards from the field', false, false],
+  ['accept_field_revisions_after_payroll', 'Accept revisions of approved time cards from the field after being sent to payroll', false, false],
+  ['unapprove_only_on_total_change', "Time cards only marked unapproved if employee total hours change", false, false],
+  ['restrict_last_editor_approve', "Restrict the last user who changed an employee's total hours from approving", false, false],
+  ['keep_pay_classes_on_copy', 'Keep pay classes when copying time cards', true, false],
+  ['default_equipment_pay_class', 'Always use the default equipment pay class', false, false],
+  ['require_signoff', 'Require every sign-off answer before a card can be submitted', true, true],
+];
+const PREF_LIVE = new Set(['clear_approval_on_edit', 'require_signoff', 'pay_week_start']);
+
+// Form values from stored settings, with defaults.
+export function prefDraft(s = {}) {
+  const out = { clear_approval_on_edit: s.clear_approval_on_edit !== false, pay_week_start: Number(s.pay_week_start ?? 1) };
+  for (const [k, , def] of [...PREF_APPROVALS, ...PREF_CHECKS]) out[k] = s[k] == null ? def : s[k] === true || s[k] === 'true';
+  return out;
+}
+
+// Only the values that differ from what is stored (with defaults applied).
+export function prefChanges(s = {}, draft = {}) {
+  const was = prefDraft(s);
+  return Object.fromEntries(Object.entries(draft).filter(([k, v]) => was[k] !== v));
+}
+
+export const prefIsLive = (key) => PREF_LIVE.has(key);
 
 function Saved({ st }) {
   return <><ErrorNote error={st.err || st.error} />{st.ok && <p className="ok">{st.ok}</p>}</>;
 }
 
-// Preferences → Time Card Options
+// Preferences → Time Card Options: HeavyJob's two-column card with one Save.
 export function TimeCardOptions() {
   const st = useSettings();
-  if (!st.s) return <section className="panel"><ErrorNote error={st.error} /></section>;
-  const { s, put } = st;
+  const [draft, setDraft] = useState(null);
+  useEffect(() => { if (st.s) setDraft(prefDraft(st.s)); }, [st.s]);
+  if (!st.s || !draft) return <section className="panel"><ErrorNote error={st.error} /></section>;
+  const set = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
+  const changed = prefChanges(st.s, draft);
+  const later = <span className="pref-later" title="This choice is saved; the rule behind it is still to be built, so it does not change cards today.">stored only</span>;
+  const check = ([k, label]) => (
+    <label key={k} className="check pref-check">
+      <input type="checkbox" checked={draft[k]} onChange={(e) => set(k, e.target.checked)} /> {label}{!prefIsLive(k) && later}
+    </label>
+  );
   return (
-    <section className="panel stack">
-      <label className="check"><input type="checkbox" checked={s.clear_approval_on_edit !== false} onChange={(e) => put('clear_approval_on_edit', e.target.checked)} /> Editing hours on an approved card sends it back to Submitted</label>
-      <label className="check"><input type="checkbox" checked={s.require_signoff !== false} onChange={(e) => put('require_signoff', e.target.checked)} /> Require every sign-off answer before a card can be submitted</label>
-      <Saved st={st} />
+    <section className="panel pref-card">
+      <div className="pref-cols">
+        <div className="pref-col">
+          <h3>Approvals</h3>
+          {PREF_APPROVALS.map(check)}
+          <h3>Time Card Adjustments</h3>
+          <p className="small muted">When hours change on an approved time card:</p>
+          <div role="radiogroup" aria-label="Time Card Adjustments">
+            <label className="check pref-check"><input type="radio" name="pref-adjust" checked={draft.clear_approval_on_edit} onChange={() => set('clear_approval_on_edit', true)} /> Clear Approvals</label>
+            <label className="check pref-check"><input type="radio" name="pref-adjust" checked={!draft.clear_approval_on_edit} onChange={() => set('clear_approval_on_edit', false)} /> Keep Approvals</label>
+          </div>
+        </div>
+        <div className="pref-col">
+          <h3>Preferences</h3>
+          <label className="pref-select">First Day of Pay Week
+            <select value={draft.pay_week_start} onChange={(e) => set('pay_week_start', Number(e.target.value))}>
+              {DAYS.map((d, i) => <option key={i} value={i}>{d}</option>)}
+            </select>
+          </label>
+          {PREF_CHECKS.map(check)}
+        </div>
+      </div>
+      <div className="pref-foot">
+        <Saved st={st} />
+        <button type="button" className="btn hj-btn primary" disabled={!Object.keys(changed).length} onClick={() => st.putMany(changed)}>
+          <Icon name="check" size={13} /> Save
+        </button>
+      </div>
     </section>
   );
 }

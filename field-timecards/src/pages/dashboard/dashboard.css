@@ -30,7 +30,8 @@ li.unmatched-row { border-left: 4px solid #f0a530; padding-left: .5rem; backgrou
 .dash-run-btn { align-self: center; letter-spacing: .02em; }
 .dash-strip-wrap { position: relative; flex: 1 1 auto; min-width: 0; }
 .dash-strip { margin: 0; }
-.dash-view { font: inherit; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 1px 4px; background: var(--panel-bg); }
+.dash-view { font: inherit; border: 0; padding: 0; background: transparent; cursor: pointer; }
+.dash-search { width: 100%; }
 .dash-search { display: inline-flex; align-items: center; gap: .3rem; }
 .dash-tag-pop {
   position: absolute; z-index: 30; top: 100%; left: 0; margin-top: 2px; min-width: 15rem; max-height: 18rem; overflow: auto;
