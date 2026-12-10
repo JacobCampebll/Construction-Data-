@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { db, AUTH_MODE, friendly } from '../lib/supabase.js';
 import { AllenLogo } from '../components/ui.jsx';
+import { APP_NAME, APP_FULL_NAME } from '../lib/brand.js';
 
 export default function SignIn() {
   const [email, setEmail] = useState('');
@@ -34,7 +35,8 @@ export default function SignIn() {
     <div className="signin">
       <div className="signin-card">
         <AllenLogo className="allen-logo signin-logo" />
-        <h1>Field Time Cards</h1>
+        <h1>{APP_NAME}</h1>
+        <p className="signin-sub">{APP_FULL_NAME}</p>
         {showEntra && (
           <button className="btn primary block" onClick={entra}>Sign in with your Allen Microsoft account</button>
         )}

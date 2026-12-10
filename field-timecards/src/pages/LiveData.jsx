@@ -303,7 +303,7 @@ export default function LiveData() {
         </label>
         {jobNo && <button type="button" className="hj-link-btn" onClick={() => setParams({})}>All jobs</button>}
       </div>
-      <p className="small muted">Read-only data from Allen's other systems in the same database. Nothing here is typed in or changed by tacfield.</p>
+      <p className="small muted">Read-only data from Allen's other systems in the same database. Nothing here is typed in or changed by TacCon.</p>
       <Body job={job} />
     </div>
   );

@@ -291,7 +291,7 @@ button.hj-strip-cell:hover { background: var(--grid-row-hover); }
   .hj-details-btn { width: 40px; height: 40px; }
   .hj-pager button { min-width: 40px; height: 40px; }
   .hj-active-select { min-height: var(--tap); }
-  .hj-brand-text { display: none; }
+  .hj-brand-full { display: none; }
   .hj-logo { height: 26px; }
 }
 
@@ -299,3 +299,8 @@ button.hj-strip-cell:hover { background: var(--grid-row-hover); }
 .hj-tristate { display: flex; flex-direction: column; gap: .1rem; }
 .hj-tristate-row { display: grid; grid-template-columns: minmax(90px, 1fr) repeat(3, auto); align-items: center; gap: .6rem; }
 .hj-tristate-label { font-size: var(--fs-grid); color: var(--ink); }
+
+/* Brand: TacCon · The Allen Company Construction */
+.hj-brand-name { color: var(--ink); font-weight: 700; }
+.hj-brand-full { margin-left: .25rem; }
+.signin-sub { margin: -.4rem 0 1rem; color: var(--muted); }

@@ -1,4 +1,6 @@
-# Field Time Cards
+# TacCon · The Allen Company Construction
+
+Field time cards, daily reports and job data for The Allen Company. (The app folder and Netlify project are still named `field-timecards` / `tacfield`.)
 
 Daily crew time cards for The Allen Company: hours by employee, equipment and cost code, production quantities, materials (with ILS plant tickets pulled in), diary and photos, crew sign-off, office approval and payroll export.
 

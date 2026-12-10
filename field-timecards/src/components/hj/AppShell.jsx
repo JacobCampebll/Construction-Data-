@@ -5,6 +5,7 @@ import Breadcrumb from './Breadcrumb.jsx';
 import { AllenLogo } from '../ui.jsx';
 import { buildNav, locate, mobileLinks, matchScore } from '../../lib/nav.js';
 import { initials } from '../../lib/people.js';
+import { APP_NAME, APP_FULL_NAME } from '../../lib/brand.js';
 
 const ROLE_TEXT = { foreman: 'Foreman', office: 'Office', admin: 'Admin' };
 
@@ -31,9 +32,9 @@ export function TopBar({ profile, onSignOut }) {
   useEffect(() => { help.setOpen(false); user.setOpen(false); }, [loc.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <header className="hj-topbar">
-      <Link to="/" className="hj-brand" aria-label="Field Time Cards home">
+      <Link to="/" className="hj-brand" aria-label={`${APP_NAME} home`}>
         <AllenLogo className="allen-logo hj-logo" />
-        <span className="hj-brand-text">Field Time Cards</span>
+        <span className="hj-brand-text"><b className="hj-brand-name">{APP_NAME}</b> <span className="hj-brand-full">{APP_FULL_NAME}</span></span>
       </Link>
       <div className="hj-topbar-right">
         <div className="hj-pop" ref={help.ref}>

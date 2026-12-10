@@ -12,7 +12,7 @@
 export const ACCESS_TEXT = {
   open: 'Readable by every signed-in user.',
   allen_staff: 'Readable only when signed in with Microsoft (Allen account). Magic-link sign-ins see no rows.',
-  blocked: 'Not readable by tacfield users: the table has no read policy for signed-in users. An admin would have to add one; tacfield does not change it.',
+  blocked: 'Not readable by TacCon users: the table has no read policy for signed-in users. An admin would have to add one; TacCon does not change it.',
 };
 
 // schema 'field' sources are tacfield views over Allen tables; 'public' are Allen's own.
