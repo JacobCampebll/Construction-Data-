@@ -39,7 +39,7 @@ export function loadMmrJobs() {
   if (!mmrCache) {
     mmrCache = db.from('v_jobs').select('job_number,job_name,customer,superintendent,on_monday_report')
       .eq('on_monday_report', true).order('job_number').limit(500)
-      .then(({ data, error }) => { if (error) { mmrCache = null; return []; } return data || []; });
+      .then(({ data, error }) => { if (error) { mmrCache = null; throw error; } return data || []; });
   }
   return mmrCache;
 }
@@ -55,15 +55,20 @@ const norm = (x) => String(x || '').toLowerCase();
 export function JobPicker({ value, onChange, placeholder = 'Job number or name', autoFocus }) {
   const [q, setQ] = useState(jobText(value));
   const [mmr, setMmr] = useState([]);
+  const [load, setLoad] = useState('loading');
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState(false);
   const [hi, setHi] = useState(0);
 
   useEffect(() => { setQ(jobText(value)); setTyped(false); }, [value?.job_number]);
-  useEffect(() => { let live = true; loadMmrJobs().then((r) => live && setMmr(r)); return () => { live = false; }; }, []);
+  useEffect(() => {
+    let live = true;
+    loadMmrJobs().then((r) => { if (live) { setMmr(r); setLoad('ok'); } }, () => live && setLoad('error'));
+    return () => { live = false; };
+  }, []);
 
   const s = typed ? norm(q.trim()) : '';
-  const items = s ? mmr.filter((j) => norm(j.job_number).startsWith(s) || norm(j.job_name).includes(s) || norm(j.customer).includes(s)) : mmr;
+  const items = s ? mmr.filter((j) => norm(j.job_number).includes(s) || norm(j.job_name).includes(s) || norm(j.customer).includes(s)) : mmr;
 
   function pick(j) { onChange(j); setQ(jobText(j)); setTyped(false); setOpen(false); }
   function key(e) {
@@ -88,7 +93,7 @@ export function JobPicker({ value, onChange, placeholder = 'Job number or name',
         onKeyDown={key}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
       />
-      {open && (items.length > 0 || s) && (
+      {open && (items.length > 0 || s || load !== 'ok') && (
         <ul className="picker-list" role="listbox">
           {items.map((j, i) => (
             <li key={j.job_number} role="option" aria-selected={i === hi} className={i === hi ? 'hi' : ''} onMouseEnter={() => setHi(i)} onMouseDown={() => pick(j)}>
@@ -96,7 +101,11 @@ export function JobPicker({ value, onChange, placeholder = 'Job number or name',
               {j.superintendent && <small className="muted"> · {j.superintendent}</small>}
             </li>
           ))}
-          {items.length === 0 && <li className="picker-empty muted">No Monday Morning Report job matches "{q.trim()}".</li>}
+          {items.length === 0 && load === 'loading' && <li className="picker-empty muted">Loading jobs…</li>}
+          {items.length === 0 && load === 'error' && <li className="picker-empty muted">Couldn't load the job list. Check your connection and reopen.</li>}
+          {items.length === 0 && load === 'ok' && (mmr.length === 0
+            ? <li className="picker-empty muted">No Monday Morning Report jobs are available to you yet.</li>
+            : <li className="picker-empty muted">No Monday Morning Report job matches "{q.trim()}".</li>)}
         </ul>
       )}
     </div>

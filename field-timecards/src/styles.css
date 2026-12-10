@@ -188,6 +188,8 @@ table.history td { font-size: var(--fs-small); }
 .picker-list li { padding: .55rem .7rem; cursor: pointer; border-top: 1px solid #f0f0ec; font-size: var(--fs-grid); color: var(--ink); }
 .picker-list li:hover, .picker-list li.hi { background: var(--grid-row-hover); }
 .picker-list li.picker-empty { cursor: default; }
+/* inside a pop-up the list sits in the flow so it is not clipped by the scrolling body */
+.modal-body .picker-list { position: static; max-height: 55vh; box-shadow: none; }
 
 /* modal */
 .modal-back { position: fixed; inset: 0; background: rgba(20, 28, 24, .45); z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
