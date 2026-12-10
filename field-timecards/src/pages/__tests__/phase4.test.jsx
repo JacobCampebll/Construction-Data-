@@ -338,6 +338,46 @@ describe('Daily Digest (HeavyJob layout)', () => {
     expect(within(container.querySelectorAll('.dg-day')[2]).getByText('No entries found.')).toBeTruthy();
   });
 
+  it('weather strip shows Open-Meteo hourly icons and °F for the job\'s saved location (B3)', async () => {
+    const { resetWeatherCache } = await import('../../lib/weather.js');
+    resetWeatherCache();
+    data.job_location = [{ job_number: '226436', kind: 'job', name: 'Site', latitude: 38.0406, longitude: -84.5037 }];
+    const hours = (d) => Array.from({ length: 24 }, (_, h) => `${d}T${String(h).padStart(2, '0')}:00`);
+    const f = vi.fn(async (url) => {
+      const q = new URL(url).searchParams;
+      const days = ['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09'].filter((d) => d >= q.get('start_date') && d <= q.get('end_date'));
+      const time = days.flatMap(hours);
+      return { ok: true, status: 200, json: async () => ({ hourly: { time, temperature_2m: time.map(() => 31.4), weather_code: time.map(() => 0), precipitation: time.map(() => 0), wind_speed_10m: time.map(() => 1.2), is_day: time.map((t) => (Number(t.slice(11, 13)) >= 7 && Number(t.slice(11, 13)) < 18 ? 1 : 0)) } }) };
+    });
+    vi.stubGlobal('fetch', f);
+    try {
+      const { container } = show('/digest?d=2026-12-08&job=226436', <Digest />, '/digest');
+      await waitFor(() => expect(container.querySelector('.dg-weather .dg-w-temp').textContent).toBe('31°'));
+      const first = container.querySelector('.dg-weather');
+      expect(first.getAttribute('aria-label')).toBe('Hourly weather');
+      expect(first.querySelectorAll('.wx-sun').length).toBeGreaterThan(0);
+      expect(first.querySelectorAll('.wx-moon').length).toBeGreaterThan(0);
+      expect(screen.getAllByRole('link', { name: 'Weather data by Open-Meteo.com' }).length).toBeGreaterThan(0);
+      expect(f).toHaveBeenCalledTimes(1);
+      expect(f.mock.calls[0][0]).toContain('api.open-meteo.com/v1/forecast?latitude=38.0406&longitude=-84.5037');
+      expect(f.mock.calls[0][0]).toContain('start_date=2026-12-06&end_date=2026-12-09');
+    } finally { delete data.job_location; vi.unstubAllGlobals(); resetWeatherCache(); }
+  });
+
+  it('weather strip keeps the gray ? and calls nothing when the job has no saved coordinates (B3)', async () => {
+    data.job_location = [{ job_number: '226436', kind: 'job', name: 'Site', latitude: null, longitude: null }];
+    const f = vi.fn();
+    vi.stubGlobal('fetch', f);
+    try {
+      const { container } = show('/digest?d=2026-12-08&job=226436', <Digest />, '/digest');
+      await screen.findByText('Paved lane 1');
+      await new Promise((r) => setTimeout(r, 20));
+      expect(f).not.toHaveBeenCalled();
+      expect(container.querySelectorAll('.dg-weather .wx-cloudq')).toHaveLength(20);
+      expect(container.querySelector('.dg-w-credit')).toBeNull();
+    } finally { delete data.job_location; vi.unstubAllGlobals(); }
+  });
+
   it('shows one ribbon per foreman with diary, time card bar and View Daily Report (C1, C2, C8)', async () => {
     const { container } = show('/digest?d=2026-12-08&job=226436', <Digest />, '/digest');
     await screen.findByText('Paved lane 1');

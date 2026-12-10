@@ -127,7 +127,7 @@ const hourLabel = (h) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? 'AM' : 'PM'}`
 /*
  * The slots of the hourly weather strip for one day (10, as the labels HeavyJob shows):
  *   prior evening 6 PM, 10 PM (faded) | 2 AM … 10 PM every 4 hours | next morning 2 AM, 6 AM (faded).
- * TACCon has no weather service, so each slot has no reading (icon '?', temp null).
+ * Slots start with no reading (icon '?', temp null); lib/weather.js fillSlots adds Open-Meteo readings.
  */
 export function weatherSlots(date) {
   const slot = (day, hour, group) => ({
