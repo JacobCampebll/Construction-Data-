@@ -3,6 +3,7 @@ import Icon from './Icon.jsx';
 import { Spinner, NothingToDisplay } from './Feedback.jsx';
 import { toCsv, download } from '../../lib/csv.js';
 import { useHideTestData, withoutTest } from '../../lib/testData.js';
+import { Modal } from '../ui.jsx';
 
 /*
  * Reusable data grid.
@@ -19,6 +20,10 @@ import { useHideTestData, withoutTest } from '../../lib/testData.js';
  *   header box selects only the rows on the visible page.
  * groupBy: a column key; rows are grouped under "<value> (N)" header rows (no group bar).
  * onShown(rows): called with the filtered, sorted rows whenever they change.
+ * col.filterOps: 'text' | 'number' adds an operator button to the column's filter cell
+ *   (text: contains / starts with / equals; number: = < > ≠).
+ * col.chooser === false keeps a column out of the Show/Hide list. chooserModal shows that
+ *   list in a modal with a Close button instead of a popover.
  */
 
 export const cellValue = (col, row) => (col.get ? col.get(row) : row?.[col.key]);
@@ -44,7 +49,28 @@ export function sortRows(rows, columns, sort) {
     .map(([r]) => r);
 }
 
-export function filterRows(rows, columns, filters = {}, search = '') {
+export const FILTER_OPS = {
+  text: [['contains', 'Contains', '⊃'], ['starts', 'Starts with', 'A…'], ['equals', 'Equals', '=']],
+  number: [['eq', 'Equals', '='], ['lt', 'Less than', '<'], ['gt', 'Greater than', '>'], ['ne', 'Not equal', '≠']],
+};
+export const defaultOp = (col) => (col?.filterOps ? FILTER_OPS[col.filterOps]?.[0][0] : 'contains');
+
+// Does one cell pass one column filter? op defaults to "contains".
+export function passFilter(raw, value, op = 'contains') {
+  const want = String(value).trim();
+  if (['eq', 'lt', 'gt', 'ne'].includes(op)) {
+    const n = Number(want);
+    if (Number.isNaN(n)) return text(raw).toLowerCase().includes(want.toLowerCase());
+    if (raw == null || raw === '' || Number.isNaN(Number(raw))) return op === 'ne';
+    const v = Number(raw);
+    return op === 'eq' ? v === n : op === 'lt' ? v < n : op === 'gt' ? v > n : v !== n;
+  }
+  const t = text(raw).toLowerCase();
+  const w = want.toLowerCase();
+  return op === 'starts' ? t.startsWith(w) : op === 'equals' ? t === w : t.includes(w);
+}
+
+export function filterRows(rows, columns, filters = {}, search = '', ops = {}) {
   const active = Object.entries(filters).filter(([, v]) => v && String(v).trim());
   const s = search.trim().toLowerCase();
   if (!active.length && !s) return rows;
@@ -52,7 +78,7 @@ export function filterRows(rows, columns, filters = {}, search = '') {
   return rows.filter((r) => {
     for (const [k, v] of active) {
       const col = byKey[k];
-      if (col && !text(cellValue(col, r)).toLowerCase().includes(String(v).trim().toLowerCase())) return false;
+      if (col && !passFilter(cellValue(col, r), v, ops[k] || defaultOp(col))) return false;
     }
     if (s && !columns.some((c) => text(cellValue(c, r)).toLowerCase().includes(s))) return false;
     return true;
@@ -118,6 +144,7 @@ export default function DataGrid({
   paging = false, emptyText = 'Nothing to display', toolbar, toolbarRight, hideToolbar = false,
   initialSort, className = '', chooserLabel = 'Show/Hide Columns', keepTest = false, toolbarEnd, hiddenKeys, onHiddenKeys, rightTools = false, rowGroups = false,
   selectable = false, selected: selectedProp, onSelect, groupBy, onShown, isSelectable, onRowClick, groupHint = 'Drag here to set row groups',
+  chooserModal = false, exportFile,
 }) {
   const [hideTest] = useHideTestData();
   const allRows = rows;
@@ -125,6 +152,8 @@ export default function DataGrid({
   rows = useMemo(() => (keepTest ? allRows : withoutTest(allRows, hideTest)), [allRows, keepTest, hideTest]);
   const [sort, setSort] = useState(initialSort || null);
   const [filters, setFilters] = useState({});
+  const [ops, setOps] = useState({});
+  const [opMenu, setOpMenu] = useState('');
   const [search, setSearch] = useState('');
   const [hiddenState, setHiddenState] = useState(() => new Set(columns.filter((c) => c.hidden).map((c) => c.key)));
   // Hidden columns can be controlled from outside (a COLUMNS cell in a filter strip).
@@ -143,7 +172,7 @@ export default function DataGrid({
   const chooserRef = useRef();
 
   useEffect(() => {
-    if (!chooser) return undefined;
+    if (!chooser || chooserModal) return undefined;
     const close = (e) => { if (chooserRef.current && !chooserRef.current.contains(e.target)) setChooser(false); };
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
@@ -151,10 +180,10 @@ export default function DataGrid({
 
   const visible = columns.filter((c) => !hidden.has(c.key));
   const shown = useMemo(
-    () => sortRows(filterRows(rows, columns, filters, search), columns, sort),
-    [rows, columns, filters, search, sort],
+    () => sortRows(filterRows(rows, columns, filters, search, ops), columns, sort),
+    [rows, columns, filters, search, sort, ops],
   );
-  useEffect(() => { setPage(1); }, [filters, search, size, rows.length]);
+  useEffect(() => { setPage(1); }, [filters, ops, search, size, rows.length]);
   // Short lists show every row: the "Show N entries" / Search row and the pager
   // only appear once a list reaches PAGING_MIN rows.
   const [groupKeys, setGroupKeys] = useState([]);
@@ -193,7 +222,7 @@ export default function DataGrid({
 
   function exportCsv() {
     const cols = visible.map((c) => ({ label: c.label, get: (r) => (c.csv ? c.csv(r) : cellValue(c, r)) }));
-    download(`${exportName}.csv`, toCsv(shown, cols));
+    download(exportFile || `${exportName}.csv`, toCsv(shown, cols));
   }
 
   const showToolbar = !hideToolbar && (clearFilters || columnChooser || totalsToggle || exportName || toolbar || toolbarRight || toolbarEnd);
@@ -205,7 +234,7 @@ export default function DataGrid({
           {rightTools && <span className="hj-grow" />}
           {toolbar}
           {clearFilters && (
-            <button type="button" className="hj-link-btn" onClick={() => { setFilters({}); setSearch(''); }} disabled={!anyFilter}>
+            <button type="button" className="hj-link-btn" onClick={() => { setFilters({}); setOps({}); setSearch(''); }} disabled={!anyFilter}>
               <Icon name="funnel" size={12} />Clear Filters
             </button>
           )}
@@ -214,7 +243,24 @@ export default function DataGrid({
               <button type="button" className="hj-link-btn" aria-expanded={chooser} onClick={() => setChooser((x) => !x)}>
                 <Icon name="columns" size={12} />{chooserLabel}
               </button>
-              {chooser && (
+              {chooser && chooserModal && (
+                <Modal title={chooserLabel} onClose={() => setChooser(false)} className="hj-chooser-modal">
+                  <ul className="hj-chooser-list" aria-label="Columns">
+                    {columns.filter((c) => c.chooser !== false).map((c) => (
+                      <li key={c.key}>
+                        <label className="hj-radio">
+                          <input type="checkbox" checked={!hidden.has(c.key)}
+                            onChange={() => setHidden((h) => { const n = new Set(h); n.has(c.key) ? n.delete(c.key) : n.add(c.key); return n; })} />{c.label || c.key}
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="hj-chooser-foot">
+                    <button type="button" className="btn hj-btn outline" onClick={() => setChooser(false)}>Close</button>
+                  </div>
+                </Modal>
+              )}
+              {chooser && !chooserModal && (
                 <div className="hj-chooser-menu" role="menu">
                   {columns.map((c) => (
                     <label key={c.key} className="hj-radio">
@@ -329,7 +375,11 @@ export default function DataGrid({
                   <th key={c.key}>
                     {c.filterable === false ? null : (
                       <span className="hj-col-filter">
-                        <Icon name="funnel" size={10} />
+                        {c.filterOps ? (
+                          <OpButton col={c} op={ops[c.key] || defaultOp(c)} open={opMenu === c.key}
+                            onToggle={() => setOpMenu(opMenu === c.key ? '' : c.key)}
+                            onPick={(o) => { setOps((x) => ({ ...x, [c.key]: o })); setOpMenu(''); }} />
+                        ) : <Icon name="funnel" size={10} />}
                         <input
                           placeholder="Filter…"
                           aria-label={`Filter ${c.label}`}
@@ -431,6 +481,26 @@ export default function DataGrid({
         </div>
       )}
     </div>
+  );
+}
+
+// The operator button in a filter cell and its small menu.
+function OpButton({ col, op, open, onToggle, onPick }) {
+  const list = FILTER_OPS[col.filterOps] || FILTER_OPS.text;
+  const cur = list.find(([k]) => k === op) || list[0];
+  return (
+    <span className="hj-op">
+      <button type="button" className="hj-op-btn" title={cur[1]} aria-label={`Filter operator for ${col.label}: ${cur[1]}`} aria-expanded={open} onClick={onToggle}>{cur[2]}</button>
+      {open && (
+        <span className="hj-op-menu" role="menu">
+          {list.map(([k, label, sym]) => (
+            <button key={k} type="button" role="menuitemradio" aria-checked={k === op} className={k === op ? 'on' : ''} onClick={() => onPick(k)}>
+              <b>{sym}</b> {label}
+            </button>
+          ))}
+        </span>
+      )}
+    </span>
   );
 }
 

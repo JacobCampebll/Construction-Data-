@@ -1,0 +1,134 @@
+/* Quantities → Progress and Planning (HeavyJob layout). Allen tokens and grays only. */
+
+/* E1 page title + the one big tab */
+.qt-title { display: flex; align-items: center; gap: .4rem; border-bottom: 1px dashed var(--line); padding-bottom: .3rem; margin: .1rem 0 .5rem; }
+.qt-title h1 { font-size: 13px; font-weight: 700; margin: 0; color: var(--ink-strong); }
+.qt-title .hj-icon { color: var(--ink-strong); }
+.qt-tabs { display: flex; border-bottom: 1px solid var(--line); margin-bottom: .6rem; }
+.qt-tabs button { width: 290px; max-width: 100%; border: 0; background: none; font: inherit; font-size: 14px; color: var(--ink-strong); padding: .45rem .8rem; border-bottom: 3px solid transparent; margin-bottom: -1px; cursor: default; }
+.qt-tabs button.on { border-bottom-color: var(--primary); }
+
+/* E2 filter band */
+.qt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 1.4rem; padding: .5rem .8rem; background: #f2f2f2; border-radius: 6px; margin-bottom: .6rem; }
+.qt-pick { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.qt-circ { flex: none; display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #4a4a4a; color: #fff; }
+.qt-joblink { border: 0; background: none; font: inherit; font-size: 13px; color: var(--primary); cursor: pointer; padding: 0; max-width: 26rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.qt-joblink:hover { text-decoration: underline; }
+.qt-codefilter { display: inline-flex; align-items: center; gap: .4rem; }
+.qt-codefilter select { width: auto; min-width: 11rem; font-size: 12px; }
+.qt-apply { white-space: nowrap; }
+
+/* E5 / E6 / E7 / E9 controls card */
+.qt-card { padding: .7rem .9rem; }
+.qt-controls { display: flex; flex-wrap: wrap; gap: 48px; align-items: center; border: 1px solid var(--line); background: #fff; padding: .5rem .9rem; margin-bottom: .7rem; }
+.qt-range { position: relative; display: flex; flex-direction: column; align-items: center; }
+.qt-range-title { font-weight: 700; color: var(--ink-strong); font-size: 13px; }
+.qt-range-row { display: flex; align-items: center; gap: .3rem; font-size: 13px; }
+.qt-arrow { border: 0; background: none; color: var(--ink-strong); cursor: pointer; font-size: 13px; min-width: 26px; min-height: 26px; }
+.qt-arrow:disabled { color: #c4c4c4; cursor: default; }
+.qt-range-label { border: 0; background: none; font: inherit; color: var(--ink-strong); cursor: pointer; border-bottom: 1px dashed transparent; padding: 0 .2rem; }
+.qt-range-label:hover { color: var(--primary); border-bottom-color: var(--primary); }
+.qt-range-pop {
+  position: absolute; z-index: 30; top: 100%; left: 50%; transform: translateX(-50%); display: flex; gap: .5rem; align-items: flex-end;
+  background: #fff; border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0, 0, 0, .15); padding: .5rem .7rem; font-size: var(--fs-grid);
+}
+.qt-range-pop label { display: flex; flex-direction: column; font-size: var(--fs-label); color: var(--muted); }
+.qt-show { display: flex; flex-direction: column; gap: .35rem; }
+.qt-show-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.2rem; font-size: 12px; min-width: 0; }
+.qt-show-row label { display: flex; flex-direction: row; align-items: center; gap: .4rem; margin: 0; }
+.qt-show-row select { width: auto; font-size: 12px; max-width: 28rem; }
+.qt-show-row .check input { width: auto; margin: 0; }
+
+/* F1 frame with Chart | Details tabs joined to it */
+.qt-frame { position: relative; margin-top: 1.6rem; }
+.qt-subtabs { position: absolute; top: -23px; left: 0; right: 0; display: flex; align-items: flex-end; gap: 2px; }
+.qt-subtabs button[role="tab"] { border: 1px solid var(--line); border-bottom: 0; background: #f2f2f2; font: inherit; font-size: 12px; padding: 3px 12px; cursor: pointer; color: var(--muted); height: 23px; }
+.qt-subtabs button[role="tab"].on { background: #fff; color: var(--ink-strong); font-weight: 700; height: 24px; margin-bottom: -1px; position: relative; z-index: 1; }
+.qt-info { margin-left: auto; color: var(--muted); font-size: 13px; cursor: help; padding: 0 4px 3px; }
+.qt-frame-body { border: 1px solid #ddd; background: #fff; padding: .5rem .6rem .3rem; min-height: 120px; }
+.qt-frame-foot { display: flex; justify-content: flex-end; }
+.qt-select-links { display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: .9rem; white-space: nowrap; font-size: 12px; }
+
+/* F2-F5, F10 chart and legend */
+.qt-layout { display: grid; grid-template-columns: minmax(0, 1fr) 17rem; gap: .8rem; align-items: start; }
+.qt-chart-box { min-width: 0; position: relative; }
+.qt-chart { margin: 0; }
+.qt-chart .hj-chart-scroll { width: 100%; }
+.qt-day { font-size: 10px; }
+.qt-weekend { fill: #efefef; opacity: 1; }
+.qt-line { fill: none; stroke-width: 2; }
+.qt-dot { stroke: #fff; stroke-width: 1; }
+.qt-empty-text { fill: var(--muted); font-size: 12px; }
+.qt-series { padding: .2rem 0; max-height: 15rem; overflow: auto; }
+.qt-series-search { position: relative; display: block; margin-bottom: .3rem; }
+.qt-series-search input { width: 100%; font-size: 12px; padding-right: 1.4rem; }
+.qt-series-search button { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 14px; line-height: 1; }
+.qt-series ul { list-style: none; margin: 0; padding: 0; overflow-x: auto; }
+.qt-legend-row { display: flex; align-items: center; gap: .4rem; width: 100%; border: 0; background: none; font: inherit; font-size: 11px; color: var(--ink); text-align: left; padding: 3px 2px; cursor: pointer; white-space: nowrap; }
+.qt-legend-row i { flex: none; display: inline-block; width: 10px; height: 10px; }
+.qt-legend-row:hover { background: var(--grid-row-hover); }
+.qt-legend-row.off { color: #b4b4b4; }
+.qt-legend-row.off i { background: #d0d0d0 !important; }
+.qt-series-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* F7 Actual vs Targets */
+.qt-tlegend { display: flex; justify-content: flex-end; gap: 1rem; font-size: 11px; }
+.qt-tlegend span { display: inline-flex; align-items: center; gap: .3rem; }
+.qt-tlegend i { display: inline-block; width: 10px; height: 10px; }
+.qt-actual-sw { background: var(--bad); }
+.qt-target-sw { background: var(--primary); }
+.qt-actual .qt-line { stroke: var(--bad); }
+.qt-target .qt-line { stroke: var(--primary); }
+.qt-hit { fill: transparent; stroke: none; }
+
+/* G1 Details tree */
+.qt-details-tree { max-width: 430px; }
+.qt-tree { width: 100%; font-size: 12px; }
+.qt-tree th { text-align: left; }
+.qt-tree .num { text-align: right; }
+.qt-tree-code button { border: 0; background: none; font: inherit; cursor: pointer; padding: 0; color: var(--ink-strong); text-align: left; }
+.qt-tree-day td:first-child { padding-left: 1.4rem; }
+
+/* H cost code table */
+.qt-table-panel { margin-top: .7rem; }
+.qt-table .hj-table { font-size: 12px; }
+.qt-table .hj-table td { height: 22px; padding-top: 2px; padding-bottom: 2px; border-bottom: 1px solid #eee; }
+.qt-table .hj-table thead th { white-space: normal; vertical-align: bottom; line-height: 1.2; }
+.qt-table .hj-table th[aria-sort] .hj-th, .qt-table .hj-table th[aria-sort] .hj-sort { color: var(--primary); }
+.qt-desc { display: inline-block; max-width: 9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.qt-pencil { border: 0; background: none; color: var(--primary); cursor: pointer; padding: 0 4px; min-height: 0; }
+.qt-pencil:hover { color: var(--action); }
+.qt-groupby { display: inline-flex; align-items: center; gap: .4rem; font-size: 12px; margin-right: .8rem; }
+.qt-groupby label { display: flex; flex-direction: row; align-items: center; gap: .3rem; margin: 0; }
+.qt-groupby select { width: auto; font-size: 12px; }
+.qt-group-codes { display: inline-block; max-width: 22rem; white-space: normal; }
+
+/* H10 / H11 Production Targets modal */
+.qt-targets-modal .modal-head { background: var(--primary); color: #fff; }
+.qt-targets-modal .modal-head h2, .qt-targets-modal .modal-head .btn { color: #fff; }
+.qt-targets-title { text-align: center; font-size: 14px; font-weight: 700; margin: .2rem 0 .6rem; }
+.qt-targets-sum { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: .6rem; }
+.qt-targets-sum th, .qt-targets-sum td { border: 1px solid var(--line-soft); padding: 3px 6px; text-align: right; }
+.qt-targets-sum tbody th { text-align: left; background: #f7f7f7; }
+.qt-targets-note { margin: 0 0 .4rem; }
+.qt-targets-scroll { max-height: 18rem; overflow: auto; border: 1px solid var(--line-soft); margin-bottom: .5rem; }
+.qt-targets-grid { width: 100%; border-collapse: collapse; font-size: 12px; }
+.qt-targets-grid thead th { position: sticky; top: 0; background: #fff; border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; }
+.qt-targets-grid thead th.num { text-align: right; }
+.qt-targets-grid tbody th { background: #ececec; font-weight: 400; text-align: left; padding: 2px 6px; white-space: nowrap; border-bottom: 1px solid #fff; }
+.qt-targets-grid td { border-bottom: 1px solid #eee; padding: 0; }
+.qt-targets-grid input { border: 0; width: 100%; min-height: 0; height: 24px; padding: 0 6px; text-align: right; font: inherit; background: transparent; }
+.qt-targets-grid input.txt { text-align: left; }
+.qt-targets-grid input:focus { outline: 1px solid var(--primary); background: var(--primary-tint); }
+.qt-targets-grid tr.bad input { color: var(--bad); }
+
+@media (max-width: 767.98px) {
+  .qt-layout { grid-template-columns: 1fr; }
+  .qt-controls { gap: 1rem; padding: .5rem; }
+  .qt-show, .qt-show-row label { min-width: 0; max-width: 100%; }
+  .qt-show-row select { min-width: 0; max-width: 100%; flex: 1 1 auto; }
+  .qt-joblink { max-width: 14rem; }
+}
+
+/* HeavyJob writes these links in normal case. */
+.qt-select-links .hj-link-btn, .qt-codefilter .hj-link-btn { text-transform: none; }

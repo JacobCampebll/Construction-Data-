@@ -47,16 +47,19 @@ describe('quantities (G2, G3, G4)', () => {
     expect(s.map((x) => x.code)).toEqual(['100']); // 200 has no budget, 300 none at all
     expect(s[0].points.map((p) => p.value)).toEqual([5, 15, 15, 30]);
   });
-  it('builds daily installed quantity lines', () => {
+  it('builds daily lines with gaps on days without production (F3)', () => {
     const s = quantitySeries(prod, budgets, { from: '2026-12-05', to: '2026-12-06', show: 'quantity', cumulative: false });
-    expect(s.map((x) => [x.code, x.points.map((p) => p.value)])).toEqual([['100', [20, 0]], ['200', [0, 5]], ['300', [0, 7]]]);
+    expect(s.map((x) => [x.code, x.points.map((p) => p.value)])).toEqual([['100', [20, null]], ['200', [null, 5]], ['300', [null, 7]]]);
   });
   it('computes the Details rows', () => {
     const rows = quantityDetails([
       { code: '200', description: 'Base', unit: 'TON', budget_qty: null, qty_to_date: 4 },
       { code: '100', description: 'Surface', unit: 'TON', budget_qty: 200, qty_to_date: 60 },
     ]);
-    expect(rows[0]).toEqual({ code: '100', description: 'Surface', unit: 'TON', budget_qty: 200, qty_to_date: 60, remaining: 140, pct: 30, budget_hours: null, hours_to_date: 0 });
+    expect(rows[0]).toEqual({
+      code: '100', description: 'Surface', unit: 'TON', budget_qty: 200, qty_to_date: 60, remaining: 140, pct: 30, budget_hours: null, hours_to_date: 0,
+      remaining_hours: null, budget_hpu: null, todate_hpu: 0, budget_uph: null, todate_uph: null,
+    });
     expect(rows[1]).toMatchObject({ code: '200', remaining: null, pct: null });
   });
 });

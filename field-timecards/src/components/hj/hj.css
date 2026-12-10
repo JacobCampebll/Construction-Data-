@@ -418,3 +418,50 @@ tr.hj-grouped td:first-child { padding-left: 1.2rem; }
   content: ''; position: absolute; right: 0; top: 50%; transform: translateY(-50%);
   border-style: solid; border-width: 6px 6px 6px 0; border-color: transparent var(--accent) transparent transparent;
 }
+
+/* ---------- Select Job / Select Foreman modals (shared by Daily Digest and Quantities) ---------- */
+.hj-pick-modal .modal-head { background: var(--primary); color: #fff; }
+.hj-pick-modal .modal-head h2 { color: #fff; }
+.hj-pick-modal .modal-head .btn { color: #fff; }
+.hj-pick-top { display: flex; justify-content: space-between; align-items: center; gap: .6rem; margin-bottom: .4rem; flex-wrap: wrap; }
+.hj-pick-radios { display: flex; gap: 1rem; font-size: 12px; }
+.hj-pick-search { display: flex; flex-direction: row; align-items: center; gap: .3rem; font-size: 12px; margin-left: auto; }
+.hj-pick-search input { width: 12rem; }
+.hj-pick-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.hj-pick-table th, .hj-pick-table td { border-bottom: 1px solid var(--line-soft); padding: 4px 6px; text-align: left; }
+.hj-pick-table th button { border: 0; background: none; font: inherit; font-weight: 700; cursor: pointer; padding: 0; color: var(--ink-strong); }
+.hj-pick-table th.on button { color: var(--primary); }
+.hj-pick-table tbody tr { cursor: pointer; }
+.hj-pick-table tbody tr:hover { background: var(--grid-row-hover); }
+.hj-pick-table tbody tr.sel { background: var(--primary-tint); }
+.hj-pick-loading { text-align: center; padding: 1.2rem 0; }
+.hj-pick-loading .hj-spinner span { background: var(--accent); }
+.hj-pick-info { display: flex; justify-content: space-between; align-items: center; margin: .5rem 0; flex-wrap: wrap; gap: .4rem; }
+.hj-pager { display: inline-flex; align-items: center; gap: .25rem; font-size: 12px; }
+.hj-pager button { border: 1px solid var(--line); background: #fff; min-width: 24px; cursor: pointer; }
+.hj-pager button:disabled { color: #bbb; cursor: default; }
+.hj-pager input { width: 2.6rem; text-align: center; padding: 1px 2px; }
+.hj-pick-foot { display: flex; justify-content: space-between; align-items: center; gap: .6rem; border-top: 1px solid var(--line-soft); padding-top: .5rem; }
+.hj-pick-foot-btns { display: flex; gap: .4rem; }
+
+.hj-pick-filters th { padding: 2px 4px; }
+.hj-pick-filters input { width: 100%; min-height: 0; height: 22px; padding: 1px 4px; font-size: 11px; font-weight: 400; }
+.hj-pager-nums button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.hj-pager-gap { padding: 0 .2rem; color: var(--muted); }
+
+/* Filter operator button and menu (DataGrid col.filterOps) */
+.hj-op { position: relative; display: inline-flex; }
+.hj-op-btn { border: 1px solid var(--line-soft); background: #fff; color: #6b6b6b; font-size: 10px; min-width: 20px; height: 22px; padding: 0 3px; cursor: pointer; line-height: 1; }
+.hj-op-btn:hover, .hj-op-btn[aria-expanded="true"] { color: var(--primary); border-color: var(--primary); }
+.hj-op-menu { position: absolute; z-index: 40; top: 100%; left: 0; display: flex; flex-direction: column; min-width: 8.5rem; background: #fff; border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(0, 0, 0, .15); padding: 2px 0; }
+.hj-op-menu button { border: 0; background: none; text-align: left; font: inherit; font-size: 11px; font-weight: 400; padding: 4px 8px; cursor: pointer; color: var(--ink); white-space: nowrap; }
+.hj-op-menu button b { display: inline-block; width: 1.4rem; color: #6b6b6b; }
+.hj-op-menu button:hover { background: var(--grid-row-hover); }
+.hj-op-menu button.on { color: var(--primary); font-weight: 700; }
+
+/* Show/Hide Columns as a modal */
+.hj-chooser-modal .modal-head { background: var(--primary); color: #fff; }
+.hj-chooser-modal .modal-head h2, .hj-chooser-modal .modal-head .btn { color: #fff; }
+.hj-chooser-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 12px; }
+.hj-chooser-list .hj-radio { min-height: 26px; }
+.hj-chooser-foot { display: flex; justify-content: flex-end; border-top: 1px solid var(--line-soft); padding-top: .5rem; margin-top: .5rem; }
