@@ -9,13 +9,13 @@ const node = (tree, label) => tree.find((n) => n.label === label);
 describe('buildNav', () => {
   it('lists the HeavyJob order for admins', () => {
     expect(labels(buildNav({ isOffice: true, isAdmin: true }))).toEqual([
-      'Dashboard', 'Project Controls', 'Daily Digest', 'Time Cards', 'Quantities', 'Tools', 'Reports', 'Setup',
+      'Dashboard', 'Project Controls', 'Daily Digest', 'Time Cards', 'Quantities', 'Tools', 'Safety', 'Reports', 'Setup',
     ]);
   });
 
   it('gives foremen only their pages', () => {
     const tree = buildNav({});
-    expect(labels(tree)).toEqual(['Time Cards', 'Tools', 'Reports']);
+    expect(labels(tree)).toEqual(['Time Cards', 'Tools', 'Safety', 'Reports']);
     // B9: one Time Cards entry with no children, as in HeavyJob.
     expect(tree[0].children).toBeUndefined();
     expect(tree[0].to).toBe('/mine');
@@ -23,12 +23,12 @@ describe('buildNav', () => {
     const allen = node(tree[1].children, 'Allen Tools');
     expect(labels(allen.children)).toEqual(['Diary Notes', 'Live Allen Data', 'Repair Requests', 'Truck Orders', 'Field Links']);
     expect(labels(node(allen.children, 'Live Allen Data').children)).toEqual(['Live ILS', 'Live QC Data', 'Purchase Orders', 'Plant Weather']);
-    const keys = JSON.stringify(tree[2]);
+    const keys = JSON.stringify(tree[3]);
     expect(keys).not.toContain('r-schedule-vs-cards');
     expect(keys).not.toContain('r-costs-by-tag');
     expect(keys).not.toContain('r-job-cost');
     expect(keys).not.toContain('r-tm-report');
-    expect(labels(tree[2].children)).not.toContain('Cost');
+    expect(labels(tree[3].children)).not.toContain('Cost');
   });
 
   it('hides Setup from office users', () => {
@@ -203,8 +203,15 @@ describe('Safety module menu (A1, A9, A10)', () => {
     expect(labels(node(buildSafetyNav({ isOffice: true }), 'Setup').children)).toEqual(['Inspection Forms']);
   });
 
-  it('keeps Safety out of the Manager menu', () => {
-    expect(JSON.stringify(buildNav({ isOffice: true, isAdmin: true }))).not.toContain('/safety');
+  it('puts one Safety entry in the Manager menu for every role', () => {
+    for (const roles of [{}, { isOffice: true }, { isOffice: true, isAdmin: true }]) {
+      const tree = buildNav(roles);
+      const sf = tree.find((n) => n.key === 'safety');
+      expect(sf).toMatchObject({ label: 'Safety', to: '/safety/dashboard', icon: 'cone' });
+      expect(sf.children).toBeUndefined();
+      expect(tree.map((n) => n.label).indexOf('Safety')).toBe(tree.map((n) => n.label).indexOf('Reports') - 1);
+      expect(mobileLinks(tree).find((l) => l.key === 'safety').to).toBe('/safety/dashboard');
+    }
   });
 
   it('builds Safety breadcrumbs', () => {
@@ -227,6 +234,5 @@ describe('Safety module menu (A1, A9, A10)', () => {
     ]);
     expect(links.find((l) => l.label === 'Reports').to).toBe('/safety/reports/employee-metrics');
     expect(safetyMobileLinks(buildSafetyNav({})).map((l) => l.label)).not.toContain('Setup');
-    expect(mobileLinks(buildNav({})).some((l) => String(l.to).startsWith('/safety'))).toBe(false);
   });
 });

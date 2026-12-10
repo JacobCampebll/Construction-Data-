@@ -66,6 +66,8 @@ export function buildNav({ isOffice = false, isAdmin = false } = {}) {
         },
       ],
     },
+    // Safety opens its own module (its own left menu); this is the way in from Manager.
+    { key: 'safety', label: 'Safety', icon: 'cone', to: '/safety/dashboard', prefix: true, role: 'all' },
     { key: 'reports', label: 'Reports', icon: 'reports', role: 'all', children: reportNodes() },
     { key: 'setup', label: 'Setup', icon: 'setup', role: 'admin', children: setupNodes() },
   ];

@@ -82,14 +82,29 @@ describe('AppShell', () => {
     expect(document.querySelector('.hj-modules a.on').textContent).toBe('Safety');
   });
 
-  it('drops Safety from the Manager menu', () => {
+  it('lists Safety in the Manager menu and phone strip, and switches modules on phones', () => {
     shell('/cards');
-    expect(document.querySelector('.hj-sidebar').textContent).not.toContain('Safety');
+    const link = [...document.querySelectorAll('.hj-sidebar .depth-0 > li > a.hj-nav-item')].find((a) => a.textContent === 'Safety');
+    expect(link.getAttribute('href')).toBe('/safety/dashboard');
+    const strip = screen.getAllByRole('navigation', { name: 'Main' }).find((n) => n.classList.contains('hj-mobilenav'));
+    expect([...strip.querySelectorAll('a')].find((a) => a.textContent === 'Safety').getAttribute('href')).toBe('/safety/dashboard');
+    const phone = screen.getByRole('navigation', { name: 'Switch module' });
+    expect([...phone.querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Manager', 'Safety']);
+    expect(phone.querySelector('a.on').textContent).toBe('Manager');
+  });
+
+  it('keeps a way back to Manager from Safety on phones and desktop', () => {
+    shell('/safety/meetings');
+    const phone = screen.getByRole('navigation', { name: 'Switch module' });
+    expect(phone.querySelector('a.on').textContent).toBe('Safety');
+    expect([...phone.querySelectorAll('a')].find((a) => a.textContent === 'Manager').getAttribute('href')).toBe('/');
+    expect([...screen.getByRole('navigation', { name: 'Modules' }).querySelectorAll('a')].map((a) => a.textContent)).toEqual(['Manager', 'Safety']);
   });
 
   it('hides the side menu on the phone-first quick observation page', () => {
     shell('/safety/observe');
     expect(document.querySelector('.hj-sidebar')).toBeNull();
+    expect(document.querySelector('.hj-modules-phone')).toBeNull();
   });
 });
 

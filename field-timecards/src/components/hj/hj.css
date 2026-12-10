@@ -64,6 +64,16 @@ a.hj-menu-item { text-decoration: none; }
 .hj-menu-check { flex-direction: row; cursor: pointer; border-bottom: 1px solid var(--line-soft); }
 .hj-menu-check input { width: 14px; height: 14px; accent-color: var(--primary); }
 
+/* phone module switch (Manager | Safety), below 768px only */
+.hj-modules-phone { display: flex; background: #fff; border-bottom: 1px solid var(--line); }
+.hj-modules-phone a {
+  flex: 1; display: flex; align-items: center; justify-content: center; min-height: 40px; color: var(--ink); text-decoration: none;
+  font-size: var(--fs-grid); font-weight: 600; border-bottom: 3px solid transparent;
+}
+.hj-modules-phone a + a { border-left: 1px solid var(--line-soft); }
+.hj-modules-phone a.on { color: #fff; background: var(--primary); border-bottom-color: var(--accent); }
+@media (min-width: 768px) { .hj-modules-phone { display: none; } }
+
 /* phone tab strip (shown below 768px) */
 .hj-mobilenav { display: flex; gap: 0; overflow-x: auto; background: var(--panel-bg); border-bottom: 1px solid var(--line); padding: 0 .4rem; -webkit-overflow-scrolling: touch; }
 .hj-mobilenav a {
