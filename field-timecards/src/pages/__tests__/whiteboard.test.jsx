@@ -199,5 +199,6 @@ describe('Integrations and Field Links', () => {
     expect(within(moves).getByRole('link', { name: /Open Quick Find/ }).getAttribute('href')).toBe('https://moves.example/u/512');
     expect(within(screen.getByRole('region', { name: 'Motive' })).getByText('No address yet')).toBeTruthy();
     expect(within(screen.getByRole('region', { name: 'Plans & Specs' })).getByRole('link', { name: /Photos & Docs/ }).getAttribute('href')).toBe('/files?t=docs');
+    expect(within(screen.getByRole('region', { name: 'Pre-Trip Inspections' })).getByRole('link', { name: /Open Pre-Trip/ }).getAttribute('href')).toBe('https://pretripqr.netlify.app/');
   });
 });

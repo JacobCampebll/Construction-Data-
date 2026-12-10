@@ -48,8 +48,9 @@ export function FieldLinks() {
       {st.loading ? <Spinner /> : (
         <div className="fl-grid">
           {FIELD_LINKS.map((l) => {
-            const url = safeUrl(links[l.key]);
-            const href = l.unitTemplate ? unitLink(links[l.key], unit) : url;
+            const addr = String(links[l.key] || '').trim() || l.defaultUrl || '';
+            const url = safeUrl(addr);
+            const href = l.unitTemplate ? unitLink(addr, unit) : url;
             return (
               <section key={l.key} className="panel fl-card" aria-label={l.name}>
                 <h2>{l.name}</h2>
