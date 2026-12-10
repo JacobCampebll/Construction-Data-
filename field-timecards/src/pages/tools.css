@@ -282,3 +282,14 @@
 .diary-toggle { display: inline-flex; align-items: baseline; gap: .4rem; border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; min-height: var(--tap); }
 .diary-toggle h2 { margin: 0; font-size: var(--fs-base); font-weight: 700; }
 .diary-panel.closed { padding-top: .35rem; padding-bottom: .35rem; }
+
+/* Legends stay on one line per series (HeavyJob): no wrapping, scroll sideways if needed. */
+.qt-series ul { overflow-x: auto; }
+.qt-series li label { white-space: nowrap; }
+.qt-series li i { flex: none; }
+.qt-series-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.qt-select-links { display: flex; flex-wrap: nowrap; justify-content: flex-end; gap: .8rem; white-space: nowrap; }
+.co-legend { flex-wrap: nowrap; overflow-x: auto; }
+.co-legend-label { white-space: nowrap; }
+.cap-legend, .cap-legend * { white-space: nowrap; }
+.cap-legend { overflow-x: auto; }

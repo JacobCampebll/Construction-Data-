@@ -5,7 +5,7 @@ import { useSession } from '../lib/session.jsx';
 import { loadCard } from '../lib/cards.js';
 import { dailyReportPdf, showPdf } from '../lib/pdf.js';
 import { niceTime, addDays, longDateTime } from '../lib/dates.js';
-import { personName, actorName, byLine } from '../lib/people.js';
+import { actorName, byLine, isRealEmail } from '../lib/people.js';
 import { rememberJob } from '../lib/quantities.js';
 import { Modal, ErrorNote, PdfReady } from '../components/ui.jsx';
 import HoursTab from './card/HoursTab.jsx';
@@ -44,7 +44,8 @@ async function loadRefs(job) {
 // user; a foreman only sees their own row, so the rest fall back to the email's name part.
 const PEOPLE_FIELDS = ['submitted_by', 'approved_by', 'rejected_by', 'created_by', 'super_approved_by', 'pm_approved_by', 'accounting_reviewed_by', 'foreman_email'];
 async function loadNames(card) {
-  const emails = [...new Set(PEOPLE_FIELDS.map((f) => card?.[f]).filter((v) => v && String(v).includes('@')))];
+  // Test and placeholder addresses never become names on the card (see isRealEmail).
+  const emails = [...new Set(PEOPLE_FIELDS.map((f) => card?.[f]).filter((v) => isRealEmail(v)))];
   if (!emails.length) return {};
   const { data } = await db.from('app_user').select('email,display_name').in('email', emails);
   return Object.fromEntries((data || []).filter((u) => u.display_name).map((u) => [u.email, u.display_name]));
@@ -149,6 +150,7 @@ export default function CardEdit() {
   // HeavyJob's More Actions holds Analyze Production; Allen extras follow a divider.
   const moreItems = [
     { key: 'analyze', label: 'Analyze Production', icon: 'chart', to: productionLink(card) },
+    { key: 'notes', label: 'Cost code notes', icon: 'editdoc', onClick: () => setDialog('notes') },
     { key: 'sep', divider: true },
     { key: 'pdf', label: 'Daily report PDF', icon: 'print', onClick: pdf },
     { key: 'copy', label: 'Copy to another day', icon: 'copy', onClick: () => setDialog('copy') },
@@ -206,23 +208,23 @@ export default function CardEdit() {
       <ErrorNote error={err} />
       <PdfReady pdf={pdfOut} onClose={() => setPdfOut(null)} />
 
-      <Section title="Hours & Production" className="tc-grid-panel">
-        <HoursTab {...ctx} />
-        <details className="tc-prod-notes">
-          <summary>Cost code notes and budget progress</summary>
-          <ProductionTab {...ctx} />
-        </details>
-      </Section>
+      {/* HeavyJob: the read-only grid is a bare white sheet under the header; drafts keep a thin heading. */}
+      {editable
+        ? <Section title="Hours & Production" className="tc-grid-panel"><HoursTab {...ctx} /></Section>
+        : <section className="tc-grid-sheet" aria-label="Hours"><HoursTab {...ctx} /></section>}
       <Section title="Materials and Subcontract Items"><MaterialsTab {...ctx} /></Section>
       <Section title="Diary and Photos" collapsible defaultOpen={false}><DiaryTab {...ctx} /></Section>
+      {/* Allen extra. Drafts open it and count what is missing; read-only cards keep it closed and quiet. */}
       <Section
-        title="Sign-off" collapsible defaultOpen={signFlags.no + signFlags.missing > 0}
-        badge={signoffBadge(signFlags) || undefined} className={signFlags.no ? 'attention' : ''}
+        title="Sign-off" collapsible defaultOpen={editable && signFlags.no + signFlags.missing > 0}
+        badge={(editable && signoffBadge(signFlags)) || undefined}
+        summary={!editable && signFlags.missing === 0 && refs.questions.length > 0 && full.emps.length > 0 ? 'All sign-offs answered' : undefined}
+        className={editable && signFlags.no ? 'attention' : ''}
       >
         <SignoffTab {...ctx} />
       </Section>
       <div className="tc-lower-pair">
-        <ActivitySection full={full} names={names} />
+        <ActivitySection full={full} names={names} isOffice={isOffice} />
         <ContactCard card={card} />
       </div>
 
@@ -234,6 +236,11 @@ export default function CardEdit() {
             <button className="btn primary" disabled={busy} onClick={() => act(() => rpc('revise_card', { p_card: card.id }), async () => { setDialog(null); await reload(); })}>Revise</button>
             <button className="btn" onClick={() => setDialog(null)}>Cancel</button>
           </div>
+        </Modal>
+      )}
+      {dialog === 'notes' && (
+        <Modal title="Cost code notes" onClose={() => setDialog(null)} wide>
+          <ProductionTab {...ctx} />
         </Modal>
       )}
       {dialog === 'copy' && <CopyDialog card={card} onClose={() => setDialog(null)} onDone={(newId) => { setDialog(null); nav(`/card/${newId}`); }} />}

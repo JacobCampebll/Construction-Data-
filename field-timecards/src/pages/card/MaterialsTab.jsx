@@ -169,6 +169,27 @@ export default function MaterialsTab({ full, refs, editable, reload, setErr }) {
     try { must(await db.from('card_material').delete().eq('id', m.id)); await reload(); } catch (e) { setErr(friendly(e)); }
   }
 
+  // Read-only: one italic line when there is nothing; otherwise the tables, labelled
+  // only when both kinds are on the card.
+  if (!editable) {
+    const subs = full.subs || [];
+    if (!mats.length && !subs.length) return <p className="tc-empty-row tc-none">No matching records found.</p>;
+    const both = mats.length > 0 && subs.length > 0;
+    const noop = () => {};
+    return (
+      <section className="tc-lines-section">
+        {mats.length > 0 && (<>
+          {both && <h3>Materials</h3>}
+          <LineTable label="Materials" columns={MAT_COLUMNS} rows={mats} editable={false} costCols={costCols} refs={refs} onSave={noop} onRemove={noop} badge={(m) => SOURCE_TAG[m.source]} />
+        </>)}
+        {subs.length > 0 && (<>
+          {both && <h3>Subcontractors</h3>}
+          <LineTable label="Subcontractors" columns={SUB_COLUMNS} rows={subs} editable={false} costCols={costCols} refs={refs} onSave={noop} onRemove={noop} />
+        </>)}
+      </section>
+    );
+  }
+
   return (
     <section className="tc-lines-section">
       {editable && (

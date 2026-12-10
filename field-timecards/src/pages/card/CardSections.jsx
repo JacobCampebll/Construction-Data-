@@ -6,31 +6,36 @@ import { toCsv, download } from '../../lib/csv.js';
 import { useLoad, ErrorNote } from '../../components/ui.jsx';
 import Icon from '../../components/hj/Icon.jsx';
 import { Spinner } from '../../components/hj/Feedback.jsx';
-import { initials, actorName } from '../../lib/people.js';
+import { actorName, isRealEmail } from '../../lib/people.js';
 import { cardTimeline } from '../../lib/timecards.js';
 import HistoryTab from './HistoryTab.jsx';
 
 /*
- * White panel with a plain bold heading (HeavyJob has no icon bars). With
- * `collapsible`, the body is only mounted after the user opens it: a closed
- * section is a white bar with a centered "▾ Click to load".
+ * HeavyJob's section: a plain bold heading on the page background, then a white box.
+ * `actions` sit at the right of the heading line. With `collapsible`, the body is only
+ * mounted once opened: a closed section is a short white box with a centered
+ * "▾ Click to load" (and an optional gray `summary` line).
  * `icon` is accepted for older callers and not drawn.
  */
-export function Section({ title, collapsible = false, defaultOpen = true, actions, badge, children, className = '' }) {
+export function Section({ title, collapsible = false, defaultOpen = true, actions, badge, summary, children, className = '' }) {
   const [open, setOpen] = useState(collapsible ? defaultOpen : true);
+  const closed = collapsible && !open;
   return (
-    <section className={`tc-panel ${className}${collapsible && !open ? ' closed' : ''}`} aria-label={title}>
-      <div className="tc-bar">
-        {collapsible ? (
-          <button type="button" className="tc-bar-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-            <Icon name={open ? 'down' : 'right'} size={11} />{title}
-          </button>
-        ) : <h2 className="tc-bar-title">{title}</h2>}
-        {badge && <span className="tc-bar-badge">{badge}</span>}
-        {collapsible && !open && <button type="button" className="tc-bar-load" onClick={() => setOpen(true)}>▾ Click to load</button>}
-        {actions && <span className="tc-bar-actions">{actions}</span>}
+    <section className={`tc-sec ${className}${closed ? ' closed' : ''}`} aria-label={title}>
+      <div className="tc-sec-head">
+        <h2 className="tc-sec-title">{title}</h2>
+        {badge && <span className="tc-sec-badge">{badge}</span>}
+        {actions && <span className="tc-sec-actions">{actions}</span>}
+        {collapsible && open && (
+          <button type="button" className="hj-link-btn tc-sec-hide" aria-expanded="true" onClick={() => setOpen(false)}>▴ Hide</button>
+        )}
       </div>
-      {open && <div className="tc-panel-body">{children}</div>}
+      {closed ? (
+        <div className="tc-panel tc-panel-closed">
+          <button type="button" className="tc-bar-load" aria-expanded="false" onClick={() => setOpen(true)}>▾ Click to load</button>
+          {summary && <span className="tc-sec-summary">{summary}</span>}
+        </div>
+      ) : <div className="tc-panel"><div className="tc-panel-body">{children}</div></div>}
     </section>
   );
 }
@@ -47,7 +52,7 @@ export function Timeline({ card, names = {} }) {
         <li key={`${e.kind}-${e.at}`}>
           <span className={`hj-status-icon ${ICON_CLASS[e.kind] || ''}`}><Icon name={e.icon} size={13} /></span>
           <span className="tc-tl-body">
-            <span className="tc-tl-text"><b>{e.text}</b>{e.note && <span className="tc-tl-note">: {e.note}</span>}</span>
+            <span className="tc-tl-text"><b>{e.verb || e.text}</b>{e.who && <small className="tc-tl-by"> by {e.who}</small>}{e.note && <span className="tc-tl-note">: {e.note}</span>}</span>
             <span className="tc-tl-time">{longDateTime(e.at)}</span>
           </span>
         </li>
@@ -56,7 +61,7 @@ export function Timeline({ card, names = {} }) {
   );
 }
 
-export function ActivitySection({ full, names = {} }) {
+export function ActivitySection({ full, names = {}, isOffice = false }) {
   const [showAll, setShowAll] = useState(false);
   const [err, setErr] = useState('');
   async function downloadHistory() {
@@ -75,14 +80,17 @@ export function ActivitySection({ full, names = {} }) {
     <Section
       title="Activity"
       icon="refresh"
-      actions={<button type="button" className="hj-link-btn" onClick={downloadHistory}><Icon name="download" size={12} />Download Revision History</button>}
+      actions={<button type="button" className="hj-link-btn" onClick={downloadHistory}>Download Revision History</button>}
     >
       <Timeline card={full.card} names={names} />
       <ErrorNote error={err} />
-      <button type="button" className="hj-link-btn" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
-        <Icon name={showAll ? 'down' : 'right'} size={11} />{showAll ? 'Hide every change' : 'Show every change'}
-      </button>
-      {showAll && <HistoryTab full={full} />}
+      {/* The raw change log is an office tool; foremen see the timeline only. */}
+      {isOffice && (
+        <button type="button" className="hj-link-btn tc-all-changes" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+          <Icon name={showAll ? 'down' : 'right'} size={11} />{showAll ? 'Hide all changes' : 'Show all changes'}
+        </button>
+      )}
+      {isOffice && showAll && <HistoryTab full={full} />}
     </Section>
   );
 }
@@ -101,21 +109,28 @@ async function findForemanEmployee(card) {
   return data?.[0] || null;
 }
 
+// HeavyJob's Contact box: dark people avatar, the name in caps, then Mobile, Phone and
+// E-mail rows. Empty rows show gray placeholders; only a real address becomes a mailto: link.
 export function ContactCard({ card }) {
   const emp = useLoad(() => findForemanEmployee(card), [card.id]);
   const e = emp.data;
   const phones = e?.phone ? String(e.phone).split(/[;,/]+/).map((x) => x.trim()).filter(Boolean) : [];
+  // Setup → Employees has one phone column: the first number is the mobile, any second the phone.
+  const mobile = e?.mobile_phone || phones[0] || '';
+  const phone = e?.mobile_phone ? phones[0] || '' : phones[1] || phones[0] || '';
+  const email = [e?.email, card.foreman_email].find((x) => isRealEmail(x)) || '';
+  const tel = (p) => <a href={`tel:${p.replace(/[^\d+]/g, '')}`}>{p}</a>;
   return (
     <Section title="Contact" icon="phone">
       <div className="tc-contact">
-        <span className="hj-avatar big" aria-hidden="true">{initials(card.foreman_name)}</span>
-        <div>
-          <b>{card.foreman_name}</b>
-          <div className="muted small">Foreman{e?.employee_no ? ` · #${e.employee_no}` : ''}</div>
-          {emp.loading ? <Spinner inline /> : phones.length
-            ? phones.map((p) => <div key={p}><a href={`tel:${p.replace(/[^\d+]/g, '')}`}><Icon name="phone" size={12} /> {p}</a></div>)
-            : <div className="muted small">No phone number in Setup → Employees.</div>}
-          {(e?.email || card.foreman_email) && <div className="small"><a href={`mailto:${e?.email || card.foreman_email}`}>Send email</a></div>}
+        <span className="tc-foreman-avatar tc-contact-avatar" aria-hidden="true"><Icon name="people" size={34} /></span>
+        <div className="tc-contact-lines">
+          <div className="tc-contact-name">{String(card.foreman_name || '').toUpperCase()}</div>
+          {emp.loading ? <Spinner inline /> : (<>
+            <div className="tc-contact-row"><Icon name="mobile" size={14} />{mobile ? tel(mobile) : <span className="tc-ph">[Mobile Phone]</span>}</div>
+            <div className="tc-contact-row"><Icon name="phone" size={14} />{phone ? tel(phone) : <span className="tc-ph">[Phone]</span>}</div>
+            <div className="tc-contact-row"><Icon name="mail" size={14} />{email ? <a href={`mailto:${email}`}>{email}</a> : <span className="tc-ph">[E-mail]</span>}</div>
+          </>)}
         </div>
       </div>
     </Section>

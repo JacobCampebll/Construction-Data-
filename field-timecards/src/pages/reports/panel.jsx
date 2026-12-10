@@ -24,10 +24,14 @@ export function initialReportFilter(search = '', opts = {}, weekStart = 1, today
   const to = iso(p.get('to'));
   if (from || to) Object.assign(date, { preset: 'custom', from: from || date.from, to: to || date.to });
   const job = p.get('job');
-  return {
+  const out = {
     date, jobs: job ? 'custom' : 'all', job: job ? { job_number: job, job_name: '' } : null,
     foremen: 'all', foreman: '', codes: 'all', codeText: '', scope: 'active', ...(opts.value || {}),
   };
+  // ?employee= (the card's Weekly Hours names) narrows a report with an Employees section.
+  const person = (p.get('employee') || '').trim();
+  if (person && 'who' in (opts.value || {})) Object.assign(out, { who: 'custom', whoText: person });
+  return out;
 }
 
 /*
@@ -198,7 +202,9 @@ export function ReportPage({
   const setOpen = (v) => { if (openProp == null) setOpenState(v); onOpenChange?.(v); };
   const list = sections.filter(Boolean);
   return (
-    <div className={`page hj-report-page ${className}`}>
+    // While the filter panel is open the page makes room for it (.hj-filter-open), so the
+    // rightmost report columns stay visible instead of sitting under the panel.
+    <div className={`page hj-report-page ${className}${open && list.length > 0 ? ' hj-filter-open' : ''}`}>
       {list.length > 0 && (
         <FilterPanel
           variant="report" title="Report Filters" sections={list} value={value} onApply={onApply}

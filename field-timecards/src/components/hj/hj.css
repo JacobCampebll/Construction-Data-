@@ -196,6 +196,9 @@ li.has-active > button.hj-nav-item .hj-nav-icon { color: var(--primary); }
   box-shadow: -4px 0 16px rgba(0, 0, 0, .15); transform: translateX(100%); transition: transform .2s ease; visibility: hidden;
 }
 .hj-filter-panel.is-open { transform: none; visibility: visible; }
+/* Reports: make room for the open panel so the right-hand columns are not covered. */
+.hj-report-page { --filter-w: 300px; transition: padding-right .2s ease; }
+@media (min-width: 768px) { .hj-report-page.hj-filter-open { padding-right: calc(var(--filter-w) + 12px); } }
 .hj-filter-panel.report { border: 2px solid var(--accent); }
 @media (min-width: 768px) { .hj-filter-panel { top: calc(var(--topbar-h) + 1px); } }
 .hj-filter-head { display: flex; align-items: center; justify-content: space-between; background: var(--primary); color: #fff; padding: .45rem .7rem; font-weight: 700; font-size: var(--fs-grid); }

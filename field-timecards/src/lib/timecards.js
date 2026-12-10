@@ -1,6 +1,6 @@
 // Pure helpers for the Time Cards workspace. No database calls here.
 import { parse, addDays, today as todayFn } from './dates.js';
-import { byLine } from './people.js';
+import { byLine, personName } from './people.js';
 
 const DAY_LONG = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 const DAY_SHORT = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
@@ -178,11 +178,16 @@ export function quantityLabel(col) {
 export function cardTimeline(card, names = {}) {
   if (!card) return [];
   const ev = [];
-  if (card.sent_to_payroll_at) ev.push({ kind: 'sent', icon: 'dollar', text: 'Sent to Payroll', at: card.sent_to_payroll_at });
-  if (card.approved_at && card.approved_by) ev.push({ kind: 'approved', icon: 'check', text: byLine('Approved', card.approved_by, names), at: card.approved_at });
-  if (card.rejected_at && card.rejected_by) ev.push({ kind: 'rejected', icon: 'x', text: byLine('Rejected', card.rejected_by, names), at: card.rejected_at, note: card.reject_reason || '' });
-  if (card.submitted_at && card.submitted_by) ev.push({ kind: 'submitted', icon: 'plane', text: byLine('Submitted', card.submitted_by, names), at: card.submitted_at });
-  if (card.created_at) ev.push({ kind: 'created', icon: 'plus', text: byLine('Created', card.created_by, names), at: card.created_at });
+  // verb + who let the timeline print "<b>Approved</b> <small>by Name</small>"; text is the whole line.
+  const add = (kind, icon, verb, who, at, extra = {}) => {
+    const name = who === undefined ? '' : personName(who, names);
+    ev.push({ kind, icon, verb, who: name, text: who === undefined ? verb : byLine(verb, who, names), at, ...extra });
+  };
+  if (card.sent_to_payroll_at) add('sent', 'dollar', 'Sent to Payroll', undefined, card.sent_to_payroll_at);
+  if (card.approved_at && card.approved_by) add('approved', 'check', 'Approved', card.approved_by, card.approved_at);
+  if (card.rejected_at && card.rejected_by) add('rejected', 'x', 'Rejected', card.rejected_by, card.rejected_at, { note: card.reject_reason || '' });
+  if (card.submitted_at && card.submitted_by) add('submitted', 'plane', 'Submitted', card.submitted_by, card.submitted_at);
+  if (card.created_at) add('created', 'plus', 'Created', card.created_by, card.created_at);
   return ev.sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 
@@ -260,4 +265,35 @@ export function copyRowLabel(c) {
   const x = parse(c.work_date);
   const day = DAY_SHORT[x.getUTCDay()];
   return `${day[0]}${day.slice(1).toLowerCase()}, ${MONTH_SHORT[x.getUTCMonth()]} ${x.getUTCDate()} · ${c.job_number}: ${c.job_name || ''}`.trim();
+}
+
+// Weekly Hours modal: "YESTERDAY" / "TODAY" / "TUESDAY" over the card day's columns.
+export function weeklyDayLabel(d, today = todayFn()) {
+  return d ? dayWord(d, today, DAY_LONG) : '';
+}
+
+// "WEEK OF 12/06" for the pay week starting on `weekStartDate`.
+export function weekOfLabel(weekStartDate) {
+  const x = parse(weekStartDate);
+  return `WEEK OF ${String(x.getUTCMonth() + 1).padStart(2, '0')}/${String(x.getUTCDate()).padStart(2, '0')}`;
+}
+
+/*
+ * One Weekly Hours row: this card's hours split into Worked (cost codes) and Other
+ * (hour codes such as Weather or PTO), and the pay week's split with this card included.
+ * `prior` is { worked, other } from the person's or machine's other cards that week.
+ */
+export function weeklyRow(day = {}, prior = {}) {
+  const dayWorked = Number(day.worked || 0);
+  const dayOther = Number(day.other || 0);
+  const weekWorked = Number(prior.worked || 0) + dayWorked;
+  const weekOther = Number(prior.other || 0) + dayOther;
+  return { dayWorked, dayOther, weekWorked, weekOther, total: weekWorked + weekOther };
+}
+
+export const WEEKLY_FIELDS = ['dayWorked', 'dayOther', 'weekWorked', 'weekOther', 'total'];
+
+// The bold Total row: each numeric column summed.
+export function weeklyTotals(rows = []) {
+  return Object.fromEntries(WEEKLY_FIELDS.map((k) => [k, rows.reduce((s, r) => s + Number(r[k] || 0), 0)]));
 }

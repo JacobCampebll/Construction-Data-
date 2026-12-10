@@ -6,41 +6,36 @@ import { useSession } from '../../lib/session.jsx';
 import { hrs } from '../../lib/csv.js';
 import { Modal, ErrorNote } from '../../components/ui.jsx';
 import Icon from '../../components/hj/Icon.jsx';
-import { interleaveRows, columnBadges, quantityLabel, gridStep } from '../../lib/timecards.js';
+import { interleaveRows, columnBadges, quantityLabel, gridStep, weeklyRow } from '../../lib/timecards.js';
+import { reportPath } from '../../lib/reportList.js';
+import WeeklyHoursModal from './WeeklyHoursModal.jsx';
 
-// Hours & Production grid: foreman block, job bar over the cost code columns,
-// employees with their equipment underneath, Start/End and Total columns, and a
-// production quantity footer under each cost code.
+// Hours grid as HeavyJob draws it: foreman block, black job bar over the cost code
+// columns, employees with their equipment underneath, gray Start/End and Total
+// columns. Read-only cards show plain numbers; drafts get borderless inputs in the
+// same cells, add links under the rows and a production quantity footer.
 export default function HoursTab({ full, refs, editable, reload, reloadHeader, setErr }) {
   const { card, cols, emps, eqs } = full;
-  const { weekStart, isOffice } = useSession();
+  const { weekStart } = useSession();
   const [hm, setHm] = useState(() => hoursMap(full.hours));
   const [week, setWeek] = useState({});
   const [adding, setAdding] = useState(null);
-  const [weekly, setWeekly] = useState(false);
+  const [weeklyOpen, setWeeklyOpen] = useState(false);
   const [shiftOpen, setShiftOpen] = useState(false);
 
   useEffect(() => setHm(hoursMap(full.hours)), [full.hours]);
-  const weeklyRef = useRef();
-  useEffect(() => {
-    if (!weekly) return undefined;
-    const close = (e) => { if (weeklyRef.current && !weeklyRef.current.contains(e.target)) setWeekly(false); };
-    const esc = (e) => e.key === 'Escape' && setWeekly(false);
-    document.addEventListener('mousedown', close);
-    document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
-  }, [weekly]);
 
-  // hours on this person / machine from other cards in the same pay week
+  const ws = weekStartOf(card.work_date, weekStart);
+  // Hours on this person / machine from other cards in the same pay week, split into
+  // Worked (cost codes) and Other (hour codes) by v_hours_detail.is_hour_code.
   useEffect(() => {
-    const ws = weekStartOf(card.work_date, weekStart);
     const empIds = emps.map((e) => e.employee_id);
     const eqIds = eqs.map((q) => q.equipment_id);
     if (!empIds.length && !eqIds.length) { setWeek({}); return; }
     const ors = [];
     if (empIds.length) ors.push(`employee_id.in.(${empIds.join(',')})`);
     if (eqIds.length) ors.push(`equipment_id.in.(${eqIds.join(',')})`);
-    db.from('v_hours_detail').select('employee_id,equipment_id,hours')
+    db.from('v_hours_detail').select('employee_id,equipment_id,hours,is_hour_code')
       .gte('work_date', ws).lte('work_date', addDays(ws, 6))
       .neq('card_id', card.id).neq('status', 'rejected')
       .or(ors.join(','))
@@ -48,18 +43,25 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
         const w = {};
         for (const r of data || []) {
           const k = r.employee_id ? `e:${r.employee_id}` : `q:${r.equipment_id}`;
-          w[k] = (w[k] || 0) + Number(r.hours);
+          const cur = w[k] || (w[k] = { worked: 0, other: 0 });
+          cur[r.is_hour_code ? 'other' : 'worked'] += Number(r.hours);
         }
         setWeek(w);
       });
-  }, [card.id, card.work_date, weekStart, emps.length, eqs.length]);
+  }, [card.id, ws, emps.length, eqs.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pc = useMemo(() => Object.fromEntries(refs.payClasses.map((p) => [p.id, p])), [refs.payClasses]);
   const defaultOp = useMemo(() => Object.fromEntries((refs.equipment || []).filter((x) => x.default_operator_id).map((x) => [x.id, x.default_operator_id])), [refs.equipment]);
-  const rows = useMemo(() => interleaveRows(emps, eqs, defaultOp), [emps, eqs, defaultOp]);
+  // HeavyJob has no "Unassigned Equipment" divider; drafts keep it to show where a machine goes.
+  const rows = useMemo(() => interleaveRows(emps, eqs, defaultOp).filter((r) => editable || r.type !== 'group'), [emps, eqs, defaultOp, editable]);
   const val = (colId, kind, rowId) => Number(hm[hourKey(colId, kind, rowId)]?.hours || 0);
   const rowTotal = (kind, rowId) => cols.reduce((s, c) => s + val(c.id, kind, rowId), 0);
   const colTotal = (colId, kind, list) => list.reduce((s, r) => s + val(colId, kind, r.id), 0);
+  const daySplit = (kind, rowId) => cols.reduce((s, c) => {
+    s[c.hour_code_id ? 'other' : 'worked'] += val(c.id, kind, rowId);
+    return s;
+  }, { worked: 0, other: 0 });
+  const weekSum = (k) => (week[k]?.worked || 0) + (week[k]?.other || 0);
 
   async function saveCell(col, kind, row, raw) {
     const k = hourKey(col.id, kind, row.id);
@@ -119,15 +121,19 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
 
   const cell = (col, kind, row) => {
     const cur = hm[hourKey(col.id, kind, row.id)];
+    // Read-only: the number as text, 0 when empty (HeavyJob prints 0 in every cell).
+    if (!editable) {
+      const h = Number(cur?.hours || 0);
+      return <td key={col.id} className="cell tc-hrs"><b>{hrs(h) || '0'}</b></td>;
+    }
     return (
-      <td key={col.id} className="cell">
+      <td key={col.id} className="cell tc-hrs">
         <input
           key={`${cur?.id || 'n'}:${cur?.hours ?? ''}`}
           className="hours-in"
           type="text"
           inputMode="decimal"
           defaultValue={hrs(cur?.hours)}
-          disabled={!editable}
           data-col={col.id}
           aria-label={`${col.code} hours for ${kind === 'e' ? empName(row.employee) : row.equipment?.equipment_no || 'equipment'}`}
           onFocus={(e) => e.target.select()}
@@ -138,19 +144,21 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
     );
   };
 
-  // HeavyJob: bold day hours with the pay-week hours under them, as plain text.
+  // Bold day hours; for people, the pay-week hours in a white pill underneath (red over 40).
+  // Equipment shows the day only.
   const totalCell = (day, wk) => (
     <td className="tc-total-col">
-      <div className={`tc-tot ${wk > 40 ? 'over' : ''}`} title="Day total, then pay week total">
-        <b>{hrs(day) || '0'}</b><span>{hrs(wk) || '0'}</span>
+      <div className={`tc-tot ${wk != null && wk > 40 ? 'over' : ''}`} title={wk == null ? 'Day total' : 'Day total, then pay week total'}>
+        <b>{hrs(day) || '0'}</b>{wk != null && <span className="tc-wk-pill">{hrs(wk) || '0'}</span>}
       </div>
     </td>
   );
-  const startEnd = <td className="tc-se-col" title="Start and end times are not recorded on cards yet" />;
+  const startEnd = <td className="tc-se-col" />;
+  const addCol = editable ? <td className="tc-addcol" aria-hidden="true" /> : null;
 
   const empRow = (e) => {
     const day = rowTotal('e', e.id);
-    const wk = (week[`e:${e.employee_id}`] || 0) + day;
+    const wk = weekSum(`e:${e.employee_id}`) + day;
     const cls = pc[e.pay_class_id];
     return (
       <tr key={`e:${e.id}`} className="tc-emp-row">
@@ -167,19 +175,20 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
               {refs.payClasses.map((p) => <option key={p.id} value={p.id}>{p.code}{p.description ? ` · ${p.description}` : ''}</option>)}
             </select>
           </>) : (
-            // HeavyJob's employee cell: icon, then number (bold) / name / pay class / class description.
+            // HeavyJob's employee cell: icon + bold number, name, pay class code, class description.
             <div className="tc-person">
-              <Icon name="user" size={16} className="tc-row-icon" />
-              <div className="tc-person-lines">
+              <div className="tc-person-top">
+                <Icon name="user" size={13} className="tc-row-icon" />
                 {e.employee?.employee_no && <b className="tc-person-no">{e.employee.employee_no}</b>}
-                <span className="tc-person-name">{empName(e.employee)}</span>
-                {cls && <span className="tc-person-class">{cls.code}</span>}
-                {cls?.description && <span className="tc-person-desc">{cls.description}</span>}
               </div>
+              <span className="tc-person-name">{empName(e.employee)}</span>
+              {cls && <span className="tc-person-class">{cls.code}</span>}
+              {cls?.description && <span className="tc-person-desc" title={cls.description}>{cls.description}</span>}
             </div>
           )}
         </th>
         {cols.map((c) => cell(c, 'e', e))}
+        {addCol}
         {startEnd}
         {totalCell(day, wk)}
       </tr>
@@ -188,53 +197,67 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
 
   const eqRow = (q, linked) => {
     const day = rowTotal('q', q.id);
-    const wk = (week[`q:${q.equipment_id}`] || 0) + day;
     const crew = emps.map((e) => e.employee).filter(Boolean);
     if (q.operator && !crew.some((x) => x.id === q.operator.id)) crew.push(q.operator);
     return (
       <tr key={`q:${q.id}`} className={`tc-eq-row ${linked ? 'linked' : 'unassigned'}`}>
         <th className="sticky rowhead">
-          <div className="rowname">
+          {/* Unit id (bold bronze) over its description; the row's position says who runs it. */}
+          <div className="tc-eq-cell">
             {linked && <span className="tc-eq-elbow" aria-hidden="true">└</span>}
             <Icon name="equipment" size={13} className="tc-row-icon" />
-            <span className="tc-empno">{q.equipment?.equipment_no}</span>
-            <span className="tc-row-sep" aria-hidden="true">/</span>
-            <span className="tc-row-label">{q.equipment?.description}</span>
+            <div className="tc-eq-lines">
+              <b className="tc-eq-no">{q.equipment?.equipment_no}</b>
+              <span className="tc-eq-desc" title={q.equipment?.description || ''}>{q.equipment?.description}</span>
+            </div>
             {editable && <button className="x" title="Remove from card" onClick={() => confirm('Remove this equipment from the card?') && run(db.from('card_equipment').delete().eq('id', q.id))}>×</button>}
           </div>
-          {editable ? (
+          {editable && (
             <select className="mini" aria-label={`Operator for ${q.equipment?.equipment_no || 'equipment'}`} value={q.operator_employee_id || ''} onChange={(ev) => run(db.from('card_equipment').update({ operator_employee_id: ev.target.value || null }).eq('id', q.id))}>
               <option value="">(no operator)</option>
               {crew.map((x) => <option key={x.id} value={x.id}>{empName(x)}</option>)}
             </select>
-          ) : <div className="tc-role">{q.operator ? `Operator: ${empName(q.operator)}` : ''}</div>}
+          )}
         </th>
         {cols.map((c) => cell(c, 'q', q))}
+        {addCol}
         {startEnd}
-        {totalCell(day, wk)}
+        {totalCell(day, null)}
       </tr>
     );
   };
 
   const empTotal = emps.reduce((s, e) => s + rowTotal('e', e.id), 0);
   const eqTotal = eqs.reduce((s, q) => s + rowTotal('q', q.id), 0);
-  const weekRows = [
-    ...emps.map((e) => ({ k: `e${e.id}`, name: empName(e.employee), wk: (week[`e:${e.employee_id}`] || 0) + rowTotal('e', e.id) })),
-    ...eqs.map((q) => ({ k: `q${q.id}`, name: `${q.equipment?.equipment_no || ''} ${q.equipment?.description || ''}`.trim(), wk: (week[`q:${q.equipment_id}`] || 0) + rowTotal('q', q.id) })),
-  ];
+  const empLink = (e) => (e.employee?.employee_no
+    ? `${reportPath('employee-detail')}?employee=${encodeURIComponent(e.employee.employee_no)}&from=${ws}&to=${addDays(ws, 6)}`
+    : null);
+  const weeklyRows = () => ({
+    employees: emps.map((e) => ({
+      key: `e${e.id}`, name: empName(e.employee), href: empLink(e),
+      ...weeklyRow(daySplit('e', e.id), week[`e:${e.employee_id}`]),
+    })),
+    // Equipment carries no Other: all of a machine's hours count as worked.
+    equipment: eqs.map((q) => ({
+      key: `q${q.id}`, name: `${q.equipment?.equipment_no || ''} ${q.equipment?.description || ''}`.trim(),
+      ...weeklyRow({ worked: rowTotal('q', q.id) }, { worked: weekSum(`q:${q.equipment_id}`) }),
+    })),
+  });
+
+  const addLink = (what, label) => (
+    <button type="button" className="hj-link-btn tc-add-link" onClick={() => setAdding(what)}>
+      <Icon name="pluscircle" size={13} />{label}
+    </button>
+  );
+  const span = cols.length + 3 + (editable ? 1 : 0);
 
   return (
     <div className="tc-grid-wrap tc-sheet">
-      {editable && (
-        <div className="actions compact tc-grid-actions">
-          <button className="btn small" onClick={() => setAdding('col')}>+ Cost code</button>
-          <button className="btn small" onClick={() => setAdding('emp')}>+ Employee</button>
-          <button className="btn small" onClick={() => setAdding('eq')}>+ Equipment</button>
-        </div>
-      )}
-
       {cols.length === 0 ? (
-        <p className="muted tc-pad">Add a cost code (or an hour code like Weather or PTO) to start entering hours.</p>
+        <div className="tc-pad">
+          <p className="muted">Add a cost code (or an hour code like Weather or PTO) to start entering hours.</p>
+          {editable && <div className="tc-add-links">{addLink('col', 'Add Cost Code')}{addLink('emp', 'Add Employee')}{addLink('eq', 'Add Equipment')}</div>}
+        </div>
       ) : (
         <div className="grid-scroll">
           <table className="hours-grid tc-grid" ref={tableRef}>
@@ -249,24 +272,18 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
                       : <span className="tc-shift-link static"><Icon name="timecard" size={12} />Shift {card.shift}</span>}
                   </div>
                 </th>
-                <th colSpan={cols.length} className="tc-jobbar">{card.job_number}: {(card.job_name || '').toUpperCase()}</th>
+                <th colSpan={cols.length} className="tc-jobbar" title={`${card.job_number}: ${card.job_name || ''}`}>
+                  <span className="tc-jobbar-text">{card.job_number}: {(card.job_name || '').toUpperCase()}</span>
+                </th>
+                {editable && (
+                  <th className="tc-addcol tc-addcol-head" rowSpan={2}>{addLink('col', 'Add Cost Code')}</th>
+                )}
                 <th className="tc-se-col tc-se-head" rowSpan={2}>Start/End</th>
                 <th className="tc-total-col tc-total-head" rowSpan={2}>
                   <span>Total</span>
-                  <div className="hj-pop" ref={weeklyRef}>
-                    <button type="button" className="tc-weekly-btn" aria-expanded={weekly} onClick={() => setWeekly((w) => !w)} title={isOffice ? 'Pay week, all cards' : 'Pay week, your cards'}>Weekly Hours</button>
-                    {weekly && (
-                      <div className="hj-menu tc-weekly-pop" role="dialog" aria-label="Weekly hours">
-                        <div className="hj-menu-title">Weekly Hours</div>
-                        <table className="data small">
-                          <tbody>
-                            {weekRows.map((r) => <tr key={r.k}><td>{r.name}</td><td className={`num ${r.wk > 40 ? 'over' : ''}`}>{hrs(r.wk) || '0'}</td></tr>)}
-                          </tbody>
-                        </table>
-                        <p className="muted small">Pay week through this card. Over 40 shows in red.</p>
-                      </div>
-                    )}
-                  </div>
+                  <button type="button" className="tc-weekly-btn" onClick={() => setWeeklyOpen(true)}>
+                    <Icon name="search" size={12} />Weekly Hours
+                  </button>
                 </th>
               </tr>
               <tr className="tc-code-row">
@@ -274,38 +291,49 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
                   const badges = columnBadges(c, full.mats, full.subs);
                   return (
                     <th key={c.id} className={c.hour_code_id ? 'hourcode' : c.change_order_id ? 'co-col' : ''} title={c.description || ''}>
-                      {c.change_order_id && <div className="co-badge">{coLabel(refs, c.change_order_id)}</div>}
-                      <div className="col-code">{c.code}</div>
-                      <div className="col-desc">{c.description}</div>
-                      {!c.hour_code_id && quantityLabel(c) && <div className="tc-col-qty">{quantityLabel(c)}</div>}
-                      {badges.length > 0 && (
-                        <div className="tc-badges">
-                          {badges.map((b) => <span key={b} className={`tc-badge b-${b}`} title={b === 'N' ? 'Has notes' : 'Has materials or subs'}>{b}</span>)}
-                        </div>
-                      )}
-                      {editable && <button className="x" title="Remove column" onClick={() => confirm(`Remove ${c.code} and its hours from this card?`) && run(db.from('card_cost_code').delete().eq('id', c.id))}>×</button>}
+                      <div className="tc-col-head">
+                        {c.change_order_id && <div className="co-badge">{coLabel(refs, c.change_order_id)}</div>}
+                        <div className="col-code">{c.code}</div>
+                        <div className="col-desc">{c.description}</div>
+                        {badges.length > 0 && (
+                          <div className="tc-badges">
+                            {badges.map((b) => <span key={b} className={`tc-badge b-${b}`} title={b === 'N' ? 'Has notes' : 'Has materials or subs'}>{b}</span>)}
+                          </div>
+                        )}
+                        {editable && <button className="x" title="Remove column" onClick={() => confirm(`Remove ${c.code} and its hours from this card?`) && run(db.from('card_cost_code').delete().eq('id', c.id))}>×</button>}
+                      </div>
+                      {!editable && <div className="tc-col-qtybar">{(!c.hour_code_id && quantityLabel(c)) || ' '}</div>}
                     </th>
                   );
                 })}
               </tr>
             </thead>
             <tbody>
-              {emps.length === 0 && eqs.length === 0 && <tr><td className="sticky muted" colSpan={cols.length + 3}>No employees yet.</td></tr>}
+              {emps.length === 0 && eqs.length === 0 && <tr><td className="sticky muted" colSpan={span}>No employees yet.</td></tr>}
               {rows.map((r) => (r.type === 'emp' ? empRow(r.row)
                 : r.type === 'eq' ? eqRow(r.row, r.linked)
-                  : <tr key={r.key} className="tc-group-row"><th className="sticky" colSpan={1}>{r.label}</th><td colSpan={cols.length + 2} /></tr>))}
-              {emps.length > 0 && (
+                  : <tr key={r.key} className="tc-group-row"><th className="sticky" colSpan={1}>{r.label}</th><td colSpan={span - 1} /></tr>))}
+              {editable && (
+                <tr className="tc-add-row">
+                  <th className="sticky">
+                    <div className="tc-add-links">{addLink('emp', 'Add Employee')}{addLink('eq', 'Add Equipment')}</div>
+                  </th>
+                  <td colSpan={span - 1} />
+                </tr>
+              )}
+              {/* Labor / Equipment subtotals help while typing; HeavyJob's read-only card has none. */}
+              {editable && emps.length > 0 && (
                 <tr className="subtotal">
                   <th className="sticky">Labor</th>
                   {cols.map((c) => <td key={c.id}>{hrs(colTotal(c.id, 'e', emps))}</td>)}
-                  <td className="tc-se-col" /><td className="tot">{hrs(empTotal) || '0'}</td>
+                  {addCol}<td className="tc-se-col" /><td className="tot">{hrs(empTotal) || '0'}</td>
                 </tr>
               )}
-              {eqs.length > 0 && (
+              {editable && eqs.length > 0 && (
                 <tr className="subtotal">
                   <th className="sticky">Equipment</th>
                   {cols.map((c) => <td key={c.id}>{hrs(colTotal(c.id, 'q', eqs))}</td>)}
-                  <td className="tc-se-col" /><td className="tot">{hrs(eqTotal) || '0'}</td>
+                  {addCol}<td className="tc-se-col" /><td className="tot">{hrs(eqTotal) || '0'}</td>
                 </tr>
               )}
             </tbody>
@@ -323,7 +351,7 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
                     )}
                   </td>
                 ))}
-                <td className="tc-se-col" /><td />
+                {addCol}<td className="tc-se-col" /><td />
               </tr>
             </tfoot>
             )}
@@ -331,6 +359,7 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
         </div>
       )}
 
+      {weeklyOpen && <WeeklyHoursModal workDate={card.work_date} weekStartDate={ws} rows={weeklyRows()} onClose={() => setWeeklyOpen(false)} />}
       {adding === 'col' && <AddColumn full={full} refs={refs} onClose={() => setAdding(null)} onAdded={reload} />}
       {adding === 'emp' && <AddEmployee full={full} refs={refs} onClose={() => setAdding(null)} onAdded={reload} />}
       {adding === 'eq' && <AddEquipment full={full} refs={refs} onClose={() => setAdding(null)} onAdded={reload} />}
