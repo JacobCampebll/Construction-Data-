@@ -315,3 +315,82 @@ tr.selected td { background: var(--primary-tint); }
 @media print {
   .hj-pa-tools, .hj-back-link, .hj-history-form { display: none !important; }
 }
+
+/* ---- Pass 3: Daily, Weekly, Detail, Signatures, Materials/Subs (palette tokens and grays only) ---- */
+/* D5: the Print tab's options panel, beside the green tab. */
+.hj-print-panel {
+  position: fixed; right: 34px; top: calc(40% + 46px); z-index: 46; width: min(240px, 100vw - 44px);
+  background: #fff; border: 2px solid var(--avatar); border-radius: var(--radius) 0 var(--radius) var(--radius);
+  box-shadow: -2px 2px 8px rgba(0, 0, 0, .2); font-size: var(--fs-grid);
+}
+.hj-print-panel .hj-section-bar { background: #dddddd; color: #444; font-size: 9px; font-weight: 700; text-transform: uppercase; display: flex; gap: .35rem; align-items: center; padding: .3rem .5rem; }
+.hj-print-body { display: flex; flex-direction: column; gap: .35rem; padding: .5rem .6rem; }
+.hj-print-panel .hj-filter-foot { display: flex; gap: .4rem; justify-content: center; padding: .45rem; background: #f0f0f0; }
+.hj-print-panel .hj-btn.run { background: var(--action); border-color: var(--action); color: #fff; }
+
+/* D1: Daily OPTIONS tree. */
+.hj-daily-options { display: flex; flex-direction: column; gap: .25rem; }
+.hj-daily-options .hj-subfield { display: flex; flex-direction: column; gap: .2rem; margin-top: .3rem; }
+.hj-daily-options .hj-sublabel { font-size: var(--fs-label); font-weight: 700; color: var(--muted); }
+.hj-indent { margin-left: 1.3rem; }
+.hj-image-size { display: flex; flex-direction: row; align-items: center; gap: .4rem; font-size: var(--fs-small); }
+.hj-image-size select { width: auto; min-width: 7rem; }
+
+/* D4, D6: one block per job; section headers with the foreman on the right. */
+.hj-daily-job { margin-bottom: 1.4rem; }
+.hj-daily-title h2 { font-size: 24px; font-weight: 400; color: var(--ink-strong); margin: 0; }
+.hj-daily-date { font-size: var(--fs-grid); color: var(--ink); margin: .2rem 0 .4rem; }
+.hj-daily-strip { display: flex; flex-wrap: wrap; gap: .4rem 1rem; padding: .3rem .5rem; margin-bottom: .5rem; background: var(--primary-tint); border-radius: var(--radius-sm); font-size: var(--fs-small); }
+.hj-daily-cardref { display: inline-flex; align-items: center; gap: .45rem; }
+.hj-daily-cardref .check { display: inline-flex; flex-direction: row; align-items: center; gap: .25rem; margin: 0; }
+.hj-daily-cardref .check input { width: auto; }
+.hj-daily-sec-head { display: flex; justify-content: space-between; align-items: baseline; gap: .8rem; border-bottom: 1px solid var(--line); padding: .25rem 0; margin-bottom: .35rem; }
+.hj-daily-sec-title { display: inline-flex; align-items: center; gap: .35rem; font-weight: 700; color: var(--ink-strong); }
+.hj-daily-sec-title .hj-icon { color: var(--primary); }
+.hj-daily-foreman { font-size: var(--fs-small); color: var(--ink); }
+.hj-no-data { color: var(--muted); font-style: italic; font-size: var(--fs-small); margin: .2rem 0 .4rem; }
+td.hj-no-data { text-align: center; }
+.hj-daily-sched { margin: 0 0 .35rem; }
+.hj-daily-notes { margin: 0; padding-left: 1.1rem; }
+.hj-daily-docs { list-style: none; margin: .3rem 0 0; padding: 0; display: flex; flex-direction: column; gap: .2rem; }
+.hj-daily-docs li { display: flex; align-items: center; gap: .35rem; color: var(--primary); }
+.hj-daily-pics { display: flex; flex-wrap: wrap; gap: .4rem; margin: .3rem 0; }
+.hj-daily-pics img { display: block; object-fit: cover; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.hj-daily-pics.size-thumbnail img { width: 80px; height: 60px; }
+.hj-daily-pics.size-small img { width: 160px; height: 120px; }
+.hj-daily-pics.size-medium img { width: 280px; height: 210px; }
+.hj-daily-pics.size-large img { width: 420px; height: 315px; max-width: 100%; }
+.hj-mse { margin-bottom: .5rem; }
+
+/* E1, E2: the printable weekly sheet. */
+.hj-week-head { position: relative; text-align: center; margin: .2rem 0 .8rem; }
+.hj-week-range { position: absolute; left: 0; top: .3rem; font-size: var(--fs-grid); color: var(--ink); }
+.hj-week-title { font-size: 22px; font-weight: 400; margin: 0; color: var(--ink-strong); }
+.hj-week-sheet { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 1rem; }
+.hj-week-sheet th { font-weight: 700; color: var(--ink-strong); text-align: left; padding: .25rem .4rem; border-bottom: 1px solid var(--ink-strong); vertical-align: bottom; }
+.hj-week-sheet td { padding: .2rem .4rem; border-bottom: 1px solid var(--line-soft); }
+.hj-week-sheet .num { text-align: right; white-space: nowrap; }
+.hj-week-sheet tfoot td { font-weight: 700; border-top: 1px solid var(--ink-strong); border-bottom: 0; }
+.hj-linked-row td:first-child { padding-left: 1.4rem; }
+
+/* G6, G8, G10: Signatures. */
+.hj-multiline { display: flex; flex-direction: column; }
+.hj-match { display: inline-grid; place-items: center; width: 14px; height: 14px; border: 1px solid #9a9a9a; border-radius: 2px; font-size: 11px; line-height: 1; color: var(--primary); }
+.hj-match.on { border-color: var(--primary); }
+.hj-signed { color: var(--primary); font-weight: 600; white-space: nowrap; }
+.hj-question-legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin-top: .8rem; }
+.hj-question-box { border: 1px solid var(--line); border-radius: var(--radius-sm); background: #fff; padding: .45rem .6rem; }
+.hj-question-head { font-size: 9px; font-weight: 700; text-transform: uppercase; color: #444; margin-bottom: .25rem; }
+
+@media (max-width: 767.98px) {
+  .hj-question-legend { grid-template-columns: 1fr; }
+  .hj-week-range { position: static; display: block; text-align: left; }
+  .hj-print-panel { top: auto; bottom: 12px; }
+}
+@media print {
+  .hj-print-panel { display: none !important; }
+  /* D4: a page break between jobs, unless Print Options turned it off. */
+  .hj-daily-job + .hj-daily-job { break-before: page; }
+  .hj-print-nobreaks .hj-daily-job + .hj-daily-job { break-before: auto; }
+  .hj-daily-job { break-inside: auto; }
+}
