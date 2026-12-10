@@ -350,3 +350,41 @@ export function filterMeetings(meetings = [], attendees = [], v = {}, parse) {
     return true;
   });
 }
+
+// ---------------------------------------------------------------------------
+// Quick observations: rating, cause and type ride on a last line of the body
+// ("— Rating 3/5 · Cause: Unsafe Act · Type: Caught In, On, or Between").
+// ---------------------------------------------------------------------------
+export const OBS_CAUSES = ['Unsafe Act', 'Unsafe Condition', 'Equipment', 'Environment', 'Other'];
+export const OBS_TYPES = [
+  'Caught In, On, or Between', 'Struck By', 'Fall', 'Slip, Trip', 'Electrical', 'Traffic / Work Zone', 'PPE',
+  'Housekeeping', 'Lifting / Ergonomic', 'Environmental', 'Near Miss', 'Other',
+];
+const EXTRA = /\n— (Rating \d\/5|Cause: |Type: )[^\n]*$/;
+
+export function observationLine({ rating, cause, type } = {}) {
+  const parts = [];
+  if (rating) parts.push(`Rating ${rating}/5`);
+  if (cause) parts.push(`Cause: ${cause}`);
+  if (type) parts.push(`Type: ${type}`);
+  return parts.length ? `\n— ${parts.join(' · ')}` : '';
+}
+
+// { text, rating, cause, type } from a stored body.
+export function splitObservation(body) {
+  const s = String(body || '');
+  const m = EXTRA.exec(s);
+  if (!m) return { text: s, rating: null, cause: '', type: '' };
+  const line = m[0].slice(3);
+  const out = { text: s.slice(0, m.index), rating: null, cause: '', type: '' };
+  for (const p of line.split(' · ')) {
+    const r = /^Rating (\d)\/5$/.exec(p);
+    if (r) out.rating = Number(r[1]);
+    else if (p.startsWith('Cause: ')) out.cause = p.slice(7);
+    else if (p.startsWith('Type: ')) out.type = p.slice(6);
+  }
+  return out;
+}
+
+// Kind of a quick observation: positive, or hazard (near miss when the type says so).
+export const quickKind = (positive, type) => (positive ? 'positive' : type === 'Near Miss' ? 'near_miss' : 'hazard');

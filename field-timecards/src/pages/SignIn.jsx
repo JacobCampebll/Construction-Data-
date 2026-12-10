@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { db, AUTH_MODE, friendly } from '../lib/supabase.js';
 import { AllenLogo } from '../components/ui.jsx';
 import { APP_TITLE, HEADER_WORD } from '../lib/brand.js';
+import { rememberReturn } from '../lib/returnTo.js';
 
 export default function SignIn() {
   const [email, setEmail] = useState('');
@@ -14,6 +15,7 @@ export default function SignIn() {
   async function sendLink(e) {
     e.preventDefault();
     setBusy(true); setErr('');
+    rememberReturn(window.location);
     const { error } = await db.auth.signInWithOtp({
       email: email.trim().toLowerCase(),
       options: { emailRedirectTo: window.location.origin },
@@ -24,6 +26,7 @@ export default function SignIn() {
 
   async function entra() {
     setErr('');
+    rememberReturn(window.location);
     const { error } = await db.auth.signInWithOAuth({
       provider: 'azure',
       options: { scopes: 'openid email profile', redirectTo: window.location.origin },

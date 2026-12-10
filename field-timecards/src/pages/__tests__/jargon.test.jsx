@@ -94,17 +94,22 @@ describe('plain words for people (P0-07)', () => {
 
 describe('Safety pages say no table, column or setting names, and nothing about AI', () => {
   it('Outstanding Items, Inspections, Dashboard, Meetings, Incidents, Observations', async () => {
+    sess.isAdmin = true;
     data.safety_form_template = [{ id: 't1', kind: 'safety', name: 'Shop Inspection', active: true, version: 1, fields: [{ key: 'fire_ext', label: 'Fire extinguisher charged', type: 'yesno' }] }];
     data.safety_form = [{
       id: 'f1', template_id: 't1', kind: 'safety', status: 'submitted', work_date: '2026-12-09', submitted_by: 'sam@x.com', submitted_at: '2026-12-09T12:00:00Z',
       answers: { fire_ext: 'no', _followups: { fire_ext: { status: 'In Progress', assignees: [{ name: 'Tom Reed' }], comments: [{ by: 'o@x.com', at: '2026-12-09T13:00:00Z', text: 'Ordered' }], updated_at: '2026-12-09T13:00:00Z' } } },
     }];
     data.pre_trip_inspection = [{ id: 'p1', equipment_id: 'q1', work_date: '2026-12-09', inspector: 'tom@x.com', items: { air_brakes: 'defect' }, defects_found: true }];
-    for (const path of ['/safety/outstanding', '/safety/inspections', '/safety/inspections/f1', '/safety/dashboard', '/safety/meetings', '/safety/incidents', '/safety/observations', '/safety/certs']) {
+    for (const path of ['/safety/outstanding', '/safety/inspections', '/safety/inspections/f1', '/safety/dashboard', '/safety/meetings', '/safety/incidents', '/safety/observations', '/safety/certs',
+      '/safety/observations-link', '/safety/observe', '/safety/schedule', '/safety/reports', '/safety/reports/employee-metrics',
+      '/safety/reports/analytics', '/safety/reports/meeting-details', '/safety/setup/alerts']) {
       const { container, unmount } = render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/safety/*" element={<Safety />} /></Routes></MemoryRouter>);
-      await screen.findByRole('heading', { level: 1 });
+      if (path === '/safety/schedule') await screen.findByText(/December 6, 2026/); else await screen.findByRole('heading', { level: 1 });
       await waitFor(() => expect(container.querySelector('.hj-spinner, .spinner')).toBeNull());
       if (path === '/safety/outstanding') await screen.findByText('In Progress');
+      else await new Promise((r) => { setTimeout(r, 30); });
+      expect(container.querySelector('[role="tablist"]')).toBeNull();
       const text = visible(container);
       for (const re of [...JARGON, /_followups/, /safety_form/, /\bsetting\b/]) expect(text).not.toMatch(re);
       expect(text).not.toMatch(/\bAI\b/);

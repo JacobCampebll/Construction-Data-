@@ -13,6 +13,7 @@ import Schedule from './safety/Schedule.jsx';
 import EmployeeMetrics from './safety/reports/EmployeeMetrics.jsx';
 import Analytics from './safety/reports/Analytics.jsx';
 import MeetingDetails from './safety/reports/MeetingDetails.jsx';
+import ReportsHome from './safety/reports/ReportsHome.jsx';
 import SafetyAlerts from './safety/setup/Alerts.jsx';
 import InspectionForms from './safety/setup/Forms.jsx';
 import { CertsPage, SdsPage, BonusPage } from './safety/Allen.jsx';
@@ -51,9 +52,10 @@ export default function Safety() {
       <Route path="observations" element={<Observations me={me} />} />
       <Route path="observations-link" element={<ObservationsLink />} />
       <Route path="observe" element={<QuickObservation />} />
-      <Route path="schedule" element={<Schedule />} />
+      <Route path="schedule" element={<Schedule me={me} />} />
+      <Route path="reports" element={<ReportsHome />} />
       <Route path="reports/:slug" element={<ReportRoute />} />
-      <Route path="setup/alerts" element={me.isAdmin ? <SafetyAlerts /> : <Navigate to={HOME} replace />} />
+      <Route path="setup/alerts" element={me.isAdmin ? <SafetyAlerts me={me} /> : <Navigate to={HOME} replace />} />
       <Route path="setup/forms" element={forms ? <InspectionForms /> : <Navigate to={HOME} replace />} />
       <Route path="certs" element={<CertsPage me={me} />} />
       <Route path="sds" element={<SdsPage me={me} />} />

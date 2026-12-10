@@ -357,3 +357,173 @@ describe('Setup → User Capabilities', () => {
     expect(row).toEqual({ email: 'sam@x.com', capability: 'safety' });
   });
 });
+
+describe('Safety pass 3', () => {
+  it('sends a quick observation with kind, job and time (E3)', async () => {
+    at('/safety/observe?job=226436', <Safety />);
+    const form = await screen.findByRole('form', { name: 'Quick observation' });
+    fireEvent.change(within(form).getByLabelText(/Date/), { target: { value: '2026-12-09' } });
+    fireEvent.change(within(form).getByLabelText(/Time/), { target: { value: '09:30' } });
+    fireEvent.change(within(form).getByLabelText(/Describe what you saw/), { target: { value: 'Worker in the swing radius' } });
+    fireEvent.click(within(form).getByRole('button', { name: /^3 of 5/ }));
+    fireEvent.change(within(form).getByLabelText('Select a type'), { target: { value: 'Near Miss' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Send observation' }));
+    expect(await screen.findByText('Thanks — observation sent')).toBeTruthy();
+    const ins = writes('safety_observation', 'insert');
+    expect(ins).toHaveLength(1);
+    const row = ins[0].ops.find((o) => o[0] === 'insert')[1];
+    expect(row.kind).toBe('near_miss');
+    expect(row.job_number).toBe('226436');
+    expect(row.observed_at).toBe(new Date('2026-12-09T09:30').toISOString());
+    expect(row.body).toMatch(/^Worker in the swing radius\n— Rating 3\/5 · Cause: .+ · Type: Near Miss$/);
+    expect(screen.getByRole('button', { name: 'Send another' })).toBeTruthy();
+  });
+
+  it('shows a positive observation without cause and type, and asks for a job', async () => {
+    at('/safety/observe', <Safety />);
+    const form = await screen.findByRole('form', { name: 'Quick observation' });
+    fireEvent.click(within(form).getByRole('button', { name: 'Positive' }));
+    expect(within(form).queryByLabelText('Select a cause')).toBeNull();
+    fireEvent.click(within(form).getByRole('button', { name: 'Send observation' }));
+    expect(await screen.findByText('Select a job.')).toBeTruthy();
+    expect(writes('safety_observation', 'insert')).toHaveLength(0);
+  });
+
+  it('draws the Observations Web Link QR for the form URL (E1, E2, E6)', async () => {
+    const { container } = at('/safety/observations-link', <Safety />);
+    await screen.findByRole('heading', { name: 'Observations Web Link', level: 1 });
+    const qr = container.querySelector('svg[data-url]');
+    expect(qr.getAttribute('data-url')).toBe(`${window.location.origin}/safety/observe`);
+    expect(screen.getByRole('button', { name: /Print/ })).toBeTruthy();
+    const view = screen.getByRole('link', { name: /View Link/ });
+    expect(view.getAttribute('target')).toBe('_blank');
+    expect(screen.getByRole('button', { name: 'Copy link' })).toBeTruthy();
+    expect(screen.getByText('People sign in with their TACCon account to send an observation.')).toBeTruthy();
+    expect(screen.getByText('Report a Safety Observation')).toBeTruthy();
+  });
+
+  it('puts the 12/8 meeting on Tuesday and moves a week with ▶ (F1–F3)', async () => {
+    const { container } = at('/safety/schedule', <Safety />);
+    expect(await screen.findByText('December 6, 2026 - December 12, 2026')).toBeTruthy();
+    expect(screen.getByText('TUESDAY 12/8')).toBeTruthy();
+    await waitFor(() => expect(container.querySelector('[data-day="2026-12-08"]').textContent).toMatch(/Meeting · 226436/));
+    expect(container.querySelector('[data-day="2026-12-04"]')).toBeNull();
+    expect(container.querySelector('h1')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Next week' }));
+    expect(screen.getByText('December 13, 2026 - December 19, 2026')).toBeTruthy();
+    expect(container.querySelector('[role="tablist"]')).toBeNull();
+  });
+
+  it('opens Add Event; a foreman cannot save yet (F4, F7)', async () => {
+    at('/safety/schedule', <Safety />);
+    fireEvent.click(await screen.findByRole('button', { name: /New Event/ }));
+    expect(await screen.findByText('Add Event')).toBeTruthy();
+    expect(screen.getByText('Only Setup admins can save scheduled events for now.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Save/ }).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Event'), { target: { value: 'inspection' } });
+    expect(screen.getByText(/Form\(s\)/)).toBeTruthy();
+    expect(screen.queryByText('Meeting Type')).toBeNull();
+  });
+
+  it('saves a weekly event to the schedule setting as an admin (F5, F7)', async () => {
+    session.isAdmin = true; session.isOffice = true;
+    data.setting = [];
+    at('/safety/schedule', <Safety />);
+    fireEvent.click(await screen.findByRole('button', { name: /New Event/ }));
+    fireEvent.change(await screen.findByLabelText('Event'), { target: { value: 'meeting_company' } });
+    expect(screen.queryByLabelText('Schedule for')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Repeat' }));
+    fireEvent.change(screen.getByLabelText('Repeats'), { target: { value: 'weekly' } });
+    fireEvent.click(screen.getByLabelText('Mo'));
+    fireEvent.click(screen.getByLabelText(/After/));
+    fireEvent.change(screen.getByLabelText('Occurrences'), { target: { value: '4' } });
+    expect(screen.getByText(/4 dates/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Save/ }));
+    await waitFor(() => expect(writes('setting', 'upsert')).toHaveLength(1));
+    const up = writes('setting', 'upsert')[0].ops.find((o) => o[0] === 'upsert');
+    expect(up[1].key).toBe('safety_schedule_events');
+    expect(up[1].value[0]).toMatchObject({ event: 'meeting_company', targets: [], repeat: { freq: 'weekly', ends: 'after' } });
+    delete data.setting;
+  });
+
+  it('lays out the Employee Metrics Report form (G1, G2)', async () => {
+    at('/safety/reports/employee-metrics', <Safety />);
+    await screen.findByRole('heading', { name: 'Employee Metrics Report', level: 1 });
+    expect(screen.getByText(/Use the/).textContent).toBe('Use the Groups page to set up employee and pay class groups for this report.');
+    expect(screen.getByLabelText('Template').value).toBe('Employee Metrics Default Report');
+    expect(screen.getByDisplayValue('2026-11-01')).toBeTruthy();
+    expect(screen.getByDisplayValue('2026-11-30')).toBeTruthy();
+    for (const t of ['Include inactive employees', 'Include employees without recorded data']) expect(screen.getByText(t)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Run Report/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Template Options/ }));
+    expect(screen.getByRole('menuitem', { name: 'Rename' }).disabled).toBe(true);
+    expect(screen.getByRole('menuitem', { name: 'Delete' }).disabled).toBe(true);
+    expect(screen.getByRole('menuitem', { name: 'Save' }).disabled).toBe(true);
+    expect(screen.getByRole('menuitem', { name: 'Save as…' }).disabled).toBe(false);
+  });
+
+  it('renders every Analytics tab, even with no rows (G5–G8)', async () => {
+    at('/safety/reports/analytics', <Safety />);
+    await screen.findByRole('heading', { name: 'Analytics', level: 1 });
+    for (const tab of ['Near Miss', 'Incidents', 'Observations', 'Inspections']) {
+      fireEvent.click(screen.getByRole('button', { name: tab }));
+      expect(await screen.findByText('Drag a column header here to group by that column')).toBeTruthy();
+    }
+    expect(screen.getByText('Inspection Issues Found')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Print' })).toBeTruthy();
+  });
+
+  it('defaults Meeting Details to This Month (G9) and lists the reports (G10)', async () => {
+    const { unmount } = at('/safety/reports/meeting-details', <Safety />);
+    await screen.findByRole('heading', { name: 'Meeting Details Report', level: 1 });
+    expect(screen.getByLabelText('Template').value).toBe('All Meeting Details');
+    expect(screen.getByDisplayValue('2026-12-01')).toBeTruthy();
+    expect(screen.getByDisplayValue('2026-12-31')).toBeTruthy();
+    unmount();
+    at('/safety/reports', <Safety />);
+    for (const r of ['Employee Metrics Report', 'Analytics', 'Meeting Details Report']) expect(await screen.findByRole('link', { name: r })).toBeTruthy();
+  });
+
+  it('adds an alert recipient to the setting (H1–H3, H6)', async () => {
+    session.isAdmin = true; session.isOffice = true;
+    data.setting = [];
+    at('/safety/setup/alerts', <Safety />);
+    await screen.findByRole('heading', { name: 'Alerts', level: 1 });
+    for (const h of ['First Name', 'Last Name', 'Email', 'Phone', 'Incident Alerts', 'Near Miss Alerts', 'Observation Alerts', 'Inspection Alerts']) {
+      expect(screen.getByRole('columnheader', { name: new RegExp(`^${h}`) })).toBeTruthy();
+    }
+    expect(screen.getByText('Recipients are saved. Automatic alert sending is not set up yet.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /New Recipient/ }));
+    expect(await screen.findByText('Add New Recipient')).toBeTruthy();
+    const save = screen.getByRole('button', { name: /Save/ });
+    expect(save.disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Send Test Alert' }).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('First Name'), { target: { value: 'Dana' } });
+    fireEvent.change(screen.getByLabelText('Last Name'), { target: { value: 'Ross' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'E-mail' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'E-mail' }), { target: { value: 'bad' } });
+    fireEvent.click(save);
+    expect(await screen.findByText('Enter a valid e-mail.')).toBeTruthy();
+    fireEvent.change(screen.getByRole('textbox', { name: 'E-mail' }), { target: { value: 'dana@theallen.com' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(writes('setting', 'upsert')).toHaveLength(1));
+    const up = writes('setting', 'upsert')[0].ops.find((o) => o[0] === 'upsert');
+    expect(up[1].key).toBe('safety_alert_recipients');
+    expect(up[1].value[0]).toMatchObject({ first_name: 'Dana', last_name: 'Ross', email: 'dana@theallen.com', email_on: true, jobs: 'all' });
+    expect(up[2]).toMatchObject({ onConflict: 'key' });
+    delete data.setting;
+  });
+
+  it('suggests employees by first name and fills the phone (H5)', async () => {
+    session.isAdmin = true; session.isOffice = true;
+    data.employee[0].phone = '8592707752';
+    at('/safety/setup/alerts', <Safety />);
+    fireEvent.click(await screen.findByRole('button', { name: /New Recipient/ }));
+    fireEvent.change(await screen.findByLabelText('First Name'), { target: { value: 'To' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Reed, Tom|Tom Reed/ }));
+    expect(screen.getByLabelText('Last Name').value).toBe('Reed');
+    expect(screen.getByRole('textbox', { name: 'Text (SMS)' }).value).toBe('(859) 270-7752');
+    delete data.employee[0].phone;
+  });
+});
+

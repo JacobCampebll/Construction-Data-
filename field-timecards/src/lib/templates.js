@@ -33,6 +33,17 @@ export function deleteTemplate(report, name, storage = local()) {
   return all;
 }
 
+// Rename a saved template. Refused (no change) when the new name is blank or already used.
+export function renameTemplate(report, from, to, storage = local()) {
+  const all = loadTemplates(report, storage);
+  const n = String(to || '').trim();
+  if (!(from in all) || !n || n === from || n in all) return all;
+  const next = {};
+  for (const [k, v] of Object.entries(all)) next[k === from ? n : k] = v;
+  write(report, next, storage);
+  return next;
+}
+
 // A saved "Last 7 Days" stays relative: its dates are worked out again when it is picked.
 export function templateValue(saved, today, weekStart = 1) {
   if (!saved) return saved;
