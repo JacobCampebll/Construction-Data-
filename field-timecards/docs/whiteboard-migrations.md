@@ -1,12 +1,26 @@
-# Pending migrations: NOT APPLIED
+# Grant whiteboard migrations (applied)
 
-These files are drafts waiting for Jake's approval. **None of them has been run against Supabase.** They sit outside `supabase/migrations/` so nothing applies them by accident. Once approved, move them into `supabase/migrations/` and apply them in file order.
+Three migrations, applied on **2026-12-10** to project `knaeexnlyfjgpowihcel` through the Supabase SQL editor, in this order, after approval:
 
-| Order | File | Covers |
+| Order | File (in `supabase/migrations/`) | Covers |
 |---|---|---|
 | 1 | `20261213120000_field_held_setup_items.sql` | Held layout items I4, I7, I11, I16, G5 |
 | 2 | `20261213120100_field_job_setup_workflow.sql` | Capabilities, job setup, daily field, multi-step approvals, alerts, phase groups |
 | 3 | `20261213120200_field_safety.sql` | Safety module (uses `field.has_capability` from file 2) |
+
+Checked after the run: schema `field` has 70 tables, all 27 new ones have RLS enabled and forced, `anon` has no grants on `field`, both guard triggers exist, and the security advisors showed no new issues.
+
+## Do not re-push these (or any tacfield migration)
+
+They ran as plain SQL, so `supabase_migrations.schema_migrations` has no rows for `20261213120000`, `20261213120100` or `20261213120200`. The same is true of every earlier file in `supabase/migrations/`: those were applied through the dashboard / API and are recorded under different timestamps. The project also holds about 300 migrations from Allen's other apps that are not in this repo.
+
+So **do not run `supabase db push` from this repo**: it would try to re-run tacfield's whole history. Apply new tacfield migrations the same way (SQL editor or API, one file at a time, in order). If the CLI is ever needed, first mark the files as already applied, for example:
+
+```bash
+supabase migration repair --status applied 20261213120000 20261213120100 20261213120200
+```
+
+and do the same for the older tacfield files, and check `supabase migration list` shows nothing pending before pushing anything.
 
 All three files:
 
@@ -17,9 +31,7 @@ All three files:
 - Add the usual `touch_updated_at` and `audit` triggers, so changes show up in Activity.
 - Run in one transaction each (`begin … commit`).
 
-They were parsed with the Postgres parser (libpg_query) to check syntax. They have not been executed anywhere.
-
-## Migration Approval Summary
+## What was added
 
 ### New tables (27)
 

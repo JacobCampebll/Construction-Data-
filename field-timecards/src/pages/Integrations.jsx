@@ -119,7 +119,7 @@ function CsvCheck({ item }) {
             ? `looks right: ${res.rows} row${res.rows === 1 ? '' : 's'}${res.blankRequired ? `, ${res.blankRequired} with a blank required value` : ''}.`
             : res.missing.length ? `is missing ${res.missing.join(', ')}.` : 'has no rows.'}
           {res.extra?.length > 0 && <span className="muted"> Ignored columns: {res.extra.join(', ')}.</span>}
-          {res.ok && !item.importTo && <span> Nothing is stored: {item.pendingTable ? `this needs the ${item.pendingTable} table, which is waiting for approval.` : 'there is no table for this data yet.'}</span>}
+          {res.ok && !item.importTo && <span> Nothing is stored: {item.storeIn ? `the ${item.storeIn} table exists, but its import screen is not built yet.` : 'there is no table for this data yet.'}</span>}
         </div>
       )}
     </div>
@@ -162,7 +162,7 @@ export function IntegrationsHub() {
                   <p className="small"><b>Feeds:</b> {i.feeds}</p>
                   <p className="small"><b>Endpoint:</b> {i.endpoint}</p>
                   <p className="small"><b>Credentials needed:</b> {i.credentials}</p>
-                  {i.pendingTable && <p className="small muted">Stored in: {i.pendingTable} (pending migration, not applied).</p>}
+                  {i.storeIn && <p className="small muted">Will be stored in: {i.storeIn} (table is in the database; import screen not built yet).</p>}
                   {i.key === 'motive' && <MotiveNote />}
                   {i.csv && <CsvCheck item={i} />}
                   <label className="small ig-note">Status note (who to ask, ticket number)

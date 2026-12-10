@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { today } from '../../lib/dates.js';
 
 const T = (d) => d; // dates are plain strings
 const state = { changeOrders: null };
@@ -195,8 +196,8 @@ describe('Photos & Docs (E1–E5)', () => {
     { id: 'p3', card_id: 'c2', job_number: '229900', job_name: 'KY 9 Widening', work_date: '2026-12-07', foreman_name: 'Ann Cole', caption: 'Base', url: 'https://x/3.jpg', created_at: '2026-12-07T15:00:00Z' },
   ];
   const docs = [
-    { id: 'd1', job_number: '226436', job_name: 'US 60 Resurfacing', name: 'Plans.pdf', content_type: 'application/pdf', created_at: `${new Date().toISOString().slice(0, 10)}T12:00:00Z`, url: 'https://x/plans.pdf', uploaded_by: 'office@x.com' },
-    { id: 'd2', job_number: '226436', name: 'Notes.docx', content_type: 'application/msword', created_at: `${new Date().toISOString().slice(0, 10)}T12:00:00Z`, url: 'https://x/n.docx' },
+    { id: 'd1', job_number: '226436', job_name: 'US 60 Resurfacing', name: 'Plans.pdf', content_type: 'application/pdf', created_at: `${today()}T12:00:00Z`, url: 'https://x/plans.pdf', uploaded_by: 'office@x.com' },
+    { id: 'd2', job_number: '226436', name: 'Notes.docx', content_type: 'application/msword', created_at: `${today()}T12:00:00Z`, url: 'https://x/n.docx' },
   ];
 
   it('groups photos by card and keeps only PDF documents', () => {

@@ -148,7 +148,7 @@ These work now with hand-loaded or fake data. They need the Viewpoint / HeavyJob
 - **Equipment**, with default operators and rates.
 - **Cost codes per job**, with budget quantity, budget hours and accounting (GL) codes. *Cost code progress* needs these.
 - **Vendors and the materials library.**
-- **Rate sets, safety, job setup, approvals stages, alerts:** drafted in `supabase/pending-migrations/` (not applied; waiting for approval). See its README.
+- **Rate sets, safety, job setup, approval stages, alerts:** tables and columns are in the database (applied 2026-12-10, see [docs/whiteboard-migrations.md](docs/whiteboard-migrations.md)). The screens that use them are the next phase.
 - **Viewpoint payroll import layout:** confirm the columns and set them in Settings.
 - **Microsoft sign-in:** waiting on IT's Entra app registration.
 

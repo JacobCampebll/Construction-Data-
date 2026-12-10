@@ -1,4 +1,5 @@
--- PENDING: NOT APPLIED. Needs Jake's approval before it is run against Supabase.
+-- APPLIED 2026-12-10 on knaeexnlyfjgpowihcel through the SQL editor, in file order, after approval.
+-- Not recorded in supabase_migrations.schema_migrations: do not re-push (see docs/whiteboard-migrations.md).
 --
 -- Field time cards: the five held setup items from the HeavyJob layout work.
 --   I4  Setup Filters                 field.filter_group, field.filter_group_item (new)

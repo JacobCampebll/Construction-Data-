@@ -1,4 +1,5 @@
--- PENDING: NOT APPLIED. Needs Jake's approval before it is run against Supabase.
+-- APPLIED 2026-12-10 on knaeexnlyfjgpowihcel through the SQL editor, in file order, after approval.
+-- Not recorded in supabase_migrations.schema_migrations: do not re-push (see docs/whiteboard-migrations.md).
 -- Run after 20261213120100_field_job_setup_workflow.sql (uses field.has_capability).
 --
 -- Field time cards: safety module from Grant's whiteboard.
