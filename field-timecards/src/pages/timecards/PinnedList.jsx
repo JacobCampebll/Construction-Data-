@@ -5,6 +5,9 @@ import { StatusSteps } from '../../components/hj/StatusIcon.jsx';
 import { Spinner, NothingToDisplay } from '../../components/hj/Feedback.jsx';
 import { groupByDate, STATUS_LINE } from '../../lib/timecards.js';
 
+// Icon before the status words, like HeavyJob's "$ Sent to Payroll".
+const ROW_ICON = { sent_to_payroll: 'dollar', approved: 'check', submitted: 'plane', rejected: 'x' };
+
 /*
  * Pinned "Time Cards" list on the right of the workspace.
  * Presentational: the container passes cards, loading state and handlers.
@@ -41,10 +44,13 @@ export default function PinnedList({
           <span className="tc-sep tc-unpin" aria-hidden="true">|</span>
           <button type="button" className="tc-tool tc-unpin" onClick={onUnpin}><Icon name="unpin" size={12} />Un-Pin</button>
         </>}
+        {isOffice && <>
+          <span className="tc-sep" aria-hidden="true">|</span>
+          <Link to="/cards?view=table" className="tc-tool" title="Approve selected cards or download the list"><Icon name="columns" size={12} />Table</Link>
+        </>}
       </div>
       <div className="tc-list-links">
         <Link to="/new" className="hj-link-btn"><Icon name="plus" size={12} />New Time Card</Link>
-        {isOffice && <Link to="/cards?view=table" className="hj-link-btn" title="Approve selected cards or download the list"><Icon name="columns" size={12} />Table</Link>}
       </div>
       {error && <p className="error small">{String(error)}</p>}
       <div className="tc-list-scroll">
@@ -60,7 +66,9 @@ export default function PinnedList({
                       <StatusSteps status={c.status} />
                     </span>
                     <span className="tc-row-job"><Icon name="jobs" size={12} />{c.job_number} {c.job_name}{c.shift > 1 ? ` · Shift ${c.shift}` : ''}</span>
-                    <span className={`tc-row-status s-text-${c.status}`}>{STATUS_LINE[c.status] || c.status}</span>
+                    <span className={`tc-row-status s-text-${c.status}`}>
+                      {ROW_ICON[c.status] && <Icon name={ROW_ICON[c.status]} size={11} />}{STATUS_LINE[c.status] || c.status}
+                    </span>
                   </Link>
                 </li>
               ))}

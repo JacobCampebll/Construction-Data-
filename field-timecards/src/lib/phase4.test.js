@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { coBucket, coTab, coStatusTotals, CO_LEGEND } from './changeOrders.js';
-import { quantitySeries, quantityDetails, dayRange, isWeekend, shiftRange } from './quantities.js';
-import { feedDays, dayBadge, stepJob, feedByDay, appendDiary } from './digest.js';
+import { quantitySeries, quantityDetails, dayRange, isWeekend, shiftRange, rememberJob, lastJob } from './quantities.js';
+import { feedDays, dayBadge, stepJob, feedByDay, appendDiary, entryMeta } from './digest.js';
 import {
   groupColumns, addFields, addFixed, removeColumn, moveColumn, updateColumn, checkPayrollFormat, withColumns, describeColumn,
   PAYROLL_FIELDS, COST_FIELD_DEFS, COST_GROUPS,
@@ -123,5 +123,26 @@ describe('export to accounting mapping (I17)', () => {
   });
   it('covers every cost export field', () => {
     expect(COST_FIELD_DEFS.every((d) => COST_GROUPS.includes(d.group))).toBe(true);
+  });
+});
+
+describe('digest entry meta (P0-08)', () => {
+  it('splits into parts with plural sign-offs and a No-answer badge', () => {
+    const m = entryMeta({ crew_count: 6, labor_hours: 54, equipment_hours: 22, signoffs_missing: 18, signoffs_no: 1 });
+    expect(m.map((x) => x.text).join(' · ')).toBe("Crew 6 · 54 labor h · 22 equipment h · 1 'No' sign-off answer · 18 sign-offs missing");
+    expect(entryMeta({ signoffs_missing: 1 }).at(-1).text).toBe('1 sign-off missing');
+    expect(entryMeta({ photo_count: 2 }).find((x) => x.photos).text).toBe('2 photos');
+  });
+});
+
+describe('last job (P0-09)', () => {
+  it('remembers the last job in the given storage', () => {
+    const m = new Map();
+    const store = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) };
+    expect(lastJob(store)).toBe('');
+    rememberJob('226436', store);
+    expect(lastJob(store)).toBe('226436');
+    rememberJob('', store);
+    expect(lastJob(store)).toBe('226436');
   });
 });

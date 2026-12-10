@@ -112,7 +112,6 @@ function CsvCheck({ item }) {
         <label className="btn small">Check a CSV<input type="file" accept=".csv,text/csv" hidden aria-label={`Check a CSV for ${item.name}`} onChange={(e) => pick(e.target.files[0])} /></label>
         {item.importTo && <Link className="btn small" to={`/setup/${item.importTo}`}>Import in Setup</Link>}
       </div>
-      <p className="small muted">Needs columns: {item.csv.required.join(', ')}{item.csv.optional.length ? `; optional: ${item.csv.optional.join(', ')}` : ''}.</p>
       {res && (
         <div className={`ig-csv-result ${res.ok ? 'ok' : 'bad'}`} role="status">
           <b>{name}</b>{' '}
@@ -120,7 +119,7 @@ function CsvCheck({ item }) {
             ? `looks right: ${res.rows} row${res.rows === 1 ? '' : 's'}${res.blankRequired ? `, ${res.blankRequired} with a blank required value` : ''}.`
             : res.missing.length ? `is missing ${res.missing.join(', ')}.` : 'has no rows.'}
           {res.extra?.length > 0 && <span className="muted"> Ignored columns: {res.extra.join(', ')}.</span>}
-          {res.ok && !item.importTo && <span> Nothing is stored: {item.storeIn ? `the ${item.storeIn} table exists, but its import screen is not built yet.` : 'there is no table for this data yet.'}</span>}
+          {res.ok && !item.importTo && <span> Nothing is stored yet: the import screen for this data is not built.</span>}
         </div>
       )}
     </div>
@@ -132,10 +131,24 @@ function MotiveNote() {
   if (!r.data) return null;
   const rows = r.data.rows;
   const withId = rows.filter((v) => v.motive_vehicle_id).length;
-  return <p className="small">In the database now: {rows.length ? `${rows.length} fleet vehicles, ${withId} with a Motive vehicle id (public.tw_vehicles, read only).` : r.data.note}</p>;
+  return <p className="small">In Allen's data now: {rows.length ? `${rows.length} fleet vehicles, ${withId} with a Motive vehicle ID.` : r.data.note}</p>;
+}
+
+// Endpoint, credentials and storage notes are for IT, so only admins see them.
+function TechDetails({ item }) {
+  return (
+    <details className="ig-tech">
+      <summary className="small">Technical details (for IT)</summary>
+      <p className="small"><b>Endpoint:</b> {item.endpoint}</p>
+      <p className="small"><b>Credentials needed:</b> {item.credentials}</p>
+      {item.storeIn && <p className="small muted">Will be stored in: {item.storeIn} (table is in the database; import screen not built yet).</p>}
+      {item.csv && <p className="small muted">CSV columns: {item.csv.required.join(', ')}{item.csv.optional.length ? `; optional: ${item.csv.optional.join(', ')}` : ''}.</p>}
+    </details>
+  );
 }
 
 export function IntegrationsHub() {
+  const { isAdmin } = useSession();
   const st = useSetting('integrations');
   const [notes, setNotes] = useState({});
   const saved = st.value || {};
@@ -143,8 +156,8 @@ export function IntegrationsHub() {
   return (
     <section className="ig-hub">
       <p className="small muted">
-        Outside systems for job setup, payroll, safety and equipment. None is connected yet: there are no credentials in TACCon and nothing below shows made-up data.
-        Credentials, when issued, go in Netlify environment variables for a server function, never in the browser. Details: <code>field-timecards/docs/integrations.md</code>.
+        Outside systems for job setup, payroll, safety and equipment. None is connected yet, and nothing below shows made-up data.
+        Use Blank template to see the columns a file needs, and Check a CSV before importing.
       </p>
       <ErrorNote error={st.error} />
       {st.ok && <p className="ok">{st.ok}</p>}
@@ -161,11 +174,9 @@ export function IntegrationsHub() {
                     <span className={`tag ig-status ig-${i.status}`}>{STATUS_TEXT[i.status]}</span>
                   </div>
                   <p className="small"><b>Feeds:</b> {i.feeds}</p>
-                  <p className="small"><b>Endpoint:</b> {i.endpoint}</p>
-                  <p className="small"><b>Credentials needed:</b> {i.credentials}</p>
-                  {i.storeIn && <p className="small muted">Will be stored in: {i.storeIn} (table is in the database; import screen not built yet).</p>}
                   {i.key === 'motive' && <MotiveNote />}
                   {i.csv && <CsvCheck item={i} />}
+                  {isAdmin && <TechDetails item={i} />}
                   <label className="small ig-note">Status note (who to ask, ticket number)
                     <textarea rows={2} value={note} onChange={(e) => setNotes({ ...notes, [i.key]: e.target.value })} />
                   </label>

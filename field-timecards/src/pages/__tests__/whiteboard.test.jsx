@@ -112,9 +112,24 @@ describe('Live Allen data (read only)', () => {
   });
 });
 
+describe('Live Allen data shows no database names (P0-06)', () => {
+  const RAW = /public\.|ils_app|qt_|\bv_[a-z_]+/;
+  for (const tab of ['ils', 'qc', 'po', 'weather']) {
+    it(`${tab} tab`, async () => {
+      const { container } = show(`/live/${tab}?job=226436`, <LiveData />, '/live/:tab');
+      await waitFor(() => expect(container.querySelector('.hj-spinner')).toBeNull());
+      expect(container.textContent).not.toMatch(RAW);
+      const tabs = screen.getAllByRole('tab');
+      expect(tabs.map((t) => t.textContent)).toEqual(['Live ILS', 'Live QC Data', 'Purchase Orders', 'Plant Weather']);
+      expect(tabs.filter((t) => t.getAttribute('aria-selected') === 'true')).toHaveLength(1);
+    });
+  }
+});
+
 describe('General Diary Notes', () => {
   it('opens the Dashboard with the newest diary notes', async () => {
     show('/', <Dashboard />);
+    fireEvent.click(screen.getByRole('button', { name: /Diary notes/ }));
     const panel = await screen.findByRole('region', { name: 'General diary notes' });
     await within(panel).findByText('Paved lane 1, rain at 2 pm');
     expect(within(panel).getByText('Set forms for box culvert')).toBeTruthy();
@@ -168,14 +183,15 @@ describe('Quantities phase grouping', () => {
 });
 
 describe('Integrations and Field Links', () => {
-  it('lists each outside system with status, endpoint and credentials', async () => {
+  it('lists each outside system with status; endpoint and credentials under Technical details', async () => {
     show('/setup/integrations', <IntegrationsHub />);
     const jcjm = screen.getByRole('article', { name: 'Viewpoint Vista: Job master (JCJM)' });
     expect(within(jcjm).getByText('Not connected')).toBeTruthy();
+    expect(within(jcjm).getByText('Technical details (for IT)')).toBeTruthy(); // admin
     expect(within(jcjm).getByText(/JCJM \(job master\)/)).toBeTruthy();
     expect(screen.getByRole('article', { name: 'Microsoft Dynamics 365: Opportunities' }).textContent).toContain('api/data/v9.2/opportunities');
     const motive = screen.getByRole('article', { name: 'Motive (live feed)' });
-    await within(motive).findByText(/2 fleet vehicles, 1 with a Motive vehicle id/);
+    await within(motive).findByText(/2 fleet vehicles, 1 with a Motive vehicle ID/);
     const phases = screen.getByRole('article', { name: /Job cost phases/ });
     expect(within(phases).getByRole('link', { name: 'Import in Setup' }).getAttribute('href')).toBe('/setup/cost-codes');
   });

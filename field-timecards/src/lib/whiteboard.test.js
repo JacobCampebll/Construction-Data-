@@ -25,7 +25,7 @@ describe('Allen read-only sources', () => {
     const r = await readSource(db, 'plant_weather', (q) => q.select('*'));
     expect(r).toEqual({ rows: [], state: 'blocked', note: ACCESS_TEXT.blocked });
     expect(sourceResult(ALLEN_SOURCES.mix_designs, { error: { message: 'The schema must be one of the following: field' } }).note)
-      .toMatch(/"public" schema is not served/);
+      .toMatch(/not shared with TACCon yet/);
   });
 
   it('explains empty results from tables with limited access', () => {

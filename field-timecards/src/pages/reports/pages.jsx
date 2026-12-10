@@ -132,14 +132,14 @@ export function TagPage({ title, mode }) {
     key: 'tag', label: 'Tag', icon: 'code', type: 'custom',
     render: (d, set) => (
       <select aria-label="Tag" value={d.tag || ''} onChange={(e) => set('tag', e.target.value)}>
-        <option value="">Choose a tag…</option>
+        <option value="">All tags</option>
         {(tags.rows || []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
       </select>
     ),
   };
   return (
     <ReportPage
-      title={title} value={v} onApply={setV} banner={<UnitWarning />} defaultOpen={!v.tag}
+      title={title} value={v} onApply={setV} banner={<UnitWarning />} firstVisit={mode === 'cost' ? 'costs-by-tag' : 'quantities-by-tag'}
       sections={[tagSection, sec.date(), sec.jobs(), sec.foremen(foremen), sec.codes()]}
     >
       <ByTag f={toKit(v)} mode={mode} tags={tags.rows} />
@@ -153,7 +153,7 @@ export function SignaturesPage({ title }) {
   const [v, setV] = useReportFilter({ preset: 'last7', value: { who: 'all', include: 'both' } });
   return (
     <ReportPage
-      title={title} value={v} onApply={setV}
+      title={title} value={v} onApply={setV} firstVisit="signatures"
       sections={[
         sec.date(), sec.foremen(foremen),
         sec.people('who', 'Employees', [['all', 'All'], ['active', 'Active'], ['custom', 'Custom']]),
@@ -180,7 +180,7 @@ export function DetailPage({ title, kind }) {
   const f = { ...toKit(v), ...(statuses ? { statuses } : {}) };
   return (
     <ReportPage
-      title={title} value={v} onApply={setV}
+      title={title} value={v} onApply={setV} firstVisit={emp ? 'employee-detail' : 'equipment-detail'}
       sections={[
         sec.date(), sec.jobs(), sec.foremen(foremen),
         emp
@@ -201,7 +201,7 @@ export function MaterialsSubsPage({ title }) {
   const three = [['all', 'All'], ['none', 'None'], ['custom', 'Custom']];
   return (
     <ReportPage
-      title={title} value={v} onApply={setV} banner={<UnitWarning />}
+      title={title} value={v} onApply={setV} banner={<UnitWarning />} firstVisit="materials-and-subs"
       sections={[
         sec.date(), sec.jobs(), sec.foremen(foremen), sec.codes(),
         sec.people('mats', 'Materials', three, { icon: 'file' }),

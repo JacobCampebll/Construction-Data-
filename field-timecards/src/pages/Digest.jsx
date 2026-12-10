@@ -5,7 +5,7 @@ import { useSession } from '../lib/session.jsx';
 import { today, addDays, niceDate } from '../lib/dates.js';
 import { digestPdf, showPdf } from '../lib/pdf.js';
 import { STATUS_TEXT } from '../lib/status.js';
-import { feedDays, dayBadge, stepJob, feedByDay, appendDiary, peopleFor, jobsForPerson, PERSON_ROLES } from '../lib/digest.js';
+import { feedDays, dayBadge, stepJob, feedByDay, appendDiary, peopleFor, jobsForPerson, PERSON_ROLES, entryMeta } from '../lib/digest.js';
 import { Status, ErrorNote, PdfReady, JobPicker, Modal } from '../components/ui.jsx';
 import Icon from '../components/hj/Icon.jsx';
 import { n2, sum } from './reports/kit.jsx';
@@ -212,13 +212,16 @@ export default function Digest() {
       {!data ? !err && <Spinner /> : (
         <>
           {data.missing.length > 0 && (
-            <section className="panel">
-              <h2>Scheduled with no card · {niceDate(start)}</h2>
-              <ul className="list">{data.missing.map((m) => (
-                <li key={m.foreman_key}><div><b>{m.foreman_name}</b> <span className="small muted">{m.superintendent_code} · {m.scheduled_job_numbers?.length ? m.scheduled_job_numbers.join(', ') : m.scheduled_jobs}</span></div>
-                  <Link className="btn small" to={`/new?date=${start}&foreman=${encodeURIComponent(m.foreman_key)}`}>Start card</Link></li>
+            <details className="panel dg-nocard">
+              <summary>Scheduled with no card ({data.missing.length}) <span className="small muted">· {niceDate(start)}</span></summary>
+              <ul className="dg-nocard-list">{data.missing.map((m) => (
+                <li key={m.foreman_key}>
+                  <b>{m.foreman_name}</b>
+                  <span className="small muted">{[m.superintendent_code, m.scheduled_job_numbers?.length ? m.scheduled_job_numbers.join(', ') : m.scheduled_jobs].filter(Boolean).join(' · ')}</span>
+                  <Link className="small" to={`/new?date=${start}&foreman=${encodeURIComponent(m.foreman_key)}`}>Start card</Link>
+                </li>
               ))}</ul>
-            </section>
+            </details>
           )}
           {feedDays(start, days).map((d) => <FeedDay key={d} date={d} now={now} day={byDay[d]} showJob={!jobNo} />)}
           <div className="dg-more no-print">
@@ -275,11 +278,15 @@ export function FeedDay({ date, now, day, showJob = true }) {
               {showJob && <>{c.job_number} <span className="muted">{c.job_name}</span> · </>}
               <Link to={`/card/${c.id}`}>{c.foreman_name}</Link>{c.shift > 1 ? ` (shift ${c.shift})` : ''} <Status value={c.status} />
             </h3>
-            <div className="small muted">
-              Crew {c.crew_count ?? 0} · {n2(c.labor_hours)} labor h · {n2(c.equipment_hours)} equipment h
-              {c.photo_count ? <> · <Link to={`/files?job=${c.job_number}`}>{c.photo_count} photo{c.photo_count === 1 ? '' : 's'}</Link></> : null}
-              {c.signoffs_no > 0 && <span className="tag bad-tag">{c.signoffs_no} sign-off no</span>}
-              {c.signoffs_missing > 0 && <span className="tag warn">{c.signoffs_missing} sign-off missing</span>}
+            <div className="small muted dg-meta">
+              {entryMeta(c, n2).map((m, i) => (
+                <span key={m.key}>
+                  {i > 0 && ' · '}
+                  {m.photos ? <Link to={`/files?job=${c.job_number}`}>{m.text}</Link>
+                    : m.tone ? <span className={`tag ${m.tone === 'bad' ? 'bad-tag' : 'warn'}`}>{m.text}</span>
+                      : m.text}
+                </span>
+              ))}
             </div>
             {c.diary && <p className="dg-diary">{c.diary}</p>}
             {prod.length > 0 && (

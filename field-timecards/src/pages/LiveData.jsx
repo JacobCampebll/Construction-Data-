@@ -4,7 +4,7 @@ import { db } from '../lib/supabase.js';
 import { today, addDays, niceDate, niceTime } from '../lib/dates.js';
 import { useLoad, ErrorNote, JobPicker } from '../components/ui.jsx';
 import DataGrid from '../components/hj/DataGrid.jsx';
-import { Spinner } from '../components/hj/Feedback.jsx';
+import { Spinner, NothingToDisplay } from '../components/hj/Feedback.jsx';
 import { n2 } from './reports/kit.jsx';
 import {
   ALLEN_SOURCES, ACCESS_TEXT, readSource, readSourceAll, ilsByPhase, ilsByDay, qcByMix, poMatchesJob,
@@ -17,7 +17,7 @@ export const LIVE_TABS = [
   ['weather', 'Plant Weather'],
 ];
 
-const ACCESS_BADGE = { open: 'All users', allen_staff: 'Microsoft sign-in only', blocked: 'No access' };
+const ACCESS_HINT = { open: 'Visible to every signed-in user', allen_staff: 'Visible to Allen Microsoft accounts', blocked: 'No access yet' };
 
 // One Allen source: title, where it comes from, access badge, then the rows or an access note.
 export function SourceBlock({ srcKey, result, title, children }) {
@@ -25,12 +25,15 @@ export function SourceBlock({ srcKey, result, title, children }) {
   return (
     <section className="panel live-src" aria-label={title || src.label}>
       <div className="live-src-head">
-        <h2>{title || src.label}</h2>
-        <span className={`tag live-access-${src.access}`} title={ACCESS_TEXT[src.access]}>{ACCESS_BADGE[src.access]}</span>
+        <h2 title={ACCESS_HINT[src.access]}>{title || src.label}</h2>
+        {src.access === 'blocked' && <span className="tag live-access-blocked" title={ACCESS_TEXT.blocked}>{ACCESS_HINT.blocked}</span>}
       </div>
-      <p className="small muted live-src-from">Read only from <code>{src.schema}.{src.table}</code>.</p>
+      <p className="small muted live-src-from" title={ACCESS_HINT[src.access]}>{src.human}</p>
       {!result ? <Spinner /> : result.state === 'ok' ? children : (
-        <p className={`live-note ${result.state}`} role="note">{result.note || 'No rows.'}</p>
+        <>
+          <NothingToDisplay>Nothing to display</NothingToDisplay>
+          <p className={`live-note ${result.state}`} role="note">{result.note || 'No rows.'}</p>
+        </>
       )}
       {result?.state === 'ok' && result.note && <p className="small muted">{result.note}</p>}
     </section>
@@ -303,7 +306,7 @@ export default function LiveData() {
         </label>
         {jobNo && <button type="button" className="hj-link-btn" onClick={() => setParams({})}>All jobs</button>}
       </div>
-      <p className="small muted">Read-only data from Allen's other systems in the same database. Nothing here is typed in or changed by TACCon.</p>
+      <p className="small muted">Read-only data from Allen's other systems. Nothing here is typed in or changed by TACCon.</p>
       <Body job={job} />
     </div>
   );

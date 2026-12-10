@@ -1,0 +1,107 @@
+// P0-07: no database or developer words on field and office screens.
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+
+const data = {
+  setting: [],
+  tag: [], job_tag: [],
+  v_jobs: [{ job_number: '226436', job_name: 'US 60 Resurfacing', customer: 'KYTC', on_monday_report: true, in_ils: true, is_test: true }],
+  'public.tw_vehicles': [{ id: 'v1', number: '101', motive_vehicle_id: 55, active: true }],
+  v_schedule_status: [], v_card_summary: [], v_crew_job_suggest: [], v_production: [], time_card: [],
+  audit_log: [
+    { id: 1, at: '2026-12-09T15:00:00Z', table_name: 'tm_labor_rate', action: 'insert', actor: 'postgres', after: { pay_class: 'LAB' } },
+    { id: 2, at: '2026-12-09T14:00:00Z', table_name: 'crew_job_link', action: 'insert', actor: null, after: {} },
+    { id: 3, at: '2026-12-09T13:00:00Z', table_name: 'public.some_new_table', action: 'update', actor: 'service_role', before: {}, after: {} },
+    { id: 4, at: '2026-12-09T12:00:00Z', table_name: 'pay_class', action: 'update', actor: 'test.foreman@example.invalid', before: {}, after: {} },
+  ],
+};
+
+const sess = vi.hoisted(() => ({ isAdmin: false }));
+vi.mock('../../lib/supabase.js', async () => {
+  const { makeFakeDb } = await import('../../test/fakeDb.js');
+  return { db: makeFakeDb(data), must: ({ data: d, error }) => { if (error) throw error; return d; }, friendly: (e) => String(e?.message || e), configured: true, rpc: async () => null };
+});
+vi.mock('../../lib/session.jsx', () => ({
+  useSession: () => ({ weekStart: 1, isOffice: true, isAdmin: sess.isAdmin, profile: { email: 'o@x.com', display_name: 'Office' }, settings: {}, reload() {} }),
+}));
+vi.mock('../../lib/cardLinks.jsx', async (orig) => ({ ...(await orig()), lookupCards: async () => ({}) }));
+
+const { IntegrationsHub } = await import('../Integrations.jsx');
+const { default: ExportAccounting } = await import('../setup/ExportAccounting.jsx');
+const { Jobs } = await import('../Admin.jsx');
+const { default: Dashboard } = await import('../Dashboard.jsx');
+const { describe: describeAudit, changes, tableLabel, humanize } = await import('../../lib/audit.js');
+const { actorName, personName } = await import('../../lib/people.js');
+
+const JARGON = [/\b[a-z0-9]+_[a-z0-9_]+\b/, /public\./, /postgres/, /\benv\b/i, /\.md\b/, /fabric_job/];
+// Visible text only: option values and hidden attributes don't count, option labels do.
+const visible = (root) => root.textContent;
+const expectClean = (root) => { for (const re of JARGON) expect(visible(root)).not.toMatch(re); };
+const show = (el) => render(<MemoryRouter>{el}</MemoryRouter>);
+
+beforeEach(() => { sess.isAdmin = false; });
+
+describe('plain words for people (P0-07)', () => {
+  it('Integrations as office: business info only, no technical details', async () => {
+    const { container } = show(<IntegrationsHub />);
+    await screen.findByText(/1 fleet vehicles, 1 with a Motive vehicle ID/);
+    expect(screen.queryByText(/Technical details/)).toBeNull();
+    expect(screen.getAllByText('Blank template').length).toBeGreaterThan(0);
+    expectClean(container);
+  });
+
+  it('Integrations as admin: endpoint and credentials behind Technical details (for IT)', async () => {
+    sess.isAdmin = true;
+    const { container } = show(<IntegrationsHub />);
+    await screen.findByText(/fleet vehicles/);
+    expect(screen.getAllByText('Technical details (for IT)').length).toBeGreaterThan(0);
+    expect(container.querySelector('.ig-tech').textContent).toMatch(/Endpoint:/);
+    expect(container.textContent).not.toMatch(/integrations\.md|field-timecards\/docs/);
+  });
+
+  it('Export to Accounting: field choices read as descriptions only; Developer JSON is admin-only', async () => {
+    const { container } = show(<ExportAccounting />);
+    await screen.findByRole('combobox', { name: 'Accounting System Template' });
+    expect(screen.queryByText('Developer')).toBeNull();
+    expect(screen.queryByText('Advanced JSON')).toBeNull();
+    expectClean(container);
+  });
+
+  it('Setup → Jobs note names no tables', async () => {
+    const { container } = show(<Jobs />);
+    await screen.findByText('US 60 Resurfacing');
+    expect(container.textContent).toContain("Jobs come from Allen's job system");
+    expectClean(container);
+  });
+
+  it('Dashboard Recent activity: table labels and System sync, no raw names', async () => {
+    const { container } = show(<Dashboard />);
+    fireEvent.click(screen.getByRole('button', { name: /Recent activity/ }));
+    await screen.findByText('T&M labor rate added');
+    const panel = container.querySelector('#activity');
+    expect(panel.textContent).toContain('Crew job link added');
+    expect(panel.textContent).toContain('System sync');
+    expect(panel.textContent).toContain('Test Foreman');
+    await waitFor(() => expectClean(panel));
+    expect(panel.textContent).not.toMatch(/@/);
+  });
+});
+
+describe('audit and people helpers', () => {
+  it('labels tables, humanizes unknown ones and field names', () => {
+    expect(tableLabel('tm_labor_rate')).toBe('T&M labor rate');
+    expect(tableLabel('public.some_new_table')).toBe('Some new table');
+    expect(humanize('work_date')).toBe('Work date');
+    expect(describeAudit({ table_name: 'crew_job_link', action: 'insert' })).toBe('Crew job link added');
+    expect(changes({ action: 'update', before: { work_date: 'a' }, after: { work_date: 'b' } })).toEqual(['Work date: a → b']);
+  });
+  it('names people, never raw emails or database accounts', () => {
+    expect(actorName('postgres')).toBe('System sync');
+    expect(actorName(null)).toBe('System sync');
+    expect(actorName('service_role')).toBe('System sync');
+    expect(actorName('test.foreman@example.invalid')).toBe('Test Foreman');
+    expect(personName('cf@x.com', { 'cf@x.com': 'Chris Frazier' })).toBe('Chris Frazier');
+    expect(personName('Chris Frazier')).toBe('Chris Frazier');
+  });
+});

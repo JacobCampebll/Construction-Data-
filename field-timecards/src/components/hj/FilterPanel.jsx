@@ -5,6 +5,7 @@ import { today as todayFn, addDays, weekStartOf, parse, fmt } from '../../lib/da
 export const DATE_PRESETS = [
   ['today', 'Today'],
   ['last7', 'Last 7 Days'],
+  ['last30', 'Last 30 Days'],
   ['thisPayWeek', 'This Pay Week'],
   ['lastPayWeek', 'Last Pay Week'],
   ['thisMonth', 'This Month'],
@@ -19,6 +20,7 @@ export function presetRange(preset, today = todayFn(), weekStart = 1) {
   switch (preset) {
     case 'today': return { from: today, to: today };
     case 'last7': return { from: addDays(today, -6), to: today };
+    case 'last30': return { from: addDays(today, -29), to: today };
     case 'thisPayWeek': { const s = weekStartOf(today, weekStart); return { from: s, to: addDays(s, 6) }; }
     case 'lastPayWeek': { const s = addDays(weekStartOf(today, weekStart), -7); return { from: s, to: addDays(s, 6) }; }
     case 'thisMonth': return { from: monthStart(today), to: monthEnd(today) };

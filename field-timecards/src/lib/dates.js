@@ -59,3 +59,28 @@ export function easternMidnight(d) {
   const offsetMin = Math.round((utc - local) / 60000);
   return new Date(Date.parse(`${d}T00:00:00Z`) + offsetMin * 60000).toISOString();
 }
+
+const DAY_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTH_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+// "Monday, December 7, 2026 at 6:35 AM" in Eastern time.
+export function longDateTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return '';
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: TZ, weekday: 'long', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true,
+  }).formatToParts(d).map((p) => [p.type, p.value]));
+  const wd = DAY_FULL.find((x) => x === parts.weekday) || parts.weekday;
+  return `${wd}, ${MONTH_FULL[Number(parts.month) - 1]} ${Number(parts.day)}, ${parts.year} at ${parts.hour}:${parts.minute} ${String(parts.dayPeriod).toUpperCase()}`;
+}
+
+// "Wed 12/9 11:46 PM" in Eastern time.
+export function shortStamp(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: TZ, weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true,
+  }).formatToParts(d).map((p) => [p.type, p.value]));
+  return `${parts.weekday} ${parts.month}/${parts.day} ${parts.hour}:${parts.minute} ${String(parts.dayPeriod).toUpperCase()}`;
+}

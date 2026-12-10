@@ -11,6 +11,7 @@ import { CardHistory, fkey } from './detail.jsx';
 import { ReportPage, useReportFilter, useForemen, sec } from './panel.jsx';
 import { toKit, revisedSincePayroll } from '../../lib/reportCalc.js';
 import { STATUS_LINE } from '../../lib/timecards.js';
+import { personName } from '../../lib/people.js';
 
 export const HISTORY_PRESETS = [
   ['thisPayWeek', 'This Pay Week'],
@@ -170,7 +171,7 @@ export function TimeCardStatus({ title = 'Time Card Status' }) {
   const st = useRows(() => fetchAll(() => common(db.from('v_card_summary').select('*'), f)
     .order('work_date', { ascending: false }).order('job_number').order('foreman_name')), [fkey(f)]);
   const rows = (st.rows || []).filter((r) => !revisedOnly || revisedSincePayroll(r));
-  const when = (at, by) => (at ? <span title={by || ''}>{niceTime(at)}</span> : '');
+  const when = (at, by) => (at ? <span title={personName(by)}>{niceTime(at)}</span> : '');
   const columns = [
     { key: 'work_date', label: 'Date', show: (r) => cardLink(r), csv: (r) => r.work_date },
     { key: 'job', label: 'Job', get: (r) => `${r.job_number} ${r.job_name || ''}`.trim() },
@@ -185,7 +186,7 @@ export function TimeCardStatus({ title = 'Time Card Status' }) {
   const by = (s) => rows.filter((r) => r.status === s).length;
   return (
     <ReportPage
-      title={title} value={v} onApply={setV}
+      title={title} value={v} onApply={setV} firstVisit="time-card-status"
       sections={[sec.date(), sec.jobs(), sec.foremen(foremen), sec.checks('options', 'Options', [['revised', 'Only time cards revised since being sent to payroll']])]}
     >
       <Loading st={st}>

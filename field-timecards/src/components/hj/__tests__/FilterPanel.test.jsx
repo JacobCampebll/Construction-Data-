@@ -12,7 +12,7 @@ describe('presetRange', () => {
   // 2026-12-09 is a Wednesday.
   const t = '2026-12-09';
   it('covers every preset', () => {
-    expect(DATE_PRESETS.map(([k]) => k)).toEqual(['today', 'last7', 'thisPayWeek', 'lastPayWeek', 'thisMonth', 'lastMonth', 'custom']);
+    expect(DATE_PRESETS.map(([k]) => k)).toEqual(['today', 'last7', 'last30', 'thisPayWeek', 'lastPayWeek', 'thisMonth', 'lastMonth', 'custom']);
     expect(presetRange('today', t)).toEqual({ from: t, to: t });
     expect(presetRange('last7', t)).toEqual({ from: '2026-12-03', to: t });
     expect(presetRange('thisPayWeek', t, 1)).toEqual({ from: '2026-12-07', to: '2026-12-13' });

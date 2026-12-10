@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import FilterStrip from '../components/hj/FilterStrip.jsx';
 import Icon from '../components/hj/Icon.jsx';
@@ -7,12 +7,13 @@ import JobView from './dashboard/JobView.jsx';
 import { DiaryNotesPanel } from './DiaryNotes.jsx';
 import './dashboard/dashboard.css';
 import { db, must } from '../lib/supabase.js';
-import { today, addDays, niceDate, niceTime, weekStartOf } from '../lib/dates.js';
+import { today, addDays, niceDate, niceTime, weekStartOf, shortStamp } from '../lib/dates.js';
+import { actorName } from '../lib/people.js';
 import { describe } from '../lib/audit.js';
 import { Status, useLoad, ErrorNote } from '../components/ui.jsx';
 import { lookupCards, CardRef } from '../lib/cardLinks.jsx';
 import { n2 } from './reports/kit.jsx';
-import { Spinner } from '../components/hj/Feedback.jsx';
+import { Spinner, NothingToDisplay } from '../components/hj/Feedback.jsx';
 
 const norm = (s) => String(s || '').toLowerCase();
 
@@ -61,7 +62,17 @@ export default function Dashboard() {
   const [applied, setApplied] = useState(draft);
   const [runKey, setRunKey] = useState(0);
   const [picking, setPicking] = useState(false);
-  const run = () => { setApplied(draft); setRunKey((n) => n + 1); };
+  const [running, setRunning] = useState(false);
+  const [lastRun, setLastRun] = useState(null);
+  const run = (next = draft) => { setApplied(next); setRunning(true); setRunKey((n) => n + 1); };
+  // JobView reports when the run's query is back; that ends the spinner and stamps the run.
+  const onJobStatus = useCallback(({ loading, jobs }) => {
+    if (loading) return;
+    setRunning((was) => {
+      if (was) setLastRun({ at: new Date().toISOString(), jobs });
+      return false;
+    });
+  }, []);
   const tagList = useLoad(async () => must(await db.from('tag').select('id,name').eq('active', true).in('applies_to', ['any', 'job']).order('name')), []);
   const tagKey = applied.tags.join(',');
   const tagJobsLoad = useLoad(async () => (applied.tags.length
@@ -104,19 +115,22 @@ export default function Dashboard() {
   const wkLabor = w.reduce((s, r) => s + Number(r.labor_hours || 0), 0);
   const wkEquip = w.reduce((s, r) => s + Number(r.equipment_hours || 0), 0);
   const wkJobs = new Set(w.map((r) => r.job_number)).size;
+  const attentionCount = missingToday.length + missingYest.length + submitted.length + rejected.length + oldDrafts.length;
+  const activityRows = activity.data || [];
 
   return (
-    <div className="page">
-      <div className="page-head">
+    <div className="page dash-page">
+      <div className="page-head dash-title">
         <h1>Dashboard</h1>
-        <div className="actions">
-          <Link className="btn" to={`/digest?d=${yest}`}>Yesterday's digest</Link>
-          <Link className="btn primary" to="/new">+ New card</Link>
+        <div className="dash-title-links small">
+          <Link to={`/digest?d=${yest}`}>Yesterday's digest</Link>
+          <Link to="/new">+ New card</Link>
         </div>
       </div>
-      <DiaryNotesPanel />
       <div className="dash-run">
-        <button type="button" className="btn hj-btn run dash-run-btn" onClick={run}><span aria-hidden="true">▶</span> RUN REPORT</button>
+        <button type="button" className="btn hj-btn run dash-run-btn" onClick={() => run()} disabled={running} aria-busy={running}>
+          {running ? <>Running…</> : <><span aria-hidden="true">▶</span> RUN REPORT</>}
+        </button>
         <div className="dash-strip-wrap">
           <FilterStrip
             className="dash-strip"
@@ -150,17 +164,12 @@ export default function Dashboard() {
       {(applied.tags.length > 0 || applied.search.trim()) && (
         <p className="small muted dash-applied">
           Showing {applied.tags.length ? `jobs tagged ${tagNames(applied.tags).join(', ')}` : 'all jobs'}{applied.search.trim() ? ` matching "${applied.search.trim()}"` : ''}.{' '}
-          <button type="button" className="hj-link-btn" onClick={() => { const c = { tags: [], search: '', view: draft.view }; setDraft(c); setApplied(c); setRunKey((n) => n + 1); }}>Clear filters</button>
+          <button type="button" className="hj-link-btn" onClick={() => { const c = { tags: [], search: '', view: draft.view }; setDraft(c); setApplied(c); run(c); }}>Clear filters</button>
         </p>
       )}
-      <nav className="dash-jump" aria-label="Dashboard sections">
-        <a href="#needs-attention" onClick={jump('needs-attention')}>Needs attention</a>
-        <a href="#jobs" onClick={jump('jobs')}>Hours and quantities by job</a>
-        <a href="#activity" onClick={jump('activity')}>Recent activity</a>
-      </nav>
       <ErrorNote error={sched.error || open.error || week.error || unmatched.error || activity.error || tagList.error || tagJobsLoad.error} />
 
-      <div className="stats">
+      <div className="stats dash-stats">
         <Stat label="No card today" value={missingToday.length} bad={missingToday.length > 0} to="/reports/schedule-vs-cards" />
         <Stat label="No card yesterday" value={missingYest.length} bad={missingYest.length > 0} to="/reports/schedule-vs-cards" />
         <Stat label="Waiting for approval" value={submitted.length} to="/cards?status=submitted" />
@@ -168,64 +177,95 @@ export default function Dashboard() {
         <Stat label="Drafts older than yesterday" value={oldDrafts.length} bad={oldDrafts.length > 0} to="/cards?status=draft" />
         <Stat label={`Labor hours since ${niceDate(wk)}`} value={n2(wkLabor)} />
         <Stat label="Equipment hours" value={n2(wkEquip)} />
-        <Stat label="Jobs with cards this week" value={wkJobs} onClick={jump('jobs')} />
+        <Stat label="Jobs with cards this week" value={wkJobs} />
       </div>
 
-      <h2 className="dash-section" id="needs-attention">Needs attention</h2>
-      <div className="two-col">
-        <section className="panel">
-          <h2>Scheduled with no card</h2>
-          {sched.loading ? <Spinner /> : (
-            <>
-              <NoCardGroup id="today" title="Today" date={d} rows={missingToday} schedLink={schedLink} />
-              <NoCardGroup id="yesterday" title="Yesterday" date={yest} rows={missingYest} schedLink={schedLink} />
-            </>
-          )}
-        </section>
-
-        <section className="panel">
-          <h2>Waiting for approval</h2>
-          <CardRows list={submitted} empty="Nothing waiting." />
-        </section>
-
-        <section className="panel">
-          <h2>Rejected, waiting on the foreman</h2>
-          <CardRows list={rejected} empty="No rejected cards." showReason />
-        </section>
-
-        <section className="panel">
-          <h2>Old drafts</h2>
-          <CardRows list={oldDrafts} empty="No drafts older than yesterday." />
-        </section>
-
-        {(unmatched.data || []).length > 0 && (
-          <section className="panel">
-            <h2>Schedule jobs to confirm</h2>
-            <p className="small muted">{unmatched.data.length} crew schedule job name{unmatched.data.length === 1 ? '' : 's'} not tied to a job number yet. Until they are, the no-card check can't tell which job a crew was on.</p>
-            <Link className="btn small" to={schedLink()}>Confirm schedule jobs</Link>
-          </section>
+      <section className="dash-output" aria-label="Report output" id="jobs">
+        {runKey === 0 ? (
+          <NothingToDisplay>Choose filters and press RUN REPORT</NothingToDisplay>
+        ) : (
+          <div className="dash-output-body">
+            {lastRun && !running && (
+              <p className="small muted dash-stamp" role="status">Last run {shortStamp(lastRun.at)} · {lastRun.jobs} job{lastRun.jobs === 1 ? '' : 's'}</p>
+            )}
+            <JobView weekStart={wk} tagJobs={tagJobs} search={applied.search} view={applied.view} runKey={runKey} onStatus={onJobStatus} />
+            {running && <div className="dash-output-busy"><Spinner label="Running report" /></div>}
+          </div>
         )}
-
-      </div>
-
-      <h2 className="dash-section" id="jobs">Hours and quantities by job</h2>
-      <JobView weekStart={wk} tagJobs={tagJobs} search={applied.search} view={applied.view} runKey={runKey} />
-
-      <h2 className="dash-section" id="activity">Recent activity</h2>
-      <section className="panel">
-        {(activity.data || []).length === 0 ? <p className="muted">Nothing yet.</p> : (
-          <ul className="list">
-            {activity.data.map((a) => (
-              <li key={a.id}>
-                <div className="small">{describe(a)}
-                  <div className="muted">{niceTime(a.at)} · {a.actor || 'system'}{a.card_id ? <> · <CardRef id={a.card_id} card={a.card} text="card" /></> : ''}</div></div>
-              </li>
-            ))}
-          </ul>
-        )}
-        <Link to="/activity" className="small">All activity</Link>
       </section>
+
+      <Collapsible id="needs-attention" title="Needs attention" count={attentionCount} bad={attentionCount > 0}>
+        <div className="two-col">
+          <section className="panel">
+            <h2>Scheduled with no card</h2>
+            {sched.loading ? <Spinner /> : (
+              <>
+                <NoCardGroup id="today" title="Today" date={d} rows={missingToday} schedLink={schedLink} />
+                <NoCardGroup id="yesterday" title="Yesterday" date={yest} rows={missingYest} schedLink={schedLink} />
+              </>
+            )}
+          </section>
+
+          <section className="panel">
+            <h2>Waiting for approval</h2>
+            <CardRows list={submitted} empty="Nothing waiting." all="/cards?status=submitted" />
+          </section>
+
+          <section className="panel">
+            <h2>Rejected, waiting on the foreman</h2>
+            <CardRows list={rejected} empty="No rejected cards." showReason all="/cards?status=rejected" />
+          </section>
+
+          <section className="panel">
+            <h2>Old drafts</h2>
+            <CardRows list={oldDrafts} empty="No drafts older than yesterday." all="/cards?status=draft" />
+          </section>
+
+          {(unmatched.data || []).length > 0 && (
+            <section className="panel">
+              <h2>Schedule jobs to confirm</h2>
+              <p className="small muted">{unmatched.data.length} crew schedule job name{unmatched.data.length === 1 ? '' : 's'} not tied to a job number yet. Until they are, the no-card check can't tell which job a crew was on.</p>
+              <Link className="btn small" to={schedLink()}>Confirm schedule jobs</Link>
+            </section>
+          )}
+        </div>
+      </Collapsible>
+
+      <Collapsible id="diary-notes" title="Diary notes">
+        <DiaryNotesPanel max={5} />
+      </Collapsible>
+
+      <Collapsible id="activity" title="Recent activity" count={activityRows.length}>
+        <section className="panel">
+          {activityRows.length === 0 ? <p className="muted">Nothing yet.</p> : (
+            <ul className="list">
+              {activityRows.slice(0, 5).map((a) => (
+                <li key={a.id}>
+                  <div className="small">{describe(a)}
+                    <div className="muted">{niceTime(a.at)} · {actorName(a.actor)}{a.card_id ? <> · <CardRef id={a.card_id} card={a.card} text="card" /></> : ''}</div></div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link to="/activity" className="small">View all</Link>
+        </section>
+      </Collapsible>
     </div>
+  );
+}
+
+// A secondary dashboard panel: a header row with a count badge, closed until clicked.
+export function Collapsible({ id, title, count, bad = false, defaultOpen = false, children }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className="dash-collapse" id={id} aria-label={title}>
+      <button type="button" className="group-head dash-collapse-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="caret">{open ? '▾' : '▸'}</span>
+        <b>{title}</b>
+        {count != null && <span className={`count ${bad ? 'bad' : ''}`}>{count}</span>}
+      </button>
+      {open && <div className="dash-collapse-body">{children}</div>}
+    </section>
   );
 }
 
@@ -234,6 +274,7 @@ const unmatched = (j) => !j.job_number && j.match_state !== 'not_a_job';
 
 // One day of "scheduled with no card". The open/closed choice is remembered on this device.
 function NoCardGroup({ id, title, date, rows, schedLink }) {
+  const shown = rows.slice(0, ROW_CAP);
   const key = `dash.nocard.${id}`;
   const [open, setOpen] = useState(() => localStorage.getItem(key) !== 'closed');
   const toggle = () => { localStorage.setItem(key, open ? 'closed' : 'open'); setOpen(!open); };
@@ -248,7 +289,7 @@ function NoCardGroup({ id, title, date, rows, schedLink }) {
       </button>
       {open && (rows.length === 0 ? <p className="muted small group-empty">Every scheduled foreman has a card.</p> : (
         <ul className="list">
-          {rows.map((r) => {
+          {shown.map((r) => {
             const parts = r.scheduled_job_list || [];
             const bad = parts.filter(unmatched);
             return (
@@ -267,30 +308,26 @@ function NoCardGroup({ id, title, date, rows, schedLink }) {
               </li>
             );
           })}
+          {rows.length > ROW_CAP && <li className="muted small">and {rows.length - ROW_CAP} more · <Link to="/reports/schedule-vs-cards">View all</Link></li>}
         </ul>
       ))}
     </div>
   );
 }
 
-// Scroll to a dashboard section without changing the route.
-const jump = (id) => (e) => {
-  e.preventDefault();
-  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-};
-
-function Stat({ label, value, bad, to, onClick }) {
+function Stat({ label, value, bad, to }) {
   const body = <><b>{value}</b><span>{label}</span></>;
-  if (onClick) return <a href="#jobs" onClick={onClick} className="stat">{body}</a>;
   return to ? <Link to={to} className={`stat${bad ? ' bad' : ''}`}>{body}</Link> : <div className="stat">{body}</div>;
 }
 
-function CardRows({ list, empty, showReason }) {
+const ROW_CAP = 5;
+
+function CardRows({ list, empty, showReason, all }) {
   if (!list) return <Spinner />;
   if (list.length === 0) return <p className="muted">{empty}</p>;
   return (
     <ul className="list">
-      {list.slice(0, 15).map((c) => (
+      {list.slice(0, ROW_CAP).map((c) => (
         <li key={c.id}>
           <Link to={`/card/${c.id}`}>
             <b>{c.job_number}</b> {c.job_name} <span className="muted small">· {niceDate(c.work_date)} · {c.foreman_name} · {n2(c.labor_hours)} h</span>
@@ -300,7 +337,7 @@ function CardRows({ list, empty, showReason }) {
           <Status value={c.status} />
         </li>
       ))}
-      {list.length > 15 && <li className="muted small">and {list.length - 15} more</li>}
+      {list.length > ROW_CAP && <li className="muted small">and {list.length - ROW_CAP} more · <Link to={all}>View all</Link></li>}
     </ul>
   );
 }

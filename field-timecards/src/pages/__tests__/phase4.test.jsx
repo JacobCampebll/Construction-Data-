@@ -79,6 +79,10 @@ const show = (path, el, route = path.split('?')[0]) => render(
   </MemoryRouter>,
 );
 const where = () => screen.getByTestId('where').textContent;
+const runReport = async () => {
+  fireEvent.click(screen.getByRole('button', { name: /RUN REPORT/ }));
+  return screen.findByTestId('job-view');
+};
 
 beforeEach(() => { fake.db.calls.length = 0; csv.download.mockClear(); });
 
@@ -95,12 +99,37 @@ describe('Dashboard strip (B1–B4)', () => {
     expect(within(strip).getByRole('combobox', { name: 'View' }).value).toBe('total');
     expect(screen.getByRole('link', { name: '+ New card' })).toBeTruthy();
     expect(screen.getByRole('link', { name: "Yesterday's digest" })).toBeTruthy();
-    await within(await screen.findByTestId('job-view')).findByText('KY 9 Widening');
+    // On Demand: nothing until the report runs.
+    expect(screen.getByText('Choose filters and press RUN REPORT')).toBeTruthy();
+    expect(screen.queryByTestId('job-view')).toBeNull();
+    await within(await runReport()).findByText('KY 9 Widening');
+  });
+
+  it('RUN REPORT shows a spinner, then the output and a Last run stamp', async () => {
+    show('/', <Dashboard />);
+    fireEvent.click(screen.getByRole('button', { name: /RUN REPORT/ }));
+    expect(screen.getByRole('button', { name: /Running/ }).disabled).toBe(true);
+    expect(screen.getByRole('status', { name: 'Running report' })).toBeTruthy();
+    const stamp = await screen.findByText(/^Last run /);
+    expect(stamp.textContent).toMatch(/^Last run (Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d+\/\d+ \d+:\d\d (AM|PM) · \d+ jobs?$/);
+    expect(screen.getByRole('button', { name: /RUN REPORT/ }).disabled).toBe(false);
+  });
+
+  it('secondary panels start collapsed with count badges', async () => {
+    show('/', <Dashboard />);
+    const head = screen.getByRole('button', { name: /Needs attention/ });
+    expect(head.getAttribute('aria-expanded')).toBe('false');
+    await waitFor(() => expect(head.textContent).toMatch(/Needs attention2/));
+    expect(screen.queryByText('Waiting for approval', { selector: 'h2' })).toBeNull();
+    fireEvent.click(head);
+    expect(screen.getByText('Waiting for approval', { selector: 'h2' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Diary notes/ }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: /Recent activity/ }).getAttribute('aria-expanded')).toBe('false');
   });
 
   it('SEARCH filters the job view and panels when the report runs', async () => {
     show('/', <Dashboard />);
-    const jobs = await screen.findByTestId('job-view');
+    const jobs = await runReport();
     await within(jobs).findByText('KY 9 Widening');
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: '229900' } });
     expect(within(jobs).getByText('US 60 Resurfacing')).toBeTruthy(); // not applied until RUN REPORT
@@ -112,7 +141,7 @@ describe('Dashboard strip (B1–B4)', () => {
 
   it('JOB TAGS picker limits results to tagged jobs', async () => {
     show('/', <Dashboard />);
-    await within(await screen.findByTestId('job-view')).findByText('KY 9 Widening');
+    await within(await runReport()).findByText('KY 9 Widening');
     fireEvent.click(screen.getByRole('button', { name: /JOB TAGS/ }));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'District 7' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
@@ -220,13 +249,13 @@ describe('Photos & Docs (E1–E5)', () => {
     expect(firstRow.textContent).toContain('Plans.pdf');
   });
 
-  it('FILE TYPE checkboxes in the filter panel narrow the grid; empty shows No data', async () => {
+  it('FILE TYPE checkboxes in the filter panel narrow the grid; empty says what to do', async () => {
     files.photos = photos; files.docs = docs;
     const { container } = show('/files', <Files />);
     await screen.findByText('Plans.pdf');
     fireEvent.click(screen.getByRole('button', { name: /Change filters/ }));
     const panel = container.querySelector('.hj-filter-panel');
-    expect(within(panel).getByText('Last 7 Days', { selector: 'option' })).toBeTruthy();
+    expect(within(panel).getByText('Last 30 Days', { selector: 'option' }).selected).toBe(true);
     expect(within(panel).getByText('All active jobs')).toBeTruthy();
     expect(within(panel).getByText('Foremen')).toBeTruthy();
     fireEvent.click(within(panel).getByRole('checkbox', { name: 'PDF', hidden: true }));
@@ -239,7 +268,7 @@ describe('Photos & Docs (E1–E5)', () => {
     fireEvent.click(within(panel).getByRole('checkbox', { name: 'Photos', hidden: true }));
     fireEvent.click(within(panel).getByRole('checkbox', { name: 'PDF', hidden: true }));
     fireEvent.click(within(panel).getByRole('button', { name: /Apply/, hidden: true }));
-    expect(await screen.findByText('No data')).toBeTruthy();
+    expect(await screen.findByText('No photos or PDFs in this range. Change filters.')).toBeTruthy();
   });
 });
 
@@ -269,6 +298,13 @@ describe('Daily Digest (F1–F4)', () => {
     expect(within(days[2]).getByText('No entries found.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'LOAD MORE ENTRIES' }));
     await waitFor(() => expect(container.querySelectorAll('.dg-badge')).toHaveLength(14));
+  });
+
+  it('meta line parts are separated, with plural sign-offs (P0-08)', async () => {
+    const { container } = show('/digest?d=2026-12-08', <Digest />);
+    await screen.findByText('Paved lane 1');
+    const meta = container.querySelector('.dg-meta').textContent;
+    expect(meta).toBe('Crew 3 · 10 labor h · 4 equipment h');
   });
 
   it('steps to the previous and next job', async () => {
@@ -310,6 +346,15 @@ describe('Quantities (G1–G4)', () => {
     expect(screen.getByRole('combobox', { name: 'Cost codes' }).textContent).toContain('All Cost Codes');
     expect(screen.getByRole('button', { name: 'Apply Filter' }).disabled).toBe(true);
     expect(screen.getByText(/Select a job and Apply Filter/)).toBeTruthy();
+  });
+
+  it('starts on the last job opened and applies it (P0-09)', async () => {
+    localStorage.setItem('hj:last-job', '226436');
+    try {
+      show('/quantities', <Quantities />);
+      await waitFor(() => expect(where()).toContain('job=226436'));
+      expect(screen.queryByText(/Select a job and Apply Filter/)).toBeNull();
+    } finally { localStorage.removeItem('hj:last-job'); }
   });
 
   it('draws one line per budgeted cost code with weekend shading and series toggles', async () => {
@@ -357,7 +402,8 @@ describe('Export to Accounting mapping (I17)', () => {
     expect(groups).toEqual(['Pay Classes', 'Labor', 'Fixed Values']);
     expect(within(table).getByText('Accounting Field')).toBeTruthy();
     expect(within(table).getByText('Description (required)')).toBeTruthy();
-    expect(screen.getByText('Advanced JSON')).toBeTruthy();
+    expect(screen.getByText('Developer')).toBeTruthy(); // admins only
+    expect(within(table).queryByText(/\(employee_no\)/)).toBeNull();
   });
 
   it('removing and adding fields saves the same payroll_format shape', async () => {
