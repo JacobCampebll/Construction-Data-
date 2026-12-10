@@ -25,8 +25,11 @@ describe('Landing (C1)', () => {
     expect(screen.getByText('How do you want to create your time card?')).toBeTruthy();
     expect(screen.getByRole('link', { name: /Create a New Time Card/ }).getAttribute('href')).toBe('/new');
     expect(screen.getByRole('link', { name: /Copy a Time Card to Today/ }).getAttribute('href')).toBe('/new?mode=copy');
-    expect(screen.getByText('Start from Scratch')).toBeTruthy();
-    expect(screen.getByText('Copy Previous')).toBeTruthy();
+    expect(screen.getByText('Start from Scratch').className).toContain('outline');
+    expect(screen.getByText('Copy Previous').className).toContain('outline');
+    // Title on top, tinted circle, outlined button at the bottom (P0-10).
+    const tile = screen.getByRole('link', { name: /Create a New Time Card/ });
+    expect([...tile.children].map((c) => c.className || c.tagName)).toEqual(['H3', 'tc-create-icon', 'btn hj-btn outline tc-create-btn']);
   });
 });
 
@@ -83,6 +86,15 @@ describe('PinnedList (C2, C12)', () => {
     expect(p.onView).toHaveBeenCalledWith('filter');
     expect(screen.getByRole('link', { name: /New Time Card/ }).getAttribute('href')).toBe('/new');
     expect(screen.getByRole('link', { name: /Table/ }).getAttribute('href')).toBe('/cards?view=table');
+    expect(screen.getByRole('link', { name: /Table/ }).closest('.tc-list-toolbar')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /New Time Card/ }).closest('.tc-list-links')).toBeTruthy();
+  });
+  it('status words carry a HeavyJob icon ($ sent, check approved)', () => {
+    const { container } = wrap(<PinnedList {...listProps()} />);
+    const st = [...container.querySelectorAll('.tc-row-status')];
+    expect(st[0].querySelector('svg')).toBeTruthy();
+    expect(st[1].querySelector('svg')).toBeTruthy();
+    expect(st[2].querySelector('svg')).toBeNull(); // Pending
   });
   it('foremen do not get the Table view', () => {
     wrap(<PinnedList {...listProps({ isOffice: false })} />);
