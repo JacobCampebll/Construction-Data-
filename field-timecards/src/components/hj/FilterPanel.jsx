@@ -60,14 +60,15 @@ export const RADIO_ACTIVE_TAGS_CUSTOM = [['active', 'Active'], ['tags', 'By Job 
  * tabs: [[key, label]] under the header; tab + onTab pick one.
  * live: every change applies at once (no Apply button), as on HCSS Outstanding Items.
  * onClear: adds a Clear button at the bottom; it returns the cleared value.
- * onPrint: adds HeavyJob's print tab under the funnel handle (Daily / Weekly reports).
+ * onPrint: adds HeavyJob's print tab under the funnel handle (Daily / Weekly reports); printOpen
+ *   marks it expanded while its Print Options panel is open.
  * Radio sections: renderTags(draft, set) for the 'tags' option; after(draft, set) under the radios.
  * Date sections: one row [preset][from][cal] - [to][cal]; stacked: preset on its own row.
  */
 export default function FilterPanel({
   sections = [], value = {}, onApply, open: openProp, onOpenChange, defaultOpen = false,
   title = 'Filters', variant = 'default', weekStart = 1, today, inline = false, onClose, backLabel, canApply,
-  header = false, tabs, tab, onTab, live = false, onClear, onPrint,
+  header = false, tabs, tab, onTab, live = false, onClear, onPrint, printOpen = false,
 }) {
   const [openState, setOpenState] = useState(defaultOpen || inline);
   const open = openProp ?? openState;
@@ -151,7 +152,7 @@ export default function FilterPanel({
         <Icon name={open && header ? 'minus' : 'funnel'} size={16} />
       </button>
       {onPrint && (
-        <button type="button" className={`hj-print-handle no-print ${open ? 'is-open' : ''}`} aria-label="Print report" title="Print" onClick={onPrint}>
+        <button type="button" className={`hj-print-handle no-print ${open ? 'is-open' : ''}`} aria-label="Print report" title="Print" aria-expanded={printOpen} onClick={onPrint}>
           <Icon name="print" size={15} />
         </button>
       )}

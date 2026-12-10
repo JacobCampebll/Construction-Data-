@@ -3,11 +3,13 @@ import { db } from '../../lib/supabase.js';
 import { useSession } from '../../lib/session.jsx';
 import {
   common, fetchAll, useRows, Loading, ResultTable,
-  sum, rate, h2, cardLink, codeLink,
+  sum, rate, h2, q3, cardLink, codeLink,
 } from './kit.jsx';
 import { matchesPeople } from './panel.jsx';
-import { loadJobToDate, loadForemanCodes, loadSetupTags, costLines } from './data.js';
-import { signaturePivot, mergeMatSubs, costByCode, costExpectations, round, COST_NOTE } from '../../lib/reportCalc.js';
+import { loadJobToDate, loadForemanCodes, loadSetupTags, costLines, inBatches } from './data.js';
+import {
+  costByCode, costExpectations, round, COST_NOTE, signaturesByEmployeeDay, hoursAsOf, splitMatSubs, isMaterialType,
+} from '../../lib/reportCalc.js';
 
 // Everything a query depends on, as one string for useRows.
 export const fkey = (f) => JSON.stringify([f.from, f.to, f.job?.job_number, f.jobs, f.foreman, f.foremen, f.codes, f.scope, f.statuses, f.tag]);
@@ -25,25 +27,54 @@ export function useInactive(table, on) {
 const jobLabel = (r) => `${r.job_number} ${r.job_name || ''}`.trim();
 
 // ---------------------------------------------------------------------------
-// Employee detail / Equipment detail: every hours entry, grouped as you like
+// Employee Detail (G1) / Equipment Detail (G4): every hours entry with HeavyJob's columns.
+// TACCon keeps one hours figure per entry: it is Regular (Rate 1); OT, 2nd OT, Rate 2 / Rate 3
+// and Start/Stop are blank (FB-G1, FB-G4). reviewed: 'yes' | 'no' keeps cards by
+// accounting_reviewed_at (G2).
 // ---------------------------------------------------------------------------
-export function HoursDetail({ kind, f, who: whoMode = 'all', whoText = '' }) {
+export const NOT_RECORDED = 'Not recorded in TACCon';
+export function hoursDetailColumns(kind, f = {}) {
+  const emp = kind === 'employee';
+  const blank = (key, label, band) => ({ key, label, band, num: true, total: 'sum', title: NOT_RECORDED, get: () => 0, show: () => '', csv: () => '' });
+  const date = { key: 'work_date', label: 'Date', show: (r) => cardLink(r), csv: (r) => r.work_date };
+  const code = { key: 'cost_code', label: emp ? 'Cost Code' : 'Code', band: emp ? undefined : 'Cost Code', show: (r) => codeLink(r.job_number, r.cost_code, r.cost_code, f) };
+  return emp ? [
+    { key: 'employee_no', label: 'Employee Code' },
+    { key: 'employee_name', label: 'Employee Name' },
+    date,
+    { key: 'job_number', label: 'Job Code' },
+    { key: 'foreman_name', label: 'Foreman Name' },
+    { key: 'pay_class', label: 'Pay Class Code' },
+    code,
+    { key: 'hours', label: 'Regular', band: 'Hours', num: true, total: 'sum' },
+    blank('ot', 'OT', 'Hours'),
+    blank('ot2', '2nd OT', 'Hours'),
+    { key: 'start_stop', label: 'Start/Stop Times', title: NOT_RECORDED, get: () => '', show: () => <span className="muted" title={NOT_RECORDED} /> },
+  ] : [
+    { key: 'equipment_no', label: 'Code', band: 'Equipment' },
+    { key: 'equipment_description', label: 'Description', band: 'Equipment' },
+    date,
+    { key: 'job_number', label: 'Code', band: 'Job' },
+    { key: 'foreman_name', label: 'Name', band: 'Foreman' },
+    code,
+    { key: 'hours', label: 'Total (Rate 1)', band: 'Hours by Rate', num: true, total: 'sum' },
+    blank('rate2', 'Ownership (Rate 2)', 'Hours by Rate'),
+    blank('rate3', 'Operating (Rate 3)', 'Hours by Rate'),
+  ];
+}
+
+export function HoursDetail({ kind, f, who: whoMode = 'all', whoText = '', reviewed = null }) {
   const emp = kind === 'employee';
   const inactive = useInactive(emp ? 'employee' : 'equipment', whoMode === 'active');
-  const st = useRows(() => fetchAll(() => common(db.from('v_hours_detail').select('*').eq('row_type', kind), f, { codeCol: 'cost_code' })
-    .order('work_date').order('job_number')), [fkey(f), kind]);
-
-  const who = (r) => (emp ? `${r.employee_name} #${r.employee_no}` : `${r.equipment_no} ${r.equipment_description || ''}`);
-  const columns = [
-    { key: 'work_date', label: 'Date', show: (r) => cardLink(r), csv: (r) => r.work_date },
-    { key: 'who', label: emp ? 'Employee' : 'Equipment', get: who },
-    ...(emp ? [{ key: 'pay_class', label: 'Class' }] : []),
-    { key: 'job', label: 'Job', get: jobLabel },
-    { key: 'foreman_name', label: 'Foreman' },
-    { key: 'code', label: 'Cost code', get: (r) => `${r.cost_code} ${r.cost_code_description || ''}`, show: (r) => codeLink(r.job_number, r.cost_code, `${r.cost_code} ${r.cost_code_description || ''}`, f) },
-    { key: 'status', label: 'Status', get: (r) => r.status.replace(/_/g, ' ') },
-    { key: 'hours', label: 'Hours', num: true, total: 'sum' },
-  ];
+  const st = useRows(async () => {
+    const rows = await fetchAll(() => common(db.from('v_hours_detail').select('*').eq('row_type', kind), f, { codeCol: 'cost_code' })
+      .order('work_date').order('job_number'));
+    if (!reviewed) return rows;
+    // G2: Reviewed lives on the card (accounting_reviewed_at).
+    const cards = await inBatches(rows.map((r) => r.card_id), (part) => db.from('time_card').select('id,accounting_reviewed_at').in('id', part));
+    const ok = new Set(cards.filter((c) => (reviewed === 'yes' ? c.accounting_reviewed_at : !c.accounting_reviewed_at)).map((c) => c.id));
+    return rows.filter((r) => ok.has(r.card_id));
+  }, [fkey(f), kind, reviewed]);
   const rows = (st.rows || []).filter((r) => {
     const id = emp ? r.employee_id : r.equipment_id;
     if (whoMode === 'none') return false;
@@ -51,10 +82,14 @@ export function HoursDetail({ kind, f, who: whoMode = 'all', whoText = '' }) {
     if (whoMode === 'custom') return emp ? matchesPeople(whoText, r.employee_name, r.employee_no) : matchesPeople(whoText, r.equipment_no, r.equipment_description);
     return true;
   });
+  const sort = emp
+    ? [{ key: 'employee_no', dir: 'asc' }, { key: 'work_date', dir: 'desc' }, { key: 'job_number', dir: 'asc' }]
+    : [{ key: 'equipment_no', dir: 'asc' }, { key: 'work_date', dir: 'desc' }, { key: 'job_number', dir: 'asc' }];
   return (
     <div className="stack">
       <Loading st={st}>
-        <ResultTable rows={rows} columns={columns} initialSort={[{ key: 'who', dir: 'asc' }, { key: 'work_date', dir: 'asc' }]} name={`${kind}_detail_${f.from}_${f.to}`} title={emp ? 'Employee Detail' : 'Equipment Detail'} />
+        <ResultTable rows={rows} columns={hoursDetailColumns(kind, f)} initialSort={sort} name={`${kind}_detail_${f.from}_${f.to}`} title={emp ? 'Employee Detail' : 'Equipment Detail'} />
+        <p className="small muted hj-report-foot">{emp ? 'TACCon records one hours figure per entry, shown as Regular; overtime and start/stop times are not recorded.' : 'TACCon records one hours figure per entry, shown as Total (Rate 1); ownership and operating rates are not split.'}</p>
       </Loading>
     </div>
   );
@@ -187,72 +222,174 @@ export function CostCodeDetail({ f }) {
 }
 
 // ---------------------------------------------------------------------------
-// Signatures: crew sign-off answers
+// Signatures (G6–G10): one row per employee per day. Signature hours are the employee's hours as
+// they stood when they signed (FB-G7: the card's audit log undone back to the sign-off time);
+// Time Card hours are today's. The Signature column marks who signed (no image is stored,
+// FB-G10); Schedule is the crew-schedule job for the foreman that day.
 // ---------------------------------------------------------------------------
-export function Signatures({ f, include = 'both', who = 'all', whoText = '' }) {
+async function loadSignatureHours(rows) {
+  const cardIds = [...new Set(rows.map((r) => r.card_id))];
+  const [hours, ces, signs, log] = await Promise.all([
+    inBatches(cardIds, (part) => db.from('v_hours_detail').select('id,card_id,employee_id,work_date,hours,row_type').eq('row_type', 'employee').in('card_id', part)),
+    inBatches(cardIds, (part) => db.from('card_employee').select('id,card_id,employee_id').in('card_id', part)),
+    inBatches(cardIds, (part) => db.from('card_signoff').select('card_id,card_employee_id,created_at').in('card_id', part)),
+    inBatches(cardIds, (part) => db.from('audit_log').select('card_id,at,table_name,row_id,action,before,after').eq('table_name', 'card_hours').in('card_id', part).order('at')).catch(() => []),
+  ]);
+  const ceOf = new Map(ces.map((c) => [c.id, c]));
+  const firstSign = new Map();
+  for (const s of signs) {
+    const t = firstSign.get(s.card_employee_id);
+    if (!t || s.created_at < t) firstSign.set(s.card_employee_id, s.created_at);
+  }
+  const byCardEmp = new Map();
+  for (const h of hours) {
+    const k = `${h.card_id}|${h.employee_id}`;
+    if (!byCardEmp.has(k)) byCardEmp.set(k, new Map());
+    byCardEmp.get(k).set(h.id, Number(h.hours) || 0);
+  }
+  const dateOf = new Map(rows.map((r) => [r.card_id, r.work_date]));
+  const out = new Map();
+  for (const ce of ces) {
+    const date = dateOf.get(ce.card_id);
+    const k = `${ce.employee_id}|${date}`;
+    const cur = byCardEmp.get(`${ce.card_id}|${ce.employee_id}`) || new Map();
+    const x = out.get(k) || { sign: null, card: 0 };
+    x.card += hoursAsOf(cur, [], null);
+    const at = firstSign.get(ce.id);
+    if (at) {
+      const mine = log.filter((r) => r.card_id === ce.card_id && ((r.after || r.before || {}).card_employee_id === ce.id));
+      x.sign = (x.sign || 0) + hoursAsOf(cur, mine, at);
+    }
+    out.set(k, x);
+  }
+  return out;
+}
+
+export function Signatures({ f, include = 'signed', who = 'all', whoText = '' }) {
   const inactive = useInactive('employee', who === 'active');
-  const st = useRows(() => fetchAll(() => common(db.from('v_signoff_detail').select('*'), f)
-    .order('work_date', { ascending: false }).order('job_number').order('employee_name').order('sort')), [fkey(f)]);
-  const all = (st.rows || []).filter((r) => (who === 'active' ? !inactive?.has(r.employee_id) : who === 'custom' ? matchesPeople(whoText, r.employee_name, r.employee_no) : true));
-  const { questions, rows } = useMemo(() => signaturePivot(all, include), [all, include]);
-  const answer = (a) => (a ? <span className={`tag ${a === 'no' ? 'bad-tag' : a === 'yes' ? 'ok-tag' : ''}`}>{a}</span> : <span className="tag warn">missing</span>);
+  const st = useRows(async () => {
+    const rows = await fetchAll(() => common(db.from('v_signoff_detail').select('*'), f)
+      .order('work_date', { ascending: false }).order('job_number').order('employee_name').order('sort'));
+    const cardIds = rows.map((r) => r.card_id);
+    const dates = rows.map((r) => r.work_date).sort();
+    const [hours, foremen, schedule] = await Promise.all([
+      loadSignatureHours(rows).catch(() => new Map()),
+      loadForemanCodes(cardIds).catch(() => new Map()),
+      dates.length ? db.from('v_crew_schedule_jobs').select('work_date,foreman_key,crew_job_text,line_no').gte('work_date', dates[0]).lte('work_date', dates[dates.length - 1]).order('line_no')
+        .then(({ data }) => data || [], () => []) : [],
+    ]);
+    return { rows, hours, foremen, schedule };
+  }, [fkey(f)]);
+  // G8: the question legend comes from the question list itself, so it shows on an empty report too.
+  const qs = useRows(async () => {
+    const { data, error } = await db.from('signoff_question').select('id,prompt,sort').eq('active', true).order('sort');
+    if (error) throw error;
+    return data || [];
+  }, []);
+  const d = st.rows;
+  const all = (d?.rows || []).filter((r) => (who === 'active' ? !inactive?.has(r.employee_id) : who === 'custom' ? matchesPeople(whoText, r.employee_name, r.employee_no) : true));
+  const { questions, rows } = useMemo(() => {
+    const p = signaturesByEmployeeDay(all, include, d?.hours);
+    const sched = new Map();
+    for (const s of d?.schedule || []) {
+      const k = `${s.foreman_key}|${s.work_date}`;
+      sched.set(k, [...(sched.get(k) || []), s.crew_job_text]);
+    }
+    return {
+      questions: p.questions,
+      rows: p.rows.map((r) => ({
+        ...r, foreman_code: d?.foremen?.get(r.card_id) || '',
+        schedule: (sched.get(`${String(r.foreman_name || '').trim().toUpperCase()}|${r.work_date}`) || []).join(' / '),
+      })),
+    };
+  }, [all, include, d]);
+  const legend = (qs.rows && qs.rows.length ? qs.rows : questions).slice(0, 3);
+  const qCols = (questions.length ? questions : legend).slice(0, 3);
   const columns = [
-    { key: 'work_date', label: 'Date', show: (r) => cardLink(r), csv: (r) => r.work_date },
-    { key: 'job', label: 'Job', get: jobLabel },
-    { key: 'foreman_name', label: 'Foreman' },
-    { key: 'employee_name', label: 'Employee', get: (r) => `${r.employee_name} #${r.employee_no}` },
-    ...questions.map((q, i) => ({ key: `q${i}`, label: `Question ${i + 1}`, title: q.prompt, get: (r) => r.answers[q.id] || 'missing', show: (r) => answer(r.answers[q.id]) })),
-    { key: 'signed', label: 'Signed', get: (r) => (r.signed ? 'Yes' : 'No') },
-    { key: 'notes', label: 'Notes', get: (r) => r.notes.join('; ') },
+    { key: 'work_date', label: 'Start Date', show: (r) => cardLink(r), csv: (r) => r.work_date },
+    { key: 'employee_no', label: 'Code', band: 'Employee' },
+    { key: 'employee_name', label: 'Name', band: 'Employee' },
+    { key: 'foreman_code', label: 'Code', band: 'Foreman' },
+    { key: 'foreman_name', label: 'Name', band: 'Foreman' },
+    {
+      key: 'jobs', label: 'Jobs', get: (r) => r.jobs.map((j) => `${j.job_number}: ${String(j.job_name || '').toUpperCase()}`).join('\n'),
+      show: (r) => <span className="hj-multiline">{r.jobs.map((j) => <span key={j.job_number}>{j.job_number}: {String(j.job_name || '').toUpperCase()}</span>)}</span>,
+    },
+    { key: 'sign_hours', label: 'Signature', band: 'Hours', num: true, title: 'Hours as they stood when the employee signed', show: (r) => (r.sign_hours == null ? '' : h2(r.sign_hours)) },
+    { key: 'card_hours', label: 'Time Card', band: 'Hours', num: true, show: (r) => (r.card_hours == null ? '' : h2(r.card_hours)) },
+    {
+      key: 'match', label: 'Match', band: 'Hours', get: (r) => (r.match ? 'Yes' : 'No'),
+      show: (r) => <span className={`hj-match ${r.match ? 'on' : ''}`} role="img" aria-label={r.match ? 'Hours match' : 'Hours do not match'}>{r.match ? '✔' : ''}</span>,
+    },
+    ...qCols.map((q, i) => ({ key: `q${i}`, label: `Question ${i + 1}`, title: q.prompt, get: (r) => String(r.answers[q.id] || '').toUpperCase() })),
+    { key: 'signature', label: 'Signature', get: (r) => (r.answered ? 'Signed' : ''), show: (r) => (r.answered ? <span className="hj-signed" title="Signed (no signature image is stored)">✔ Signed</span> : '') },
+    { key: 'schedule', label: 'Schedule' },
   ];
   return (
-    <Loading st={st}>
-      {questions.length > 0 && (
-        <ol className="hj-question-key small">
-          {questions.map((q, i) => <li key={q.id}><b>Question {i + 1}:</b> {q.prompt}</li>)}
-        </ol>
-      )}
-      <ResultTable rows={rows} columns={columns} initialSort={[{ key: 'work_date', dir: 'desc' }, { key: 'employee_name', dir: 'asc' }]} name={`signatures_${f.from}_${f.to}`} title="Signatures" empty={include === 'unsigned' ? 'Every employee has signed.' : undefined} />
-    </Loading>
+    <>
+      <Loading st={st}>
+        <ResultTable rows={rows} columns={columns} initialSort={[{ key: 'work_date', dir: 'desc' }]} name={`signatures_${f.from}_${f.to}`} title="Signatures" empty={include === 'unsigned' ? 'Every employee has signed.' : undefined} />
+      </Loading>
+      <div className="hj-question-legend" aria-label="Questions">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="hj-question-box">
+            <div className="hj-question-head">QUESTION {i + 1} Versions</div>
+            <div className="small">{legend[i] ? <>Current: {legend[i].prompt}</> : <span className="muted">No question</span>}</div>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Materials and subs
+// Materials and Subs (G11–G13). One row per material or sub line with HeavyJob's columns;
+// quantities split into Received and Installed (blank counts as Received). The TACCon extras are
+// in the column chooser. Filters: Materials, Subs and Custom Cost Type Items (card_material
+// cost types other than Material / Subcontract).
 // ---------------------------------------------------------------------------
-export function MaterialsSubs({ f, mats = 'all', matText = '', subs = 'all', subText = '' }) {
+export function MaterialsSubs({ f, mats = 'all', matText = '', subs = 'all', subText = '', items = 'all', itemText = '' }) {
   const st = useRows(async () => {
     const [m, s] = await Promise.all([
-      mats === 'none' ? [] : fetchAll(() => common(db.from('v_material_detail').select('*'), f, { codeCol: 'cost_code' }).order('work_date')),
+      mats === 'none' && items === 'none' ? [] : fetchAll(() => common(db.from('v_material_detail').select('*'), f, { codeCol: 'cost_code' }).order('work_date')),
       subs === 'none' ? [] : fetchAll(() => common(db.from('v_sub_detail').select('*'), f, { codeCol: 'cost_code' }).order('work_date')),
     ]);
-    return mergeMatSubs(
-      m.filter((r) => mats !== 'custom' || matchesPeople(matText, r.item, r.material_code, r.vendor)),
-      s.filter((r) => subs !== 'custom' || matchesPeople(subText, r.subcontractor, r.description)),
-    );
-  }, [fkey(f), mats, matText, subs, subText]);
+    const keepMat = (r) => {
+      if (isMaterialType(r.cost_type)) return mats !== 'none' && (mats !== 'custom' || matchesPeople(matText, r.item, r.material_code, r.vendor));
+      if (items === 'none') return false;
+      return items !== 'custom' || matchesPeople(itemText, r.cost_type);
+    };
+    const list = splitMatSubs(m.filter(keepMat), s.filter((r) => subs !== 'custom' || matchesPeople(subText, r.subcontractor, r.description)));
+    const foremen = await loadForemanCodes(list.map((r) => r.card_id)).catch(() => new Map());
+    return list.map((r) => ({ ...r, foreman_code: foremen.get(r.card_id) || '' }));
+  }, [fkey(f), mats, matText, subs, subText, items, itemText]);
   const rows = st.rows || [];
+  const qty = (key, label) => ({ key, label, band: 'Quantity', num: true, total: 'sum', fmt: q3, show: (r) => (r[key] == null ? '' : q3(r[key])), csv: (r) => (r[key] == null ? '' : r[key]) });
   const columns = [
+    { key: 'job_number', label: 'Code', band: 'Job' },
     { key: 'work_date', label: 'Date', show: (r) => cardLink(r), csv: (r) => r.work_date },
-    { key: 'type', label: 'Type' },
-    { key: 'job', label: 'Job', get: jobLabel },
-    { key: 'name', label: 'Material / Sub' },
-    { key: 'description', label: 'Description' },
-    { key: 'quantity', label: 'Qty', num: true, total: 'sum' },
-    { key: 'unit', label: 'Unit' },
-    { key: 'loads', label: 'Loads', num: true, total: 'sum' },
-    { key: 'received_installed', label: 'Rec / inst' },
-    { key: 'workers', label: 'Workers', num: true },
-    { key: 'hours', label: 'Sub hours', num: true, total: 'sum' },
-    { key: 'vendor', label: 'Vendor' },
-    { key: 'ticket_number', label: 'Ticket' },
-    { key: 'po_number', label: 'PO' },
-    { key: 'cost_code', label: 'Cost code', show: (r) => codeLink(r.job_number, r.cost_code, r.cost_code, f) },
+    { key: 'foreman', label: 'Code & Name', band: 'Foreman', get: (r) => (r.foreman_code ? `${r.foreman_code}: ${r.foreman_name || ''}` : r.foreman_name || '') },
+    { key: 'cost_code', label: 'Code', band: 'Cost Code', show: (r) => codeLink(r.job_number, r.cost_code, r.cost_code, f) },
+    { key: 'cost_code_description', label: 'Description', band: 'Cost Code' },
+    { key: 'resource_code', label: 'Code', band: 'Matl-Sub-Expense Resource' },
+    { key: 'resource_description', label: 'Description', band: 'Matl-Sub-Expense Resource' },
+    { key: 'cost_type', label: 'Cost Type' },
+    qty('received', 'Received'),
+    qty('installed', 'Installed'),
+    { key: 'unit', label: 'Unit', hidden: true },
+    { key: 'loads', label: 'Loads', num: true, total: 'sum', hidden: true },
+    { key: 'workers', label: 'Workers', num: true, hidden: true },
+    { key: 'hours', label: 'Sub hours', num: true, total: 'sum', hidden: true },
+    { key: 'vendor', label: 'Vendor', hidden: true },
+    { key: 'ticket_number', label: 'Ticket', hidden: true },
+    { key: 'po_number', label: 'PO', hidden: true },
   ];
   return (
     <div className="stack">
       <Loading st={st}>
-        <ResultTable rows={rows} columns={columns} initialSort={[{ key: 'work_date', dir: 'asc' }, { key: 'name', dir: 'asc' }]} name={`materials_subs_${f.from}_${f.to}`} title="Materials and Subs" />
+        <ResultTable rows={rows} columns={columns}
+          initialSort={[{ key: 'job_number', dir: 'asc' }, { key: 'foreman', dir: 'asc' }, { key: 'cost_code', dir: 'asc' }, { key: 'work_date', dir: 'desc' }]}
+          name={`materials_subs_${f.from}_${f.to}`} title="Materials and Subs" />
       </Loading>
     </div>
   );

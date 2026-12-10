@@ -4,6 +4,9 @@ import {
   mergeMatSubs, mixedUnits, revisedSincePayroll, costCodeSummary, activeJobNumbers, jobListOf,
   costByCode, costExpectations, productionMeasure, measureKind, measureLabel, revisionCount, cardRevisions, isReviseEvent,
   changeText, eojType, eojActuals, eojEstimates, eojTotals, unmatchedActivities,
+  DAILY_DEFAULTS, dailyOptions, dailyJobBlocks, dailyTitle, mdyDate, dailyMse, expectedHoursFor,
+  weeklyHourBuckets, weeklySheet, weeklySheetTotal, personLabel, accountingCode, weeklyHoursGrid,
+  hoursAsOf, signaturesByEmployeeDay, splitMatSubs, isMaterialType,
 } from './reportCalc.js';
 
 describe('filters', () => {
@@ -298,5 +301,159 @@ describe('End-Of-Job Review rollups (B11–B15)', () => {
     const phases = [{ phase: '5721 Asphalt', unit: 'ton', budget: 10, used: 5 }, { phase: '999000 Traffic control', unit: '$', budget: 5000, used: 1200 }];
     const rows = unmatchedActivities(phases, progress, new Map([['1001', { cost: 480, hours: 12 }]]));
     expect(rows.map((r) => [r.source, r.code, r.actual])).toEqual([['MMR phase', '999000 Traffic control', 1200], ['Cost code with no budget', '1001', 480]]);
+  });
+});
+
+
+// ---------------------------------------------------------------------------
+// Pass 3: Daily, Weekly, Detail, Signatures and Materials/Subs
+// ---------------------------------------------------------------------------
+describe('Daily Report (D1, D3, D4, D8)', () => {
+  it('D1: Signatures is off by default; Pictures follows Diary; older lists gain Pictures', () => {
+    expect(DAILY_DEFAULTS).not.toContain('signatures');
+    expect(DAILY_DEFAULTS).toEqual(expect.arrayContaining(['diary', 'pictures', 'timecard', 'notes', 'matl', 'schedules', 'equipment']));
+    expect(dailyOptions({ options: ['diary', 'timecard'] })).toEqual(['diary', 'timecard', 'pictures']);
+    expect(dailyOptions({ options: ['diary', 'timecard'], optionsV: 2 })).toEqual(['diary', 'timecard']);
+    expect(dailyOptions({ options: ['pictures', 'timecard'], optionsV: 2 })).toEqual(['timecard']);
+    expect(dailyOptions({})).toEqual(DAILY_DEFAULTS);
+  });
+
+  it('D4: one block per job per day, titled as HeavyJob prints it', () => {
+    const c = (id, date, job, name) => ({ card: { id, work_date: date, job_number: job, job_name: name } });
+    const blocks = dailyJobBlocks([c('a', '2026-12-10', '125428', 'John Preece Rec Center'), c('b', '2026-12-09', '9', 'X'), c('d', '2026-12-10', '125428', 'John Preece Rec Center')]);
+    expect(blocks.map((b) => [b.work_date, b.job_number, b.fulls.length])).toEqual([['2026-12-09', '9', 1], ['2026-12-10', '125428', 2]]);
+    expect(dailyTitle(blocks[1])).toBe('Daily Report - JOHN PREECE REC CENTER (125428)');
+    expect(mdyDate('2026-12-10')).toBe('12/10/2026');
+    expect(mdyDate('2026-01-05')).toBe('1/5/2026');
+  });
+
+  it('D8: received (and subs) vs installed, with the material code as MSE Code', () => {
+    const out = dailyMse({
+      cols: [{ id: 'K1', code: '572100', description: 'Asphalt surface' }],
+      mats: [
+        { id: 'm1', material_id: 'M1', item: 'Asphalt', unit: 'ton', quantity: 20, received_installed: 'received' },
+        { id: 'm2', item: 'Tack', unit: 'gal', quantity: 5, received_installed: null },
+        { id: 'm3', material_id: 'M1', item: 'Asphalt', unit: 'ton', quantity: 18, received_installed: 'installed', card_cost_code_id: 'K1' },
+      ],
+      subs: [{ id: 's1', sub_name: 'Stripe Co', description: 'Striping', unit: 'lf', quantity: 500 }],
+    }, { M1: { code: 'ASPH-1', description: 'Surface mix' } });
+    expect(out.received.map((r) => [r.code, r.description, r.quantity])).toEqual([['ASPH-1', 'Surface mix', 20], ['Tack', 'Tack', 5], ['Stripe Co', 'Striping', 500]]);
+    expect(out.installed).toEqual([expect.objectContaining({ costCode: '572100', costDescription: 'Asphalt surface', code: 'ASPH-1', quantity: 18 })]);
+  });
+
+  it('D3: expected hours = quantity × budget hours per unit', () => {
+    expect(expectedHoursFor(300, { budget_qty: 1000, budget_hours: 100 })).toBe(30);
+    expect(expectedHoursFor(300, { budget_qty: 0, budget_hours: 100 })).toBe(0);
+  });
+});
+
+describe('Weekly reports (E1, E4, E5, E6, E8)', () => {
+  const r = (o) => ({ row_type: 'employee', employee_id: 'E1', employee_no: '07345', employee_name: 'Correll, Richard', work_date: '2026-12-07', is_hour_code: false, ...o });
+  const rows = [
+    r({ id: 'h1', hours: 8, cost_code: '572100', job_number: '1', card_id: 'C1', foreman_name: 'F', pay_class: 'OP1' }),
+    r({ id: 'h2', hours: 2, cost_code: 'E0', is_hour_code: true, job_number: '1', card_id: 'C1', foreman_name: 'F', pay_class: 'OP1' }),
+    r({ id: 'h3', hours: 4, cost_code: 'WX', is_hour_code: true, work_date: '2026-12-08', job_number: '1', card_id: 'C2', foreman_name: 'F', pay_class: 'OP1' }),
+    r({ id: 'h4', hours: 9, cost_code: '572100', work_date: '2026-12-08', job_number: '1', card_id: 'C2', foreman_name: 'F', pay_class: 'OP1' }),
+  ];
+  const paid = new Set(['E0']);
+  const days = ['2026-12-07', '2026-12-08'];
+
+  it('E6: Entered, Non-Work, Paid and All from hour codes', () => {
+    expect(weeklyHourBuckets(rows, paid)).toEqual({ entered: 17, nonWork: 4, paid: 19, all: 23 });
+    expect(weeklyHourBuckets(rows, { E0: true })).toEqual({ entered: 17, nonWork: 4, paid: 19, all: 23 });
+    expect(weeklyHourBuckets([], paid)).toEqual({ entered: 0, nonWork: 0, paid: 0, all: 0 });
+  });
+
+  it('E1/E4: Week\'s Sum is job hours; Combined adds paid hour codes; cells keep the hour code', () => {
+    const [t] = weeklySheet(rows, 'employee', days, { paid });
+    expect(t.days['2026-12-07']).toEqual({ hours: 8, codes: { E0: 2 } });
+    expect(t.days['2026-12-08']).toEqual({ hours: 9, codes: { WX: 4 } });
+    expect([t.weekSum, t.combined]).toEqual([17, 19]);
+    const [off] = weeklySheet(rows, 'employee', days, { paid, includeHourCodes: false });
+    expect([off.weekSum, off.combined, off.days['2026-12-07'].codes]).toEqual([17, 17, {}]);
+    const total = weeklySheetTotal([t, { ...t, id: 'x', linkedTo: 'E1' }], days);
+    expect([total.weekSum, total.combined, total.days['2026-12-07'].hours]).toEqual([17, 19, 8]);
+    const [one] = weeklySheet(rows, 'employee', ['2026-12-08'], { paid });
+    expect([one.weekSum, one.combined, one.days['2026-12-07']]).toEqual([9, 9, undefined]);
+  });
+
+  it('E3: Display name by; FB-E2 accounting codes', () => {
+    expect(personLabel('Correll, Richard', '07345')).toBe('CORRELL, RICHARD (07345)');
+    expect(personLabel('Correll, Richard', '07345', 'first')).toBe('Richard Correll (07345)');
+    expect(accountingCode('employee', { employee_no: '07345' })).toBe('7345');
+    expect(accountingCode('employee', { employee_no: '07345', external_id: 'VP-88' })).toBe('VP-88');
+    expect(accountingCode('equipment', { equipment_no: 'CH-1274' })).toBe('1274');
+  });
+
+  it('E5: one row per employee × foreman × job × cost code × pay class with day cells and buckets', () => {
+    const grid = weeklyHoursGrid(rows, 'employee', days, { paid, foremanCode: new Map([['C1', '22465'], ['C2', '22465']]) });
+    const job = grid.find((g) => g.cost_code === '572100');
+    expect(job).toMatchObject({ foreman_code: '22465', days: { '2026-12-07': 8, '2026-12-08': 9 }, dayCard: { '2026-12-07': 'C1', '2026-12-08': 'C2' }, entered: 17, all: 17 });
+    expect(grid.find((g) => g.cost_code === 'E0')).toMatchObject({ entered: 0, paid: 2, nonWork: 0, all: 2 });
+    expect(grid.find((g) => g.cost_code === 'WX')).toMatchObject({ entered: 0, paid: 0, nonWork: 4, all: 4 });
+  });
+
+  it('E8: equipment rows carry Entered and Total Costed', () => {
+    const eq = [
+      { id: 'q1', row_type: 'equipment', equipment_id: 'Q1', equipment_no: 'CH-1274', equipment_description: 'Excavator', work_date: '2026-12-07', hours: 6, cost_code: '1', job_number: '1', card_id: 'C1' },
+      { id: 'q2', row_type: 'equipment', equipment_id: 'Q1', equipment_no: 'CH-1274', equipment_description: 'Excavator', work_date: '2026-12-08', hours: 3, cost_code: '1', job_number: '1', card_id: 'C2' },
+    ];
+    expect(weeklyHoursGrid(eq, 'equipment', days, { costed: new Set(['q1']) })[0]).toMatchObject({ entered: 9, costed: 6 });
+    expect(weeklyHoursGrid(eq, 'equipment', days)[0]).toMatchObject({ entered: 9, costed: 9 });
+  });
+});
+
+describe('Signatures by employee and day (G6, G7, FB-G7)', () => {
+  it('undoes hour changes made after the sign-off', () => {
+    const current = new Map([['h1', 10], ['h2', 2]]);
+    const log = [
+      { at: '2026-12-07T15:00:00Z', action: 'update', row_id: 'h1', before: { hours: 8 }, after: { hours: 9 } },
+      { at: '2026-12-07T19:00:00Z', action: 'update', row_id: 'h1', before: { hours: 9 }, after: { hours: 10 } },
+      { at: '2026-12-07T20:00:00Z', action: 'insert', row_id: 'h2', before: null, after: { hours: 2 } },
+      { at: '2026-12-07T21:00:00Z', action: 'delete', row_id: 'h3', before: { hours: 1 }, after: null },
+    ];
+    expect(hoursAsOf(current, log, '2026-12-07T18:00:00Z')).toBe(10);
+    expect(hoursAsOf(current, log, '2026-12-07T22:00:00Z')).toBe(12);
+    expect(hoursAsOf(current, [], null)).toBe(12);
+  });
+
+  it('one row per employee per day: jobs listed, No wins, hours matched', () => {
+    const base = { work_date: '2026-12-07', employee_id: 'E1', employee_no: '07345', employee_name: 'Correll, Richard', foreman_name: 'Rickey Losh' };
+    const rows = [
+      { ...base, card_id: 'C1', job_number: '125428', job_name: 'Rec Center', question_id: 'Q1', prompt: 'Injury?', sort: 1, answer: 'yes' },
+      { ...base, card_id: 'C2', job_number: '226436', job_name: 'US 60', question_id: 'Q1', prompt: 'Injury?', sort: 1, answer: 'no' },
+      { ...base, employee_id: 'E2', employee_no: '1', employee_name: 'B', card_id: 'C1', job_number: '125428', question_id: 'Q1', prompt: 'Injury?', sort: 1, answer: null },
+    ];
+    const hours = new Map([['E1|2026-12-07', { sign: 10, card: 10 }], ['E2|2026-12-07', { sign: null, card: 8 }]]);
+    const p = signaturesByEmployeeDay(rows, 'both', hours);
+    expect(p.rows).toHaveLength(2);
+    const a = p.rows.find((r) => r.employee_id === 'E1');
+    expect(a.jobs.map((j) => j.job_number)).toEqual(['125428', '226436']);
+    expect(a.answers.Q1).toBe('no');
+    expect([a.signed, a.sign_hours, a.card_hours, a.match]).toEqual([true, 10, 10, true]);
+    const b = p.rows.find((r) => r.employee_id === 'E2');
+    expect([b.signed, b.sign_hours, b.match]).toEqual([false, null, false]);
+    expect(signaturesByEmployeeDay(rows, 'signed', hours).rows.map((r) => r.employee_id)).toEqual(['E1']);
+    expect(signaturesByEmployeeDay(rows, 'unsigned', hours).rows.map((r) => r.employee_id)).toEqual(['E2']);
+  });
+});
+
+describe('Materials and Subs split (G11)', () => {
+  it('Received or Installed; blank counts as Received; cost types', () => {
+    const out = splitMatSubs(
+      [
+        { id: 1, item: 'Asphalt', material_code: 'ASPH-1', quantity: 20, received_installed: null, cost_type: 'Material' },
+        { id: 2, item: 'Asphalt', material_code: 'ASPH-1', quantity: 18, received_installed: 'installed', cost_type: null },
+        { id: 3, item: 'Fuel', quantity: 40, received_installed: 'received', cost_type: 'Expense' },
+      ],
+      [{ id: 4, subcontractor: 'Stripe Co', description: 'Striping', quantity: 500 }],
+    );
+    expect(out.map((r) => [r.id, r.resource_code, r.cost_type, r.received, r.installed])).toEqual([
+      ['m-1', 'ASPH-1', 'Material', 20, null],
+      ['m-2', 'ASPH-1', 'Material', null, 18],
+      ['m-3', 'Fuel', 'Expense', 40, null],
+      ['s-4', 'Stripe Co', 'Subcontract', 500, null],
+    ]);
+    expect([isMaterialType(null), isMaterialType('materials'), isMaterialType('Expense')]).toEqual([true, true, false]);
   });
 });

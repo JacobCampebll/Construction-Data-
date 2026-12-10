@@ -22,8 +22,9 @@ export function ReportTemplateBar({ value, options = [], groups, onChange, label
   );
 }
 
-// White paper sheet on the gray page with a purple print button on the right.
-export default function ReportSheet({ title, onPrint, toolbar, children }) {
+// White paper sheet on the gray page with the green print button on the right. Reports with the
+// Print tab under the funnel (Daily, Weekly) pass printButton={false}: the tab prints them.
+export default function ReportSheet({ title, onPrint, toolbar, children, printButton = true }) {
   const print = onPrint || (() => window.print());
   return (
     <div className="hj-report">
@@ -32,7 +33,7 @@ export default function ReportSheet({ title, onPrint, toolbar, children }) {
         <div className="hj-sheet">
           <div className="hj-sheet-head">
             {title && <h2 className="hj-sheet-title">{title}</h2>}
-            <button type="button" className="btn hj-btn print no-print" onClick={print}><Icon name="print" size={13} />Print</button>
+            {printButton && <button type="button" className="btn hj-btn print no-print" onClick={print}><Icon name="print" size={13} />Print</button>}
           </div>
           {children}
         </div>

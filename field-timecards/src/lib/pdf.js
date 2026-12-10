@@ -7,107 +7,157 @@ import * as SAFETY_PDF from './safetyPdf.js';
 
 const n = (v) => (v == null || v === '' ? '' : String(Number(v)));
 
-// One PDF, one section per card. full = output of loadCard(); extra = { pay_classes, questions }
+const PDF_GREEN = [22, 101, 52]; // --primary
+const NO_DATA = 'No data available';
+
+/*
+ * D10: the Daily Report PDF, laid out as the screen report. One block per job per day, titled
+ * "Daily Report - JOB NAME (job#)" and "Date: M/D/YYYY"; inside it the sections Diary, Notes,
+ * Time Card, Materials / Subcontract Items / Expenses (and Signatures when on), each listing every
+ * foreman's card with "Foreman (employee#)" on the right. Empty sections say "No data available".
+ * fulls: loadCard() results. extra: { payClasses, questions, options (the report's option keys;
+ * every section when left out), materials { id: { code, description } }, foremanCodes (Map
+ * card_id -> employee#), accounting { cost_code_id: code }, orientation, pageBreak (default true) }.
+ */
 export function dailyReportPdf(fulls, extra = {}) {
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' });
+  const orientation = extra.orientation || 'landscape';
+  const doc = new jsPDF({ orientation, unit: 'pt', format: 'letter' });
+  const W = doc.internal.pageSize.getWidth();
+  const H = doc.internal.pageSize.getHeight();
   const pcs = Object.fromEntries((extra.payClasses || []).map((p) => [p.id, p.code]));
   const qs = extra.questions || [];
+  const opts = extra.options || ['diary', 'timecard', 'notes', 'matl', 'equipment', ...(qs.length ? ['signatures'] : [])];
+  const on = (k) => opts.includes(k);
+  const pageBreak = extra.pageBreak !== false;
+  const codeLabel = (c) => (extra.accounting && extra.accounting[c.cost_code_id]) || c.code;
+  const table = (o) => autoTable(doc, {
+    styles: { fontSize: 8, cellPadding: 3 }, headStyles: { fillColor: PDF_GREEN }, margin: { left: 40, right: 40 }, ...o,
+  });
+  let y = 40;
+  const room = (need) => { if (y + need > H - 40) { doc.addPage(); y = 40; } };
+  const after = () => { y = doc.lastAutoTable.finalY + 10; };
+  const noData = () => { room(14); doc.setFont('helvetica', 'italic'); doc.setFontSize(8); doc.text(NO_DATA, 40, y + 8); doc.setFont('helvetica', 'normal'); y += 16; };
+  // Section header: title on the left, foreman on the right, a hairline under it.
+  const head = (title, card) => {
+    room(40);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(0);
+    doc.text(title, 40, y + 10);
+    const no = extra.foremanCodes?.get?.(card.id);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`${card.foreman_name || ''}${no ? ` (${no})` : ''}`, W - 40, y + 10, { align: 'right' });
+    doc.setDrawColor(200); doc.line(40, y + 14, W - 40, y + 14);
+    y += 20;
+  };
 
-  fulls.forEach((f, i) => {
-    if (i > 0) doc.addPage();
-    const { card, cols, emps, eqs, mats, signs } = f;
-    const subs = f.subs || [];
-    const hm = hoursMap(f.hours);
-    let y = 40;
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
-    doc.text('Daily Field Report', 40, y);
-    doc.setFontSize(10); doc.setFont('helvetica', 'normal');
-    doc.text(`The Allen Company`, 752, y, { align: 'right' });
-    y += 18;
-    doc.text(`Job ${card.job_number}  ${card.job_name || ''}`, 40, y);
-    doc.text(`${niceDate(card.work_date)}  ·  Shift ${card.shift}`, 752, y, { align: 'right' });
-    y += 14;
-    doc.text(`Foreman: ${card.foreman_name}`, 40, y);
-    doc.text(`Status: ${STATUS_TEXT[card.status] || card.status}${card.approved_by ? `  ·  Approved by ${card.approved_by} ${niceTime(card.approved_at)}` : ''}`, 752, y, { align: 'right' });
-    y += 10;
+  const groups = new Map();
+  for (const f of fulls) {
+    const k = `${f.card.work_date}|${f.card.job_number}`;
+    if (!groups.has(k)) groups.set(k, { card: f.card, fulls: [] });
+    groups.get(k).fulls.push(f);
+  }
+  const blocks = [...groups.values()].sort((a, b) => String(a.card.work_date).localeCompare(String(b.card.work_date))
+    || String(a.card.job_number).localeCompare(String(b.card.job_number), undefined, { numeric: true }));
 
-    const head = ['Name', 'Class', ...cols.map((c) => c.code), 'Total'];
-    const body = emps.map((e) => {
-      const vals = cols.map((c) => Number(hm[hourKey(c.id, 'e', e.id)]?.hours || 0));
-      return [empName(e.employee), pcs[e.pay_class_id] || '', ...vals.map((v) => (v ? n(v) : '')), n(vals.reduce((a, b) => a + b, 0))];
-    });
-    const eqBody = eqs.map((q) => {
-      const vals = cols.map((c) => Number(hm[hourKey(c.id, 'q', q.id)]?.hours || 0));
-      return [`${q.equipment?.equipment_no} ${q.equipment?.description || ''}`, q.operator ? empName(q.operator) : '', ...vals.map((v) => (v ? n(v) : '')), n(vals.reduce((a, b) => a + b, 0))];
-    });
+  blocks.forEach((b, i) => {
+    if (i > 0) { if (pageBreak) { doc.addPage(); y = 40; } else { room(80); y += 12; } }
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(b.card.work_date || '');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.setTextColor(0);
+    doc.text(`Daily Report - ${String(b.card.job_name || '').toUpperCase()} (${b.card.job_number})`, 40, y + 10);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+    doc.text(`Date: ${m ? `${Number(m[2])}/${Number(m[3])}/${m[1]}` : ''}`, 40, y + 26);
+    y += 40;
 
-    autoTable(doc, {
-      startY: y + 8, head: [head], body: body.length ? body : [['No crew entered']],
-      styles: { fontSize: 8, cellPadding: 3 }, headStyles: { fillColor: [31, 58, 46] }, margin: { left: 40, right: 40 },
-    });
-    if (eqBody.length) {
-      autoTable(doc, {
-        startY: doc.lastAutoTable.finalY + 8, head: [['Equipment', 'Operator', ...cols.map((c) => c.code), 'Total']], body: eqBody,
-        styles: { fontSize: 8, cellPadding: 3 }, headStyles: { fillColor: [92, 110, 90] }, margin: { left: 40, right: 40 },
-      });
+    if (on('diary')) {
+      for (const f of b.fulls) {
+        head('Diary', f.card);
+        if (f.card.diary) {
+          doc.setFontSize(9);
+          const lines = doc.splitTextToSize(f.card.diary, W - 80);
+          room(12 * lines.length);
+          doc.text(lines, 40, y + 6);
+          y += 12 * lines.length + 6;
+        } else noData();
+      }
     }
-
-    const prod = cols.filter((c) => !c.hour_code_id);
-    if (prod.length) {
-      autoTable(doc, {
-        startY: doc.lastAutoTable.finalY + 10,
-        head: [['Cost code', 'Description', 'Quantity', 'Unit', 'Internal notes', 'Inspector notes']],
-        body: prod.map((c) => [c.code, c.description || '', n(c.quantity), c.unit || '', c.internal_note || '', c.inspector_note || '']),
-        styles: { fontSize: 8, cellPadding: 3 }, headStyles: { fillColor: [31, 58, 46] }, margin: { left: 40, right: 40 },
-        columnStyles: { 4: { cellWidth: 170 }, 5: { cellWidth: 170 } },
-      });
+    if (on('notes')) {
+      for (const f of b.fulls) {
+        head('Notes', f.card);
+        const notes = f.cols.filter((c) => c.internal_note || c.inspector_note);
+        if (!notes.length) { noData(); continue; }
+        table({ startY: y, head: [['Cost Code', 'Description', 'Internal Notes', 'Inspector Notes']], body: notes.map((c) => [codeLabel(c), c.description || '', c.internal_note || '', c.inspector_note || '']) });
+        after();
+      }
     }
-
-    if (mats.length) {
-      const colCode = Object.fromEntries(cols.map((c) => [c.id, c.code]));
-      autoTable(doc, {
-        startY: doc.lastAutoTable.finalY + 10,
-        head: [['Material', 'Cost type', 'Qty', 'Unit', 'Rec/Inst', 'Cost code', 'PO', 'Loads', 'Vendor', 'Ticket']],
-        body: mats.map((m) => [m.item, m.cost_type || '', n(m.quantity), m.unit || '', m.received_installed || '', colCode[m.card_cost_code_id] || '', m.po_number || '', m.loads ?? '', m.vendor_name || '', m.ticket_number || '']),
-        styles: { fontSize: 8, cellPadding: 3 }, headStyles: { fillColor: [92, 110, 90] }, margin: { left: 40, right: 40 },
-      });
+    if (on('timecard')) {
+      for (const f of b.fulls) {
+        head('Time Card', f.card);
+        const { cols, emps } = f;
+        const eqs = on('equipment') ? f.eqs : [];
+        const hm = hoursMap(f.hours);
+        const vals = (kind, id) => cols.map((c) => Number(hm[hourKey(c.id, kind, id)]?.hours || 0));
+        const sumCols = (kind, list) => cols.map((c) => list.reduce((s, r) => s + Number(hm[hourKey(c.id, kind, r.id)]?.hours || 0), 0));
+        if (!emps.length && !eqs.length) { noData(); continue; }
+        const body = [
+          ...emps.map((e) => { const v = vals('e', e.id); return [`${e.employee?.employee_no || ''} ${empName(e.employee)}`.trim(), pcs[e.pay_class_id || e.employee?.pay_class_id] || '', ...v.map((x) => (x ? n(x) : '')), n(v.reduce((a, c) => a + c, 0))]; }),
+          ...eqs.map((q) => { const v = vals('q', q.id); return [`${q.equipment?.equipment_no || ''} ${q.equipment?.description || ''}`.trim(), q.operator ? empName(q.operator) : '', ...v.map((x) => (x ? n(x) : '')), n(v.reduce((a, c) => a + c, 0))]; }),
+        ];
+        const lab = sumCols('e', emps);
+        const eq = sumCols('q', eqs);
+        const foot = [['Labor Hours', '', ...lab.map((x) => (x ? n(x) : '')), n(lab.reduce((a, c) => a + c, 0))]];
+        if (on('equipment')) foot.push(['Equipment Hours', '', ...eq.map((x) => (x ? n(x) : '')), n(eq.reduce((a, c) => a + c, 0))]);
+        foot.push(['Quantity', '', ...cols.map((c) => (c.hour_code_id || c.quantity == null ? '' : `${n(c.quantity)} ${(c.unit || '').toUpperCase()}`)), '']);
+        table({
+          startY: y, head: [['Employee / Equipment', 'Class / Operator', ...cols.map(codeLabel), 'Total']], body, foot,
+          footStyles: { fillColor: [231, 242, 234], textColor: 0 },
+        });
+        after();
+      }
     }
-
-    if (subs.length) {
-      const colCode = Object.fromEntries(cols.map((c) => [c.id, c.code]));
-      autoTable(doc, {
-        startY: doc.lastAutoTable.finalY + 10,
-        head: [['Subcontractor', 'Work', 'Qty', 'Unit', 'Workers', 'Hours', 'Cost code', 'PO', 'Ticket', 'Note']],
-        body: subs.map((x) => [x.sub_name, x.description || '', n(x.quantity), x.unit || '', x.workers ?? '', n(x.hours), colCode[x.card_cost_code_id] || '', x.po_number || '', x.ticket_number || '', x.note || '']),
-        styles: { fontSize: 8, cellPadding: 3 }, headStyles: { fillColor: [110, 95, 80] }, margin: { left: 40, right: 40 },
-      });
+    if (on('matl')) {
+      for (const f of b.fulls) {
+        head('Materials, Subcontract Items, Expenses', f.card);
+        const mat = (id) => (extra.materials || {})[id] || null;
+        const col = Object.fromEntries(f.cols.map((c) => [c.id, c]));
+        const rec = [];
+        const inst = [];
+        for (const x of f.mats) {
+          const ref = mat(x.material_id);
+          const code = ref?.code || x.item || '';
+          const desc = ref?.description || x.item || '';
+          if (String(x.received_installed || '').toLowerCase() === 'installed') {
+            const c = col[x.card_cost_code_id] || {};
+            inst.push([c.code ? codeLabel(c) : '', c.description || '', code, desc, x.unit || '', n(x.quantity)]);
+          } else rec.push([code, desc, x.unit || '', n(x.quantity)]);
+        }
+        for (const x of f.subs || []) rec.push([x.sub_name || '', x.description || '', x.unit || '', n(x.quantity)]);
+        table({ startY: y, head: [['MSE Code', 'Description', 'Unit', 'Received Quantity']], body: rec.length ? rec : [[{ content: NO_DATA, colSpan: 4 }]] });
+        after();
+        table({ startY: y, head: [['Cost Code', 'Description', 'MSE Code', 'MSE Description', 'Unit', 'Installed Quantity']], body: inst.length ? inst : [[{ content: NO_DATA, colSpan: 6 }]] });
+        after();
+      }
     }
-
-    let yy = doc.lastAutoTable.finalY + 18;
-    if (card.diary) {
-      if (yy > 520) { doc.addPage(); yy = 40; }
-      doc.setFont('helvetica', 'bold'); doc.text('Diary', 40, yy);
-      doc.setFont('helvetica', 'normal');
-      const lines = doc.splitTextToSize(card.diary, 712);
-      doc.text(lines, 40, yy + 14);
-      yy += 18 + lines.length * 11;
-    }
-
-    if (qs.length && emps.length) {
-      const ans = Object.fromEntries(signs.map((s) => [`${s.card_employee_id}|${s.question_id}`, s.answer]));
-      autoTable(doc, {
-        startY: yy + 4,
-        head: [['Sign-off', ...qs.map((q) => q.prompt)]],
-        body: emps.map((e) => [empName(e.employee), ...qs.map((q) => (ans[`${e.id}|${q.id}`] || '—').toUpperCase())]),
-        styles: { fontSize: 7, cellPadding: 2 }, headStyles: { fillColor: [120, 120, 120] }, margin: { left: 40, right: 40 },
-      });
+    if (on('signatures')) {
+      for (const f of b.fulls) {
+        head('Signatures', f.card);
+        if (!qs.length || !f.emps.length) { noData(); continue; }
+        const ans = Object.fromEntries(f.signs.map((s) => [`${s.card_employee_id}|${s.question_id}`, s.answer]));
+        table({
+          startY: y, head: [['Employee', ...qs.map((q, k) => `Question ${k + 1}`)]],
+          body: f.emps.map((e) => [empName(e.employee), ...qs.map((q) => (ans[`${e.id}|${q.id}`] || '—').toUpperCase())]),
+          styles: { fontSize: 7, cellPadding: 2 },
+        });
+        after();
+        doc.setFontSize(7);
+        qs.forEach((q, k) => { room(10); doc.text(`Question ${k + 1}: ${q.prompt}`, 40, y); y += 9; });
+        y += 4;
+      }
     }
   });
 
   const pages = doc.getNumberOfPages();
   for (let p = 1; p <= pages; p++) {
     doc.setPage(p); doc.setFontSize(7); doc.setTextColor(120);
-    doc.text(`Printed ${new Date().toLocaleString('en-US', { timeZone: 'America/New_York' })}  ·  page ${p} of ${pages}`, 40, 590);
+    doc.text(`Printed ${new Date().toLocaleString('en-US', { timeZone: 'America/New_York' })}  ·  page ${p} of ${pages}`, 40, H - 20);
     doc.setTextColor(0);
   }
   return doc;

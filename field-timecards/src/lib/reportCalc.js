@@ -506,3 +506,290 @@ export function changeText(r, names = {}) {
   const keys = Object.keys(a).filter((k) => !SKIP_KEYS.has(k) && JSON.stringify(a[k]) !== JSON.stringify(b[k]));
   return keys.length ? keys.map((k) => `${k.replace(/_/g, ' ')}: ${showVal(b[k])} → ${showVal(a[k])}`).join('; ') : `Changed ${label}`;
 }
+
+// ===========================================================================
+// Pass 3: Daily, Weekly, Detail, Signatures and Materials/Subs (Sections D, E, G)
+// ===========================================================================
+
+// ---------------------------------------------------------------------------
+// D1: Daily Report options. Keys stored in the filter value's `options` list.
+// Version 2 split "Diary + Pictures" into Diary and Pictures; an older list (no optionsV)
+// that has Diary also gets Pictures, so saved filters keep showing pictures.
+// ---------------------------------------------------------------------------
+export const DAILY_OPTION_KEYS = ['accounting', 'diary', 'pictures', 'timecard', 'notes', 'matl', 'signatures', 'schedules', 'equipment', 'costs', 'expected'];
+export const DAILY_DEFAULTS = ['diary', 'pictures', 'timecard', 'notes', 'matl', 'schedules', 'equipment'];
+export const IMAGE_SIZES = [['thumbnail', 'Thumbnail'], ['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']];
+export function dailyOptions(v = {}) {
+  let list = Array.isArray(v.options) ? [...v.options] : [...DAILY_DEFAULTS];
+  if (!v.optionsV && list.includes('diary') && !list.includes('pictures')) list.push('pictures');
+  // Pictures need Diary.
+  if (!list.includes('diary')) list = list.filter((k) => k !== 'pictures');
+  return list.filter((k) => DAILY_OPTION_KEYS.includes(k));
+}
+
+// D4: the Daily Report prints one block per job per day; cards keep their order inside it.
+export function dailyJobBlocks(fulls = []) {
+  const m = new Map();
+  for (const f of fulls) {
+    const c = f.card || {};
+    const k = `${c.work_date}|${c.job_number}`;
+    if (!m.has(k)) m.set(k, { id: k, work_date: c.work_date, job_number: c.job_number, job_name: c.job_name || '', fulls: [] });
+    m.get(k).fulls.push(f);
+  }
+  return [...m.values()].sort((a, b) => String(a.work_date).localeCompare(String(b.work_date))
+    || String(a.job_number).localeCompare(String(b.job_number), undefined, { numeric: true }));
+}
+// "Daily Report - JOHN PREECE REC CENTER (125428)" and "Date: 12/10/2026".
+export const dailyTitle = (b) => `Daily Report - ${String(b.job_name || '').toUpperCase()} (${b.job_number})`.replace(' -  (', ' - (');
+export function mdyDate(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  return m ? `${Number(m[2])}/${Number(m[3])}/${m[1]}` : '';
+}
+
+/*
+ * D8: a card's Materials, Subcontract Items and Expenses as HeavyJob's two tables.
+ *   received:  { code, description, unit, quantity }      (card_material received or blank, and subs)
+ *   installed: { costCode, costDescription, code, description, unit, quantity } (installed)
+ * materials: Map/object material_id -> { code, description }. MSE Code = the material's code,
+ * else the line's item; a sub's MSE Code is the sub's name.
+ */
+export function dailyMse({ mats = [], subs = [], cols = [] } = {}, materials = {}) {
+  const mat = (id) => (materials instanceof Map ? materials.get(id) : materials[id]) || null;
+  const col = new Map(cols.map((c) => [c.id, c]));
+  const received = [];
+  const installed = [];
+  for (const m of mats) {
+    const ref = mat(m.material_id);
+    const line = { id: m.id, code: ref?.code || m.item || '', description: ref?.description || m.item || '', unit: m.unit || '', quantity: num(m.quantity) };
+    if (String(m.received_installed || '').toLowerCase() === 'installed') {
+      const c = col.get(m.card_cost_code_id) || {};
+      installed.push({ ...line, costCode: c.code || '', costDescription: c.description || '' });
+    } else received.push(line);
+  }
+  for (const s of subs) {
+    received.push({ id: s.id, code: s.sub_name || s.subcontractor || '', description: s.description || '', unit: s.unit || '', quantity: num(s.quantity) });
+  }
+  return { received, installed };
+}
+
+// D3: expected labor hours for a quantity at the cost code's budget hours per unit.
+export function expectedHoursFor(qty, budget = {}) {
+  const bq = num(budget.budget_qty);
+  const bh = num(budget.budget_hours);
+  if (!bq || !bh) return 0;
+  return round(num(qty) * (bh / bq), 2);
+}
+
+// ---------------------------------------------------------------------------
+// E4, E6: hour buckets. paid: Set or object of hour codes that are paid (hour_code.paid).
+//   Entered  = hours on job cost codes
+//   Non-Work = hours on unpaid hour codes
+//   Paid     = Entered + paid hour-code hours
+//   All      = Entered + every hour-code hour
+// ---------------------------------------------------------------------------
+const isPaid = (paid, code) => (paid instanceof Set ? paid.has(code) : paid instanceof Map ? Boolean(paid.get(code)) : Boolean(paid?.[code]));
+export function weeklyHourBuckets(rows = [], paid = new Set()) {
+  let entered = 0;
+  let paidHc = 0;
+  let unpaidHc = 0;
+  for (const r of rows) {
+    const h = num(r.hours);
+    if (!r.is_hour_code) entered += h;
+    else if (isPaid(paid, r.cost_code)) paidHc += h;
+    else unpaidHc += h;
+  }
+  return {
+    entered: round(entered, 2), nonWork: round(unpaidHc, 2),
+    paid: round(entered + paidHc, 2), all: round(entered + paidHc + unpaidHc, 2),
+  };
+}
+
+/*
+ * E1, E4: the printable Weekly Time Card Report, one row per employee or unit.
+ * Each day: { hours (job cost codes), codes: { E0: 10 } (hour-code hours) }.
+ * weekSum = job hours; combined = weekSum + paid hour-code hours (FB-E: no overtime split).
+ * includeHourCodes false leaves hour-code rows out altogether. Rows dated outside `days` are skipped.
+ */
+export function weeklySheet(rows = [], kind = 'employee', days = [], { paid = new Set(), includeHourCodes = true } = {}) {
+  const emp = kind === 'employee';
+  const m = new Map();
+  const inRange = days.length ? new Set(days) : null;
+  for (const r of rows) {
+    if ((r.row_type || kind) !== kind) continue;
+    if (r.is_hour_code && !includeHourCodes) continue;
+    if (inRange && !inRange.has(r.work_date)) continue;
+    const id = emp ? r.employee_id : r.equipment_id;
+    if (!m.has(id)) {
+      m.set(id, {
+        id, no: emp ? r.employee_no : r.equipment_no, name: emp ? r.employee_name : r.equipment_description,
+        days: Object.fromEntries(days.map((d) => [d, { hours: 0, codes: {} }])), weekSum: 0, combined: 0,
+      });
+    }
+    const t = m.get(id);
+    const day = t.days[r.work_date] || (t.days[r.work_date] = { hours: 0, codes: {} });
+    const h = num(r.hours);
+    if (r.is_hour_code) {
+      day.codes[r.cost_code] = round((day.codes[r.cost_code] || 0) + h, 2);
+      if (isPaid(paid, r.cost_code)) t.combined = round(t.combined + h, 2);
+    } else {
+      day.hours = round(day.hours + h, 2);
+      t.weekSum = round(t.weekSum + h, 2);
+      t.combined = round(t.combined + h, 2);
+    }
+  }
+  return [...m.values()];
+}
+// The Total row of a weekly sheet (linked equipment rows are not counted twice).
+export function weeklySheetTotal(list = [], days = []) {
+  const own = list.filter((r) => !r.linkedTo);
+  const out = { id: 'total', total: true, days: {}, weekSum: 0, combined: 0 };
+  for (const d of days) {
+    const codes = {};
+    let hours = 0;
+    for (const r of own) {
+      const x = r.days[d] || {};
+      hours += num(x.hours);
+      for (const [c, h] of Object.entries(x.codes || {})) codes[c] = round((codes[c] || 0) + h, 2);
+    }
+    out.days[d] = { hours: round(hours, 2), codes };
+  }
+  out.weekSum = round(own.reduce((s, r) => s + num(r.weekSum), 0), 2);
+  out.combined = round(own.reduce((s, r) => s + num(r.combined), 0), 2);
+  return out;
+}
+// "LAST, FIRST (07345)" or "First Last (07345)" (E3 Display name by).
+export function personLabel(name, no, by = 'last') {
+  const s = String(name || '').trim();
+  const [last, first] = s.includes(',') ? s.split(',').map((x) => x.trim()) : [s, ''];
+  const shown = by === 'first' ? `${first} ${last}`.trim() : (first ? `${last}, ${first}` : last).toUpperCase();
+  return no ? `${shown} (${no})` : shown;
+}
+
+/*
+ * FB-E2: an Accounting Code for an employee or unit: its external_id when it has one (the
+ * payroll / accounting system's key), else the employee number without leading zeros, or the
+ * digits of the equipment number.
+ */
+export function accountingCode(kind, rec = {}) {
+  if (rec.external_id) return String(rec.external_id);
+  if (kind === 'employee') return String(rec.employee_no || '').replace(/^0+(?=\d)/, '');
+  return String(rec.equipment_no || '').replace(/\D+/g, '');
+}
+
+/*
+ * E5, E8: the Weekly Employee / Equipment Hours grid. One row per
+ *   employee × foreman × job × cost code × pay class (employees)
+ *   equipment × foreman × job × cost code (equipment).
+ * rows: v_hours_detail rows. ctx: { paid, foremanCode: Map card_id -> code, costed: Set of hours
+ * ids with a rate (equipment Total Costed) }. Each row: days { d: hours }, dayCard { d: card_id },
+ * and the buckets (employees) or entered / costed (equipment).
+ */
+export function weeklyHoursGrid(rows = [], kind = 'employee', days = [], { paid = new Set(), foremanCode = new Map(), costed = null } = {}) {
+  const emp = kind === 'employee';
+  const m = new Map();
+  for (const r of rows) {
+    if ((r.row_type || kind) !== kind) continue;
+    const who = emp ? r.employee_id : r.equipment_id;
+    const fcode = foremanCode.get?.(r.card_id) || '';
+    const k = [who, fcode || r.foreman_name, r.job_number, r.cost_code, emp ? r.pay_class || '' : ''].join('|');
+    if (!m.has(k)) {
+      m.set(k, {
+        id: k, who, no: emp ? r.employee_no : r.equipment_no, name: emp ? r.employee_name : r.equipment_description,
+        foreman_code: fcode, foreman_name: r.foreman_name || '', job_number: r.job_number, job_name: r.job_name || '',
+        cost_code: r.cost_code, cost_code_description: r.cost_code_description || '', is_hour_code: Boolean(r.is_hour_code),
+        pay_class: emp ? r.pay_class || '' : '', days: Object.fromEntries(days.map((d) => [d, 0])), dayCard: {}, lines: [], costed: 0,
+      });
+    }
+    const t = m.get(k);
+    t.days[r.work_date] = round((t.days[r.work_date] || 0) + num(r.hours), 2);
+    if (!t.dayCard[r.work_date]) t.dayCard[r.work_date] = r.card_id;
+    t.lines.push(r);
+    if (costed && costed.has(r.id)) t.costed = round(t.costed + num(r.hours), 2);
+  }
+  return [...m.values()].map(({ lines, ...t }) => {
+    const b = weeklyHourBuckets(lines, paid);
+    return emp ? { ...t, ...b } : { ...t, entered: b.all, costed: costed ? t.costed : b.all };
+  });
+}
+
+/*
+ * FB-G7: a card employee's hours as they stood at time `at`, from the current card_hours rows and
+ * the audit_log rows for them. current: Map hours id -> hours; log: audit rows (table card_hours)
+ * for that card employee. Changes after `at` are undone, newest first.
+ */
+export function hoursAsOf(current = new Map(), log = [], at) {
+  const m = new Map(current);
+  if (!at) return round([...m.values()].reduce((s, h) => s + num(h), 0), 2);
+  const when = new Date(at).getTime();
+  const later = log.filter((r) => new Date(r.at).getTime() > when).sort((a, b) => new Date(b.at) - new Date(a.at));
+  for (const r of later) {
+    const id = r.row_id || r.after?.id || r.before?.id;
+    if (r.action === 'insert') m.delete(id);
+    else if (r.before) m.set(id, num(r.before.hours));
+  }
+  return round([...m.values()].reduce((s, h) => s + num(h), 0), 2);
+}
+
+/*
+ * G6: Signatures by employee and day. rows: v_signoff_detail rows. hours: Map
+ * 'employee_id|work_date' -> { sign (hours at sign-off, null when not signed), card (current) }.
+ * Answers for one question across the day's cards: No wins, else the first answer given.
+ */
+export function signaturesByEmployeeDay(rows = [], include = 'both', hours = new Map()) {
+  const qs = new Map();
+  const people = new Map();
+  for (const r of rows) {
+    if (r.question_id && !qs.has(r.question_id)) qs.set(r.question_id, { id: r.question_id, prompt: r.prompt, sort: r.sort ?? 0 });
+    const k = `${r.employee_id}|${r.work_date}`;
+    if (!people.has(k)) {
+      people.set(k, {
+        id: k, card_id: r.card_id, card_ids: [], work_date: r.work_date, employee_id: r.employee_id, employee_no: r.employee_no,
+        employee_name: r.employee_name, foreman_name: r.foreman_name, jobs: [], answers: {}, notes: [], answered: false,
+      });
+    }
+    const p = people.get(k);
+    if (!p.card_ids.includes(r.card_id)) p.card_ids.push(r.card_id);
+    if (r.job_number && !p.jobs.some((j) => j.job_number === r.job_number)) p.jobs.push({ job_number: r.job_number, job_name: r.job_name || '' });
+    if (r.question_id && r.answer) {
+      const cur = p.answers[r.question_id];
+      p.answers[r.question_id] = cur === 'no' || r.answer === 'no' ? 'no' : cur || r.answer;
+      p.answered = true;
+    } else if (r.question_id && !(r.question_id in p.answers)) p.answers[r.question_id] = null;
+    if (r.note) p.notes.push(r.note);
+  }
+  const questions = [...qs.values()].sort((a, b) => a.sort - b.sort);
+  const list = [...people.values()].map((p) => {
+    const h = hours.get(p.id) || {};
+    const sign = h.sign == null ? null : round(h.sign, 2);
+    const card = h.card == null ? null : round(h.card, 2);
+    return {
+      ...p, signed: questions.length > 0 && questions.every((q) => p.answers[q.id]),
+      sign_hours: sign, card_hours: card, match: sign != null && card != null && Math.abs(sign - card) <= 0.01,
+    };
+  });
+  const kept = include === 'signed' ? list.filter((p) => p.signed) : include === 'unsigned' ? list.filter((p) => !p.signed) : list;
+  return { questions, rows: kept };
+}
+
+/*
+ * G11: Materials and Subs as HeavyJob lists them: Received or Installed quantity (blank
+ * received_installed counts as Received), the Matl-Sub-Expense resource and the cost type.
+ */
+export const isMaterialType = (t) => !t || /^materials?$/i.test(String(t).trim());
+export function splitMatSubs(mats = [], subs = []) {
+  return [
+    ...mats.map((m) => {
+      const inst = String(m.received_installed || '').toLowerCase() === 'installed';
+      return {
+        ...m, id: `m-${m.id}`, type: 'Material', cost_type: isMaterialType(m.cost_type) ? 'Material' : m.cost_type,
+        resource_code: m.material_code || m.item || '', resource_description: m.item || '',
+        received: inst ? null : num(m.quantity), installed: inst ? num(m.quantity) : null, workers: null, hours: null,
+      };
+    }),
+    ...subs.map((s) => ({
+      ...s, id: `s-${s.id}`, type: 'Subcontract', cost_type: 'Subcontract', vendor: s.subcontractor || '',
+      resource_code: s.subcontractor || '', resource_description: s.description || '',
+      received: num(s.quantity), installed: null, loads: null,
+    })),
+  ];
+}

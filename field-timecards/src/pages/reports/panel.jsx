@@ -435,12 +435,50 @@ export function TemplateBar({ report, value, onApply, weekStart = 1 }) {
  * printTab: the green print tab under the funnel (Daily / Weekly); it calls onPrint.
  * panelHeader: the solid "Filters" title bar with a white × (End-Of-Job Review).
  */
+/*
+ * D5: the Print tab's small panel. Print Options (Landscape / Portrait, Page break per job), then
+ * Print to PDF (when the report makes one: onPrintPdf(options)) and Print (the browser's print, with
+ * the chosen orientation and page breaks).
+ */
+export function PrintPanel({ onPrintPdf, onClose }) {
+  const [o, setO] = useState({ orientation: 'landscape', pageBreak: true });
+  function browserPrint() {
+    const style = document.createElement('style');
+    style.setAttribute('data-hj-print', '');
+    style.textContent = `@page { size: letter ${o.orientation}; }`;
+    document.head.appendChild(style);
+    document.body.classList.toggle('hj-print-nobreaks', !o.pageBreak);
+    const done = () => { style.remove(); document.body.classList.remove('hj-print-nobreaks'); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    onClose?.();
+    try { window.print(); } finally { setTimeout(done, 1000); }
+  }
+  return (
+    <div className="hj-print-panel no-print" role="dialog" aria-label="Print Options">
+      <div className="hj-section-bar"><Icon name="print" size={12} />Print Options</div>
+      <div className="hj-print-body">
+        <div className="hj-radio-group" role="radiogroup" aria-label="Orientation">
+          {[['landscape', 'Landscape'], ['portrait', 'Portrait']].map(([k, l]) => (
+            <label key={k} className="hj-radio"><input type="radio" name="hj-print-orient" checked={o.orientation === k} onChange={() => setO({ ...o, orientation: k })} />{l}</label>
+          ))}
+        </div>
+        <label className="hj-radio"><input type="checkbox" checked={o.pageBreak} onChange={(e) => setO({ ...o, pageBreak: e.target.checked })} />Page break per job</label>
+      </div>
+      <div className="hj-filter-foot">
+        {onPrintPdf && <button type="button" className="btn hj-btn" onClick={() => { onClose?.(); onPrintPdf(o); }}><Icon name="file" size={13} /> Print to PDF</button>}
+        <button type="button" className="btn hj-btn run" onClick={browserPrint}><Icon name="print" size={13} /> Print</button>
+      </div>
+    </div>
+  );
+}
+
 export function ReportPage({
   title, sections = [], value, onApply, canApply, defaultOpen = false, firstVisit = '', open: openProp, onOpenChange,
-  strip, banner, toolbar, onPrint, children, summary = true, className = '', templates = true, titleRow,
+  strip, banner, toolbar, onPrint, onPrintPdf, children, summary = true, className = '', templates = true, titleRow,
   printTab = false, panelHeader = false,
 }) {
   const { weekStart } = useSession();
+  const [printOpen, setPrintOpen] = useState(false);
   const [openState, setOpenState] = useState(() => firstVisitOpen(firstVisit) || defaultOpen);
   useEffect(() => { markPanelSeen(firstVisit); }, [firstVisit]);
   const open = openProp ?? openState;
@@ -454,9 +492,10 @@ export function ReportPage({
         <FilterPanel
           variant="report" title={panelHeader ? 'Filters' : 'Report Filters'} sections={list} value={value} onApply={onApply}
           canApply={canApply} open={open} onOpenChange={setOpen} weekStart={weekStart ?? 1}
-          header={panelHeader} onPrint={printTab ? (onPrint || (() => window.print())) : undefined}
+          header={panelHeader} onPrint={printTab ? () => setPrintOpen((x) => !x) : undefined} printOpen={printOpen}
         />
       )}
+      {printTab && printOpen && <PrintPanel onPrintPdf={onPrintPdf} onClose={() => setPrintOpen(false)} />}
       {templates && list.length > 0 && onApply && (
         <TemplateBar report={firstVisit || title} value={value} onApply={onApply} weekStart={weekStart ?? 1} />
       )}
@@ -464,7 +503,7 @@ export function ReportPage({
       {strip}
       {/* C6: HeavyJob shows the unit warning between the Template row and the grid card, outside it. */}
       {banner && <div className="hj-report-banner">{banner}</div>}
-      <ReportSheet title={titleRow ? null : title} onPrint={onPrint} toolbar={toolbar}>
+      <ReportSheet title={titleRow ? null : title} onPrint={onPrint} toolbar={toolbar} printButton={!printTab}>
         {summary && value && (
           // A18: one quiet line saying what the report shows, with a link back to the filters.
           <div className="hj-report-filters">

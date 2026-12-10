@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { db, must } from '../../lib/supabase.js';
 import { useSession } from '../../lib/session.jsx';
+import { reviewedFilter } from '../../lib/timecards.js';
 import { niceDate } from '../../lib/dates.js';
 import SelectJobModal, { loadAllJobs } from '../../components/hj/SelectJobModal.jsx';
 import { common, fetchAll, useRows, Loading, ResultTable, GroupTable, n2, q3, h2, codeLink } from './kit.jsx';
@@ -210,7 +211,8 @@ export function TagPage({ title, mode }) {
 // ---------------------------------------------------------------------------
 export function SignaturesPage({ title }) {
   const foremen = useForemen();
-  const [v, setV] = useReportFilter({ preset: 'last7', value: { who: 'all', include: 'both', jobs: 'all' } });
+  // G9: Include starts on Signed, under an OPTIONS bar.
+  const [v, setV] = useReportFilter({ preset: 'last7', value: { who: 'all', include: 'signed', jobs: 'all' } });
   const f = useKit(v);
   return (
     <ReportPage
@@ -218,7 +220,7 @@ export function SignaturesPage({ title }) {
       sections={[
         sec.date(), sec.foremen(foremen),
         sec.people('who', 'Employees', [['all', 'All'], ['active', 'Active'], ['custom', 'Custom']]),
-        sec.radio('include', 'Include', [['signed', 'Signed'], ['unsigned', 'Unsigned'], ['both', 'Both']], 'status'),
+        { key: 'sigopts', label: 'Options', icon: 'options', type: 'fields', fields: [sec.radio('include', 'Include', [['signed', 'Signed'], ['unsigned', 'Unsigned'], ['both', 'Both']], 'status')] },
       ]}
     >
       <Signatures f={f} include={v.include} who={v.who} whoText={v.whoText} />
@@ -236,30 +238,35 @@ export function approvedStatuses(tri) {
 export function DetailPage({ title, kind }) {
   const emp = kind === 'employee';
   const foremen = useForemen();
-  const [v, setV] = useReportFilter({ preset: 'last7', value: { who: 'all', status: { approved: 'both' } } });
-  const statuses = approvedStatuses(v.status?.approved);
+  const [v, setV] = useReportFilter({ preset: 'last7', value: { who: 'all', status: { approved: 'both', reviewed: 'both' } } });
+  // G5: Equipment Detail has no Status section.
+  const statuses = emp ? approvedStatuses(v.status?.approved) : null;
+  const reviewed = emp ? reviewedFilter(v.status || {}) : null;
   const kit = useKit(v);
-  const f = { ...kit, ...(statuses ? { statuses } : {}) };
+  const f = { ...kit, ...(statuses ? { statuses } : {}), ...(reviewed ? { reviewed } : {}) };
+  // G3: Employees / Equipment are All / Custom (an older saved Active reads as All).
+  const who = v.who === 'active' ? 'all' : v.who;
   return (
     <ReportPage
       title={title} value={v} onApply={setV} firstVisit={emp ? 'employee-detail' : 'equipment-detail'}
       sections={[
         sec.date(), sec.jobs(), sec.foremen(foremen),
         emp
-          ? sec.people('who', 'Employees', [['all', 'All'], ['active', 'Active'], ['custom', 'Custom']])
+          ? sec.people('who', 'Employees', [['all', 'All'], ['custom', 'Custom']])
           : sec.people('who', 'Equipment', [['all', 'All'], ['custom', 'Custom']], { icon: 'equipment' }),
         sec.codes(),
-        sec.tri('status', 'Status', [['approved', 'Approved']]),
+        // G2: Approved and Reviewed, Yes / No / Both.
+        emp && sec.tri('status', 'Status', [['approved', 'Approved'], ['reviewed', 'Reviewed']]),
       ]}
     >
-      <HoursDetail kind={kind} f={f} who={v.who} whoText={v.whoText} />
+      <HoursDetail kind={kind} f={f} who={who} whoText={v.whoText} reviewed={reviewed} />
     </ReportPage>
   );
 }
 
 export function MaterialsSubsPage({ title }) {
   const foremen = useForemen();
-  const [v, setV] = useReportFilter({ preset: 'last7', value: { mats: 'all', subs: 'all' } });
+  const [v, setV] = useReportFilter({ preset: 'last7', value: { mats: 'all', subs: 'all', items: 'all' } });
   const three = [['all', 'All'], ['none', 'None'], ['custom', 'Custom']];
   const f = useKit(v);
   return (
@@ -267,11 +274,20 @@ export function MaterialsSubsPage({ title }) {
       title={title} value={v} onApply={setV} banner={<UnitWarning />} firstVisit="materials-and-subs"
       sections={[
         sec.date(), sec.jobs(), sec.foremen(foremen), sec.codes(),
-        sec.people('mats', 'Materials', three, { icon: 'file' }),
-        sec.people('subs', 'Subs', three, { icon: 'users' }),
+        // G13: one MATERIALS & SUBS section with three sub-groups.
+        {
+          key: 'matsubs', label: 'Materials & Subs', icon: 'file', type: 'fields',
+          fields: [
+            sec.people('mats', 'Materials', three),
+            sec.people('subs', 'Subs', three),
+            { ...sec.people('items', 'Custom Cost Type Items', three), renderCustom: (d, set) => (
+              <input aria-label="Custom Cost Type Items names" value={d.itemsText || ''} onChange={(e) => set('itemsText', e.target.value)} placeholder="Cost types, comma separated" />
+            ) },
+          ],
+        },
       ]}
     >
-      <MaterialsSubs f={f} mats={v.mats} matText={v.matsText} subs={v.subs} subText={v.subsText} />
+      <MaterialsSubs f={f} mats={v.mats} matText={v.matsText} subs={v.subs} subText={v.subsText} items={v.items} itemText={v.itemsText} />
     </ReportPage>
   );
 }
