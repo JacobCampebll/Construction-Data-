@@ -1,7 +1,7 @@
 /*
  * Design tokens. Every color, type size, radius and density value the app
  * uses comes from here, so swapping this one file re-themes the whole app.
- * Palette and density follow HeavyJob: blue + neutral grays, square corners,
+ * Palette and density follow HeavyJob: Allen green + neutral grays, square corners,
  * compact 11-12px desktop type. Phone sizes (below 768px) keep 44px taps.
  */
 :root {
@@ -14,16 +14,16 @@
   --grid-head: #eaeef3;
   --grid-band: #dfe5ec;
   --grid-row-alt: #f8f9fb;
-  --grid-row-hover: #eef5fd;
+  --grid-row-hover: #eef6f0;
   --equipment-row: #fcf8e3;
   --report-sheet: #ffffff;
 
   /* brand */
-  --primary: #005eb8;        /* Apply, Add, panel headers */
-  --primary-dark: #004a91;
-  --primary-tint: #e5eff8;
-  --action: #0370f5;         /* Run Report, Upload */
-  --action-dark: #025ccc;
+  --primary: #166534;        /* Apply, Add, panel headers */
+  --primary-dark: #14532d;
+  --primary-tint: #e7f2ea;
+  --action: #15803d;         /* Run Report, Upload */
+  --action-dark: #166534;
   --accent: #ff9900;         /* Show ACTIVE selects, filter handle */
   --accent-dark: #e08600;
   --avatar: #7b4fa2;         /* initials avatar, print button */

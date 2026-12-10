@@ -1,4 +1,6 @@
-# Field Time Cards
+# TACCon · The Allen Company Construction
+
+Field time cards, daily reports and job data for The Allen Company. (The app folder and Netlify project are still named `field-timecards` / `tacfield`.)
 
 Daily crew time cards for The Allen Company: hours by employee, equipment and cost code, production quantities, materials (with ILS plant tickets pulled in), diary and photos, crew sign-off, office approval and payroll export.
 
@@ -148,7 +150,7 @@ These work now with hand-loaded or fake data. They need the Viewpoint / HeavyJob
 - **Equipment**, with default operators and rates.
 - **Cost codes per job**, with budget quantity, budget hours and accounting (GL) codes. *Cost code progress* needs these.
 - **Vendors and the materials library.**
-- **Rate sets, safety, job setup, approvals stages, alerts:** drafted in `supabase/pending-migrations/` (not applied; waiting for approval). See its README.
+- **Rate sets, safety, job setup, approval stages, alerts:** tables and columns are in the database (applied 2026-12-10, see [docs/whiteboard-migrations.md](docs/whiteboard-migrations.md)). The screens that use them are the next phase.
 - **Viewpoint payroll import layout:** confirm the columns and set them in Settings.
 - **Microsoft sign-in:** waiting on IT's Entra app registration.
 

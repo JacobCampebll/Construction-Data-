@@ -9,7 +9,7 @@
 //   needs_answer   blocked on a question for Grant / IT before anything can be built
 //
 // importTo: an existing Setup page the CSV can be loaded through (slug), or null.
-// pendingTable: the table in supabase/pending-migrations/ that would hold it once approved.
+// storeIn: the field table that will hold it (in the database since 2026-12-10; no import screen yet).
 
 export const INTEGRATIONS = [
   {
@@ -18,7 +18,7 @@ export const INTEGRATIONS = [
     endpoint: 'Vista table JCJM (job master) and JCJP (job phases), read through the same Viewpoint client as the list sync (sync/connection.js). Viewpoint hosted API or an on-premises endpoint, to be confirmed by IT.',
     credentials: 'Read-only Viewpoint service account limited to JC tables; JC company number(s) (JCCo); server address. Stored as Netlify environment variables, never in the app.',
     csv: { required: ['JCCo', 'Job', 'Description'], optional: ['Contract', 'ProjectMgr', 'JobStatus', 'Address', 'City', 'State'] },
-    importTo: null, pendingTable: null,
+    importTo: null, storeIn: null,
   },
   {
     key: 'vista_jc_contract', name: 'Viewpoint Vista: JC contract (JCCM / JCCI)', group: 'Viewpoint / Vista', status: 'not_connected',
@@ -26,7 +26,7 @@ export const INTEGRATIONS = [
     endpoint: 'Vista tables JCCM (contract master) and JCCI (contract items).',
     credentials: 'Same read-only Viewpoint service account, plus read on JCCM and JCCI.',
     csv: { required: ['JCCo', 'Contract', 'Description'], optional: ['Customer', 'OrigContractAmt', 'Item', 'ItemDescription', 'UM', 'Units', 'UnitPrice'] },
-    importTo: null, pendingTable: null,
+    importTo: null, storeIn: null,
   },
   {
     key: 'vista_jc_phases', name: 'Viewpoint Vista: Job cost phases and estimates (JCJP / JCCH)', group: 'Viewpoint / Vista', status: 'csv',
@@ -34,7 +34,7 @@ export const INTEGRATIONS = [
     endpoint: 'Vista tables JCJP (job phases) and JCCH (cost header: estimated units, hours, UM).',
     credentials: 'Same read-only Viewpoint service account, plus read on JCJP and JCCH.',
     csv: { required: ['job_number', 'code', 'description'], optional: ['unit', 'budget_qty', 'budget_hours', 'accounting_code'] },
-    importTo: 'cost-codes', pendingTable: null,
+    importTo: 'cost-codes', storeIn: null,
   },
   {
     key: 'vista_pr_craft', name: 'Viewpoint Vista: PR craft class (PRCC) and rates', group: 'Viewpoint / Vista', status: 'csv',
@@ -42,7 +42,7 @@ export const INTEGRATIONS = [
     endpoint: 'Vista PRCC (craft classes; already mapped in sync/viewpoint.js) and the craft class pay rate table (PRCP; confirm with the Vista admin).',
     credentials: 'The list sync service account (see docs/viewpoint-sync.md), plus read on the craft rate table. PR company number(s).',
     csv: { required: ['code', 'description'], optional: ['accounting_code', 'external_id'] },
-    importTo: 'pay-classes', pendingTable: 'rate_set / rate_set_rate (per-job scales)',
+    importTo: 'pay-classes', storeIn: 'rate_set / rate_set_rate (per-job scales)',
   },
   {
     key: 'vista_hr_skills', name: 'Viewpoint Vista: HR skills and certs', group: 'Viewpoint / Vista', status: 'not_connected',
@@ -50,14 +50,14 @@ export const INTEGRATIONS = [
     endpoint: 'Vista HR resource master (HRRM) and the HR skills / certification tables (table names to confirm with the Vista admin).',
     credentials: 'Read-only Viewpoint service account with HR read access; HR company number (HRCo). HR data is sensitive: limit to cert / skill columns.',
     csv: { required: ['employee_no', 'name'], optional: ['kind', 'number', 'level', 'issuer', 'issued_on', 'expires_on'] },
-    importTo: null, pendingTable: 'employee_cert',
+    importTo: null, storeIn: 'employee_cert',
   },
   {
     key: 'vista_push', name: 'Viewpoint Vista: payroll / cost push', group: 'Viewpoint / Vista', status: 'not_connected',
     feeds: 'Approved and accounting-reviewed cards go to Vista as a PR timecard batch instead of a downloaded file.',
     endpoint: 'Vista PR timecard batch (PRTB) through the Vista API, or the Vista timecard import if no API write is allowed. Today Payroll and Cost Export download files.',
-    credentials: 'A separate Viewpoint service account with write on PR timecard batches only; PRCo, PR group and pay period rules. Needs the PM / Super and accounting approval stages first (pending migration).',
-    csv: null, importTo: null, pendingTable: 'time_card approval columns',
+    credentials: 'A separate Viewpoint service account with write on PR timecard batches only; PRCo, PR group and pay period rules. The PM / Super and accounting approval columns are in the database; their screens come first.',
+    csv: null, importTo: null, storeIn: 'time_card approval columns',
   },
   {
     key: 'dynamics', name: 'Microsoft Dynamics 365: Opportunities', group: 'Microsoft', status: 'not_connected',
@@ -65,7 +65,7 @@ export const INTEGRATIONS = [
     endpoint: 'Dataverse Web API: GET https://<org>.crm.dynamics.com/api/data/v9.2/opportunities (and accounts / contacts for owner info).',
     credentials: 'Entra app registration (tenant id, client id, client secret or certificate) added as a Dataverse application user with a read-only role on opportunities, accounts and contacts. The Dynamics org URL.',
     csv: { required: ['opportunity', 'job_number'], optional: ['owner', 'owner_contact', 'owner_phone', 'estimator', 'bid_date'] },
-    importTo: null, pendingTable: null,
+    importTo: null, storeIn: null,
   },
   {
     key: 'buildwitt', name: 'BuildWitt', group: 'Vendors', status: 'needs_answer',
@@ -73,14 +73,14 @@ export const INTEGRATIONS = [
     endpoint: 'BuildWitt partner / API access if offered (ask the BuildWitt account rep). Until then, a link under Tools → Field Links.',
     credentials: 'API key or SSO details from BuildWitt, if an API exists.',
     csv: { required: ['employee_no', 'course'], optional: ['completed_on', 'expires_on'] },
-    importTo: null, pendingTable: 'employee_cert (kind = training)',
+    importTo: null, storeIn: 'employee_cert (kind = training)',
   },
   {
     key: 'minds', name: 'Minds plant data', group: 'Vendors', status: 'needs_answer',
     feeds: 'Plant data (unconfirmed whether it overlaps ILS or the QC plant feeds).',
     endpoint: 'Unknown. Ask Grant what Minds is and where its data lives before anything is built.',
     credentials: 'Unknown.',
-    csv: null, importTo: null, pendingTable: null,
+    csv: null, importTo: null, storeIn: null,
   },
   {
     key: 'telematics', name: 'Equipment telematics (vendors)', group: 'Vendors', status: 'not_connected',
@@ -88,14 +88,14 @@ export const INTEGRATIONS = [
     endpoint: 'Each maker\'s fleet API, most following ISO 15143-3 (AEMP 2.0): for example Cat VisionLink, John Deere JDLink, Komatsu Komtrax. One connection per maker.',
     credentials: 'Per maker: an API client id and secret (OAuth client credentials) issued to Allen\'s fleet account, plus the serial-number-to-unit mapping.',
     csv: { required: ['equipment_no', 'reading_date', 'hours'], optional: ['latitude', 'longitude', 'fault_code'] },
-    importTo: null, pendingTable: null,
+    importTo: null, storeIn: null,
   },
   {
     key: 'motive', name: 'Motive (live feed)', group: 'Vendors', status: 'in_database',
     feeds: 'Truck and vehicle location, hours and inspections.',
     endpoint: 'Allen\'s database already has a fleet list with Motive vehicle ids (public.tw_vehicles, readable). A live feed needs the Motive API: GET https://api.gomotive.com/v1/vehicle_locations and /v1/vehicles (confirm against Motive\'s developer docs), called from a server function.',
     credentials: 'A Motive API key (X-Api-Key header) or Motive OAuth app, from a Motive fleet admin. Stored as a Netlify environment variable.',
-    csv: null, importTo: null, pendingTable: null,
+    csv: null, importTo: null, storeIn: null,
   },
 ];
 

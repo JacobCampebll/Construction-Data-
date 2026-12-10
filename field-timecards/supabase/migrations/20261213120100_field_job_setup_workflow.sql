@@ -1,4 +1,5 @@
--- PENDING: NOT APPLIED. Needs Jake's approval before it is run against Supabase.
+-- APPLIED 2026-12-10 on knaeexnlyfjgpowihcel through the SQL editor, in file order, after approval.
+-- Not recorded in supabase_migrations.schema_migrations: do not re-push (see docs/whiteboard-migrations.md).
 --
 -- Field time cards: Grant's whiteboard, job setup, daily field and workflow items.
 --   Capabilities        field.app_user_capability + field.has_capability()  (PM, superintendent,
