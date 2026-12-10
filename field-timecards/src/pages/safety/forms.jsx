@@ -6,7 +6,7 @@ import {
   FORM_KINDS, FIELD_TYPES, fieldKey, validateTemplate, missingAnswers, flaggedAnswers, isReservedKey,
 } from '../../lib/fieldOps.js';
 import { label } from '../../lib/safety.js';
-import { FOLLOWUP_KEY, DEFAULT_STATUS, assigneeText } from '../../lib/safetyData.js';
+import { FOLLOWUP_KEY, DEFAULT_STATUS, assigneeText, groupBySection } from '../../lib/safetyData.js';
 import { Select, sameEmail, FORM_STATUS } from './common.jsx';
 
 // Filled forms and the form builder (moved unchanged from the old Safety page, apart from
@@ -17,7 +17,7 @@ export function AnswerInput({ f, value, onChange, disabled }) {
   if (f.type === 'yesno') {
     return (
       <div className="sf-yesno" role="radiogroup" aria-label={f.label}>
-        {[['yes', 'Yes'], ['no', 'No'], ['na', 'N/A']].map(([k, l]) => (
+        {[['yes', 'Pass'], ['no', 'Fail'], ['na', 'N/A']].map(([k, l]) => (
           <label key={k} className={`check sf-yn-${k}`}><input type="radio" name={id} checked={value === k} disabled={disabled} onChange={() => onChange(k)} /> {l}</label>
         ))}
       </div>
@@ -88,21 +88,26 @@ export function FormFill({ template, form, job, me, onBack }) {
         <label>Date <input type="date" value={date} disabled={!editable} onChange={(e) => setDate(e.target.value)} /></label>
         <label className="grow">Job {editable ? <JobPicker value={pick} onChange={setPick} placeholder="Job" /> : <b>{pick?.job_number || '—'}</b>}</label>
       </div>
-      <ol className="sf-questions">
-        {fields.map((f) => (
-          <li key={f.key} id={`item-${f.key}`} className={answers[f.key] === 'no' ? 'sf-q-failed' : ''}>
-            <div className="sf-q-label">{f.label}{f.required && <span className="sf-req" title="Required"> *</span>}</div>
-            <AnswerInput f={f} value={answers[f.key]} disabled={!editable} onChange={(v) => setAnswers({ ...answers, [f.key]: v })} />
-            {answers[f.key] === 'no' && status !== 'draft' && (
-              <p className="small sf-followup-note">Follow-up: <b>{follow[f.key]?.status || DEFAULT_STATUS}</b>
-                {assigneeText(follow[f.key]?.assignees) ? ` · Assigned to ${assigneeText(follow[f.key].assignees)}` : ''}
-                {(follow[f.key]?.comments || []).map((c) => <span key={c.at} className="sf-followup-comment"><br />{c.text} <span className="muted">({c.by}, {niceTime(c.at)})</span></span>)}
-              </p>
-            )}
-          </li>
-        ))}
-      </ol>
-      {flags.length > 0 && <div className="banner bad" role="note">Marked No: {flags.join('; ')}</div>}
+      {groupBySection(fields).map((g, _i, groups) => (
+        <div key={g.section} className="sf-fill-section">
+          {(groups.length > 1 || g.section !== 'General') && <h3 className="sf-report-head">{g.section}</h3>}
+          <ol className="sf-questions">
+            {g.fields.map((f) => (
+              <li key={f.key} id={`item-${f.key}`} className={answers[f.key] === 'no' ? 'sf-q-failed' : ''}>
+                <div className="sf-q-label">{f.label}{f.required && <span className="sf-req" title="Required"> *</span>}</div>
+                <AnswerInput f={f} value={answers[f.key]} disabled={!editable} onChange={(v) => setAnswers({ ...answers, [f.key]: v })} />
+                {answers[f.key] === 'no' && status !== 'draft' && (
+                  <p className="small sf-followup-note">Follow-up: <b>{follow[f.key]?.status || DEFAULT_STATUS}</b>
+                    {assigneeText(follow[f.key]?.assignees) ? ` · Assigned to ${assigneeText(follow[f.key].assignees)}` : ''}
+                    {(follow[f.key]?.comments || []).map((c) => <span key={c.at} className="sf-followup-comment"><br />{c.text} <span className="muted">({c.by}, {niceTime(c.at)})</span></span>)}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ol>
+        </div>
+      ))}
+      {flags.length > 0 && <div className="banner bad" role="note">Marked Fail: {flags.join('; ')}</div>}
       <ErrorNote error={err} />
       {ok && <p className="ok">{ok}</p>}
       <div className="actions">
@@ -157,6 +162,8 @@ export function TemplateAdmin({ templates, onBack }) {
           {edit.fields.map((f, i) => (
             <li key={f.key} className="sf-row">
               <input className="grow" aria-label={`Question ${i + 1}`} value={f.label} onChange={(e) => setField(i, { label: e.target.value })} />
+              <input className="sf-section-input" aria-label={`Section ${i + 1}`} placeholder="Section" value={f.section || ''}
+                onChange={(e) => setField(i, { section: e.target.value || undefined })} />
               <Select value={f.type} onChange={(v) => setField(i, { type: v })} options={FIELD_TYPES} aria-label={`Answer type ${i + 1}`} />
               <label className="check"><input type="checkbox" checked={!!f.required} onChange={(e) => setField(i, { required: e.target.checked })} /> Required</label>
               <button type="button" className="hj-link-btn" onClick={() => move(i, -1)} aria-label="Move up">↑</button>

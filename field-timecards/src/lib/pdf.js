@@ -3,6 +3,7 @@ import autoTable from 'jspdf-autotable';
 import { empName, hoursMap, hourKey } from './cards.js';
 import { niceDate, niceTime } from './dates.js';
 import { STATUS_TEXT } from './status.js';
+import * as SAFETY_PDF from './safetyPdf.js';
 
 const n = (v) => (v == null || v === '' ? '' : String(Number(v)));
 
@@ -289,4 +290,188 @@ export function tmTicketPdf({ t, lines, totals, sheet }) {
   const pages = doc.getNumberOfPages();
   for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(120); doc.text(`T&M ${t.job_number}-${t.ticket_number} · page ${i} of ${pages}`, R, 770, { align: 'right' }); doc.setTextColor(0); }
   return doc;
+}
+
+// ---------------------------------------------------------------------------
+// Safety reports (Meeting History, Inspection History). Built on the Allen header.
+// ---------------------------------------------------------------------------
+const PINK = [255, 224, 178]; // #ffe0b2, the HCSS section header fill
+const dash = (v) => (v == null || v === '' ? '—' : String(v));
+
+// Two columns of "Label: value" lines from y; returns the next y.
+function keyValues(doc, y, left, right, { x1 = 40, x2 = null } = {}) {
+  const w = doc.internal.pageSize.getWidth();
+  const rx = x2 ?? w / 2 + 20;
+  const line = (x, yy, [k, v]) => {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text(`${k}:`, x, yy);
+    doc.setFont('helvetica', 'normal');
+    const lines = doc.splitTextToSize(dash(v), w / 2 - 130);
+    doc.text(lines, x + 100, yy);
+    return yy + 13 * Math.max(1, lines.length);
+  };
+  let a = y; let b = y;
+  for (const kv of left) a = line(x1, a, kv);
+  for (const kv of right) b = line(rx, b, kv);
+  return Math.max(a, b);
+}
+
+function heading(doc, y, text) {
+  const w = doc.internal.pageSize.getWidth();
+  if (y > doc.internal.pageSize.getHeight() - 80) { doc.addPage(); y = 50; }
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(0);
+  doc.text(text, 40, y);
+  doc.setDrawColor(200); doc.line(40, y + 4, w - 40, y + 4);
+  return y + 18;
+}
+
+/*
+ * Safety Meeting Report, one meeting per page.
+ * reports: [{ meeting, job, recorder, type, subject, attendees: [{ code, name, onsite, attended, signed_at }],
+ *             docs: [{ name, url }] }]
+ * opts: { attendance, documents, signatures } (all on by default)
+ */
+export function meetingReportPdf(reports, opts = {}) {
+  const o = { attendance: true, documents: true, signatures: true, ...opts };
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'letter' });
+  const { allenHeader, pageNumbers, GREEN } = SAFETY_PDF;
+  (reports.length ? reports : [null]).forEach((r, i) => {
+    if (i > 0) doc.addPage();
+    let y = allenHeader(doc, 'Allen Company', 'Safety Meeting Report');
+    if (!r) { doc.setFontSize(10); doc.text('No data available in table', 40, y); return; }
+    const m = r.meeting;
+    y = keyValues(doc, y, [
+      ['Meeting Date', niceDate(m.meeting_date)],
+      ['Job', r.job || 'Company-wide'],
+      ['Recorder', r.recorder],
+      ['Duration', '—'],
+      ['Total training hours', '—'],
+      ['Meeting Type', r.type || 'Meeting'],
+    ], [
+      ['Created Date', m.created_at ? niceTime(m.created_at) : ''],
+      ['Meeting Sent', '—'],
+      ['Meeting Received', '—'],
+      ['Scheduled For', niceDate(m.meeting_date)],
+    ]);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(11);
+    const subj = doc.splitTextToSize(r.subject || m.topic || '', doc.internal.pageSize.getWidth() - 80);
+    doc.text(subj, 40, y + 8);
+    y += 14 * subj.length + 10;
+    if (m.leader) { doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(`Led by: ${m.leader}`, 40, y); y += 13; }
+    if (m.notes) {
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+      const lines = doc.splitTextToSize(m.notes, doc.internal.pageSize.getWidth() - 80);
+      doc.text(lines, 40, y); y += 12 * lines.length + 4;
+    }
+    const att = r.attendees || [];
+    if (o.attendance) {
+      y = heading(doc, y + 6, 'ATTENDANCE');
+      const emp = att.filter((a) => a.employee);
+      const onsite = emp.length;
+      const attended = emp.filter((a) => a.attended).length;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+      doc.text(`Employees: ${onsite ? Math.round((attended / onsite) * 100) : 0}% (${onsite} on site, ${attended} attended)`, 40, y);
+      autoTable(doc, {
+        startY: y + 6,
+        head: [['Code', 'Name', 'On-site', 'Attended']],
+        body: att.length ? att.map((a) => [a.code || '', a.name, a.onsite ? 'X' : '', a.attended ? 'X' : '']) : [['', 'No attendees', '', '']],
+        styles: { fontSize: 8, cellPadding: 3 },
+        headStyles: { fillColor: GREEN },
+        columnStyles: { 2: { halign: 'center' }, 3: { halign: 'center' } },
+        margin: { left: 40, right: 40 },
+      });
+      y = doc.lastAutoTable.finalY + 14;
+    }
+    if (o.documents) {
+      y = heading(doc, y, 'DOCUMENTS');
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+      if (!(r.docs || []).length) { doc.text('No documents', 40, y); y += 13; }
+      for (const d of r.docs || []) {
+        if (d.url) { doc.setTextColor(...GREEN); doc.textWithLink(d.name, 40, y, { url: d.url }); doc.setTextColor(0); } else doc.text(d.name, 40, y);
+        y += 13;
+      }
+      y += 6;
+    }
+    if (o.signatures) {
+      y = heading(doc, y, 'SIGNATURES');
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+      const signed = att.filter((a) => a.signed_at);
+      if (!signed.length) { doc.text('No signatures', 40, y); y += 13; }
+      for (const a of signed) {
+        if (y > doc.internal.pageSize.getHeight() - 50) { doc.addPage(); y = 50; }
+        doc.text(`${a.name} — signed ${niceTime(a.signed_at)}`, 40, y); y += 13;
+      }
+    }
+  });
+  return pageNumbers(doc);
+}
+
+/*
+ * Inspection report, one inspection per page (or more when long).
+ * reports: [{ name, date, job, location, type, equipment, inspector, recordedBy, created, sent, received,
+ *             notes, counts, photos, sections: [{ section, items: [{ label, answer, value, status }] }] }]
+ * opts: { passed: print passed items, photos: print photo counts }
+ */
+export function inspectionPdf(reports, opts = {}) {
+  const o = { passed: true, photos: true, ...opts };
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'letter' });
+  const { allenHeader, pageNumbers, GREEN } = SAFETY_PDF;
+  const w = doc.internal.pageSize.getWidth();
+  (reports.length ? reports : [null]).forEach((r, i) => {
+    if (i > 0) doc.addPage();
+    let y = allenHeader(doc, 'ALLEN COMPANY', String(r?.name || 'Inspections').toUpperCase());
+    if (!r) { doc.setFontSize(10); doc.text('No data available in table', 40, y); return; }
+    autoTable(doc, {
+      startY: y,
+      head: [[{ content: 'GENERAL INFORMATION', colSpan: 4 }]],
+      body: [
+        ['Inspection Date', dash(r.date), 'Created Date', dash(r.created)],
+        ['Job', dash(r.job), 'Inspection Sent', dash(r.sent)],
+        ['Location', dash(r.location), 'Inspection Received', dash(r.received)],
+        ['Inspection Type', dash(r.type), '', ''],
+        ...(r.equipment ? [['Equipment', r.equipment, '', '']] : []),
+        ['Inspector', dash(r.inspector), '', ''],
+        ['Recorded By', dash(r.recordedBy), '', ''],
+      ],
+      styles: { fontSize: 8, cellPadding: 3 },
+      headStyles: { fillColor: PINK, textColor: 0 },
+      columnStyles: { 0: { fontStyle: 'bold', cellWidth: 95 }, 2: { fontStyle: 'bold', cellWidth: 105 } },
+      margin: { left: 40, right: 40 },
+    });
+    y = doc.lastAutoTable.finalY + 14;
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold'); doc.text('Notes:', 40, y);
+    doc.setFont('helvetica', 'normal');
+    const notes = doc.splitTextToSize(r.notes || '(no notes)', w - 120);
+    doc.text(notes, 80, y); y += 12 * notes.length + 4;
+    const c = r.counts || { total: 0, failed: 0 };
+    doc.setFont('helvetica', 'bold'); doc.text(`Summary: Total Items: ${c.total}`, 40, y);
+    doc.setTextColor(185, 28, 28); doc.text(`! ${c.failed} Failed`, 200, y); doc.setTextColor(0);
+    y += 12;
+    if (o.photos && r.photos) { doc.setFont('helvetica', 'normal'); doc.text(`Photos: ${r.photos}`, 40, y); y += 12; }
+    for (const s of r.sections || []) {
+      const items = s.items.filter((it) => o.passed || it.answer === 'no' || it.answer === undefined);
+      if (!items.length) continue;
+      const body = [];
+      for (const it of items) {
+        if (it.answer === 'no') {
+          body.push([it.label, '! Failed']);
+          body.push([{ content: `Follow-Up    Status: ${it.status || 'Failed'}`, colSpan: 2, styles: { textColor: [120, 120, 120], fontSize: 7 } }]);
+        } else if (it.answer === 'yes') body.push([it.label, 'Passed']);
+        else if (it.answer === 'na') body.push([it.label, 'N/A']);
+        else body.push([it.label, dash(it.value)]);
+      }
+      autoTable(doc, {
+        startY: y + 4,
+        head: [[{ content: s.section.toUpperCase(), colSpan: 2 }]],
+        body,
+        styles: { fontSize: 8, cellPadding: 3 },
+        headStyles: { fillColor: PINK, textColor: 0 },
+        columnStyles: { 1: { cellWidth: 120 } },
+        didParseCell: (d) => { if (d.section === 'body' && d.column.index === 1 && d.cell.raw === '! Failed') d.cell.styles.textColor = [185, 28, 28]; },
+        margin: { left: 40, right: 40 },
+      });
+      y = doc.lastAutoTable.finalY + 6;
+    }
+  });
+  return pageNumbers(doc);
 }

@@ -85,13 +85,14 @@ describe('Truck orders', () => {
 
 describe('Safety forms and bonus', () => {
   it('fills a JSA and will not submit until required answers are in', async () => {
-    // Old /safety/forms links land on Inspections; "Start a form" opens the JSA.
+    // Old /safety/forms links land on Inspections; New Inspection › "Start a form" opens the JSA.
     at('/safety/forms', '/safety/*', <Safety />);
+    fireEvent.click(await screen.findByRole('button', { name: 'New Inspection' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Daily JSA' }));
     await screen.findByRole('button', { name: 'Submit' });
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
     expect(await screen.findByText('Answer: PPE checked')).toBeTruthy();
-    fireEvent.click(screen.getByLabelText('No'));
+    fireEvent.click(screen.getByLabelText('Fail'));
     expect(screen.getByRole('note').textContent).toContain('PPE checked');
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
     await waitFor(() => expect(writes('safety_form', 'insert')).toHaveLength(1));

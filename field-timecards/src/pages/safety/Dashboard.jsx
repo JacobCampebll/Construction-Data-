@@ -13,7 +13,7 @@ import {
 } from '../../lib/safetyData.js';
 import { SafetyPage, useRecorders, useJobs } from './common.jsx';
 import { loadOutstanding } from './Outstanding.jsx';
-import { loadPreTrips } from './Inspections.jsx';
+import { loadPreTrips } from './preTrips.js';
 
 // Reads that a user may not be allowed (or a table that is missing) count as none.
 const safe = async (q) => { const { data, error } = await q; return error ? [] : data || []; };
