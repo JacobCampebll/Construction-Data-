@@ -117,7 +117,7 @@ export default function DataGrid({
   totals = false, totalsToggle = false, exportName, exportLabel = 'Export to Excel',
   paging = false, emptyText = 'Nothing to display', toolbar, toolbarRight, hideToolbar = false,
   initialSort, className = '', chooserLabel = 'Show/Hide Columns', keepTest = false, toolbarEnd, hiddenKeys, onHiddenKeys, rightTools = false, rowGroups = false,
-  selectable = false, selected: selectedProp, onSelect, groupBy, onShown, isSelectable, onRowClick,
+  selectable = false, selected: selectedProp, onSelect, groupBy, onShown, isSelectable, onRowClick, groupHint = 'Drag here to set row groups',
 }) {
   const [hideTest] = useHideTestData();
   const allRows = rows;
@@ -158,6 +158,8 @@ export default function DataGrid({
   // Short lists show every row: the "Show N entries" / Search row and the pager
   // only appear once a list reaches PAGING_MIN rows.
   const [groupKeys, setGroupKeys] = useState([]);
+  const [folded, setFolded] = useState(() => new Set());
+  const fold = (k) => setFolded((f) => { const n = new Set(f); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const [dragOver, setDragOver] = useState(false);
   const groups = groupBy ? groupRows(shown, columns, [groupBy]) : rowGroups ? groupRows(shown, columns, groupKeys) : null;
   useEffect(() => { onShown?.(shown); }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -250,7 +252,7 @@ export default function DataGrid({
           onDrop={(e) => { e.preventDefault(); setDragOver(false); addGroup(e.dataTransfer.getData('text/hj-col')); }}
         >
           <Icon name="menu" size={12} />
-          {groupKeys.length === 0 && <span className="hj-group-hint">Drag here to set row groups</span>}
+          {groupKeys.length === 0 && <span className="hj-group-hint">{groupHint}</span>}
           {groupKeys.map((k) => {
             const c = columns.find((x) => x.key === k);
             return (
@@ -266,7 +268,7 @@ export default function DataGrid({
         </div>
       )}
 
-      {usePaging && (
+      {usePaging && paging.style !== 'grid' && (
         <div className="hj-dt-top">
           <label className="hj-dt-length">{hc ? 'Display' : 'Show'}
             <select value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label="Rows per page">
@@ -347,12 +349,16 @@ export default function DataGrid({
                 {lead > 0 && <td colSpan={lead} />}
                 {visible.map((c, ci) => (
                   <td key={c.key} className={c.num ? 'num' : ''}>
-                    {ci === 0 ? <b>{g.values.join(' › ') || '(blank)'} <span className="muted">({g.rows.length})</span></b>
+                    {ci === 0 ? (
+                      <button type="button" className="hj-group-fold" aria-expanded={!folded.has(g.key)} onClick={() => fold(g.key)}>
+                        <span aria-hidden="true">{folded.has(g.key) ? '▸' : '▾'}</span> <b>{g.values.join(' › ') || '(blank)'} <span className="muted">({g.rows.length})</span></b>
+                      </button>
+                    )
                       : c.key in g.sums ? (c.fmt ? c.fmt(g.sums[c.key]) : fmtTotal(g.sums[c.key])) : ''}
                   </td>
                 ))}
               </tr>,
-              ...g.rows.map((r, i) => (
+              ...(folded.has(g.key) ? [] : g.rows).map((r, i) => (
                 <tr key={`${g.key}:${keyOf(r, i)}`} className={`hj-grouped ${rowClassName ? rowClassName(r) || '' : ''}`}>
                   {selCell(r, i)}
                   {onDetails && <td className="hj-details-col"><button type="button" className="hj-details-btn" title={detailsLabel} aria-label={detailsLabel} onClick={() => onDetails(r)}><Icon name="search" size={13} /></button></td>}
@@ -392,7 +398,24 @@ export default function DataGrid({
         {!loading && shown.length === 0 && <NothingToDisplay>{emptyText}</NothingToDisplay>}
       </div>
 
-      {pg && (
+      {pg && paging.style === 'grid' && (
+        <div className="hj-dt-bottom hj-grid-pager">
+          <div className="hj-size-chips" role="group" aria-label="Rows per page">
+            {(paging.sizes || [10, 25, 50, 100]).map((n) => (
+              <button key={n} type="button" className={n === size ? 'on' : ''} aria-pressed={n === size} onClick={() => setSize(n)}>{n}</button>
+            ))}
+          </div>
+          <div className="hj-pager" role="navigation" aria-label="Pages">
+            <span className="hj-dt-info">{`Page ${pg.page} of ${pg.pages} (${shown.length} items)`}</span>
+            <button type="button" disabled={pg.page <= 1} onClick={() => setPage(pg.page - 1)} aria-label="Previous">‹</button>
+            {pageList(pg.page, pg.pages).map((n, i) => (n === '…'
+              ? <span key={`e${i}`} className="hj-pager-gap">…</span>
+              : <button key={n} type="button" className={n === pg.page ? 'on' : ''} aria-current={n === pg.page ? 'page' : undefined} onClick={() => setPage(n)}>{n}</button>))}
+            <button type="button" disabled={pg.page >= pg.pages} onClick={() => setPage(pg.page + 1)} aria-label="Next">›</button>
+          </div>
+        </div>
+      )}
+      {pg && paging.style !== 'grid' && (
         <div className="hj-dt-bottom">
           <span className="hj-dt-info">
             {shown.length ? `Showing ${pg.start + 1} to ${pg.end} of ${shown.length} entries` : 'Showing 0 to 0 of 0 entries'}

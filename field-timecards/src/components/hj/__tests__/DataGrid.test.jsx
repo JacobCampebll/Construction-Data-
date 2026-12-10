@@ -197,7 +197,7 @@ describe('row checkboxes and HCSS paging (A12)', () => {
   it('groups rows under a fixed column with counts', () => {
     const { container } = render(<DataGrid columns={[{ key: 'item', label: 'Item' }, { key: 'form', label: 'Form' }]} hideToolbar filterRow={false} groupBy="item"
       rows={[{ id: 1, item: 'Exits', form: 'A' }, { id: 2, item: 'Exits', form: 'B' }, { id: 3, item: 'PPE', form: 'A' }]} />);
-    const heads = [...container.querySelectorAll('.hj-group-row')].map((r) => r.textContent);
+    const heads = [...container.querySelectorAll('.hj-group-row')].map((r) => r.textContent.replace(/^[▸▾]\s*/, ''));
     expect(heads).toEqual(['Exits (2)', 'PPE (1)']);
   });
 });

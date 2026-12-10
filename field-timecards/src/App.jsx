@@ -1,4 +1,5 @@
-import { Route, Routes, Navigate } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Route, Routes, Navigate, useNavigate } from 'react-router-dom';
 import { configured } from './lib/supabase.js';
 import { SessionProvider, useSession } from './lib/session.jsx';
 import SignIn from './pages/SignIn.jsx';
@@ -28,6 +29,14 @@ import Requests from './pages/Requests.jsx';
 import Alerts from './pages/Alerts.jsx';
 import { APP_NAME } from './lib/brand.js';
 import { useMyCapabilities } from './lib/capabilities.js';
+import { takeReturn } from './lib/returnTo.js';
+
+// Back to the page the user was on before signing in (the QR code's observation form).
+function ReturnAfterSignIn() {
+  const nav = useNavigate();
+  useEffect(() => { const p = takeReturn(); if (p && `${window.location.pathname}${window.location.search}` !== p) nav(p, { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
 
 export default function App() {
   if (!configured) {
@@ -64,6 +73,7 @@ function Shell() {
 
   return (
     <AppShell profile={profile} isOffice={isOffice} isAdmin={isAdmin} isSafety={caps.isSafety} onSignOut={signOut}>
+      <ReturnAfterSignIn />
       <Routes>
         <Route path="/" element={isOffice ? <Dashboard /> : <TimeCards scope="mine" />} />
         <Route path="/mine" element={<TimeCards scope="mine" />} />

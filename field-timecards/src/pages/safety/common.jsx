@@ -33,7 +33,7 @@ export function Select({ value, onChange, options, ...p }) {
 
 export function useEmployees() {
   return useLoad(async () => must(await db.from('employee')
-    .select('id,employee_no,first_name,last_name').eq('active', true).order('last_name').order('first_name').limit(5000)), []);
+    .select('id,employee_no,first_name,last_name,email,phone').eq('active', true).order('last_name').order('first_name').limit(5000)), []);
 }
 
 // Signed-in people: { email: display name } and Recorders filter options.
