@@ -104,3 +104,132 @@ tr.selected td { background: var(--primary-tint); }
   .hj-report-more > summary { display: none; }
   .hj-report-more { display: block; }
 }
+
+/* ======================================================================
+ * Reports Pass 1 (Section A): HeavyJob report shell in Allen colors.
+ * Palette: --primary / --action green, --primary-tint, --accent orange, --avatar (print), --bad.
+ * ====================================================================== */
+
+/* A4: Reports menu: guide line with short ticks, » on the open report. */
+.hj-nav-mark { color: var(--primary); font-weight: 700; }
+.hj-report-node { position: relative; }
+.hj-nav-list.depth-2 { position: relative; margin-left: 1.6rem; border-left: 1px solid var(--line); }
+.hj-nav-list.depth-2 > li.hj-report-node::before {
+  content: ''; position: absolute; left: 0; top: 50%; width: 6px; border-top: 1px solid var(--line);
+}
+.hj-nav-list.depth-2 .hj-nav-item { padding-left: .7rem; }
+
+/* A5: Template row: label above a ~360px select (italic), joined ☆ / 🌐 / ⚙. */
+.hj-template-bar { display: flex; flex-direction: column; align-items: flex-start; gap: .15rem; margin: 0 0 .5rem; }
+.hj-template-bar .hj-template-label { font-size: var(--fs-label); font-weight: 700; color: var(--ink); text-transform: none; letter-spacing: 0; }
+.hj-template-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.hj-template-bar .hj-template-select { width: 360px; max-width: 100%; flex: 0 1 360px; font-style: italic; min-width: 0; }
+.hj-btn-group { display: inline-flex; }
+.hj-btn-group .hj-icon-btn { width: 26px; height: 26px; min-width: 22px; min-height: 22px; border-radius: 0; border-color: #c4c4c4; margin-left: -1px; }
+.hj-btn-group > :first-child, .hj-btn-group > .hj-icon-btn:first-child { margin-left: 0; border-radius: var(--radius) 0 0 var(--radius); }
+.hj-btn-group > :last-child .hj-icon-btn { border-radius: 0 var(--radius) var(--radius) 0; margin-left: -1px; }
+.hj-template-bar .hj-icon-btn.on { color: var(--accent); }
+.hj-template-bar .hj-icon-btn.on svg { fill: var(--accent); }
+.hj-menu-wrap { position: relative; display: inline-flex; }
+.hj-menu-wrap > .hj-menu { left: 0; right: auto; top: calc(100% + 2px); min-width: 170px; display: flex; flex-direction: column; padding: 2px 0; }
+.hj-menu-wrap > .hj-menu.right { left: auto; right: 0; }
+.hj-menu-wrap > .hj-menu button { border: 0; background: none; text-align: left; font: inherit; font-size: var(--fs-small); padding: .4rem .8rem; cursor: pointer; color: var(--ink); white-space: nowrap; }
+.hj-menu-wrap > .hj-menu button:hover:not(:disabled) { background: var(--primary-tint); color: var(--primary); }
+.hj-menu-wrap > .hj-menu button:disabled { color: #a8a8a8; cursor: default; }
+
+/* A18: the one-line filter summary, quiet, with Change filters as a link. */
+.hj-report-filters { border-bottom: 0; padding-bottom: 0; margin: 0 0 .35rem; font-size: var(--fs-label); }
+.hj-text-link { border: 0; background: none; padding: 0; font: inherit; color: var(--primary); cursor: pointer; text-decoration: underline; }
+.hj-report-facts { margin: 0 0 .5rem; }
+
+/* A20: filter drawer chrome. */
+.hj-filter-panel.report { border: 2px solid var(--accent); }
+.hj-filter-panel.report .hj-section-bar { background: #dddddd; color: #444; font-size: 9px; }
+.hj-filter-panel .hj-filter-foot { position: sticky; bottom: 0; background: #f0f0f0; }
+.hj-filter-panel .hj-apply { background: var(--action); border-color: var(--action); color: #fff; }
+.hj-filter-panel .hj-filter-head { background: var(--primary); }
+.hj-filter-handle:not(.is-open) { background: rgba(255, 153, 0, .35); color: var(--accent-dark); }
+.hj-filter-handle:not(.is-open):hover { background: var(--accent); color: #fff; }
+.hj-print-handle {
+  position: fixed; right: 0; top: calc(40% + 46px); z-index: 45; width: 34px; height: 34px; display: grid; place-items: center;
+  background: var(--avatar); color: #fff; border: 0; border-radius: var(--radius) 0 0 var(--radius); cursor: pointer;
+  box-shadow: -1px 1px 4px rgba(0, 0, 0, .2); transition: right .2s ease;
+}
+.hj-print-handle:hover { background: var(--avatar-dark); }
+.hj-print-handle.is-open { right: min(300px, 100vw - 34px); }
+.hj-filter-after { margin-top: .2rem; }
+
+/* A10: date section on one row; the weekly reports stack the preset above the dates. */
+.hj-date-row { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.hj-date-row > select { flex: 1 1 100%; min-width: 0; }
+.hj-date-row .hj-date-pair { display: flex; align-items: center; gap: .2rem; flex: 1 1 12rem; }
+.hj-date-row.stacked { flex-direction: column; align-items: stretch; }
+.hj-date-box { display: inline-flex; align-items: center; flex: 1 1 0; min-width: 0; }
+.hj-date-box input { flex: 1 1 auto; min-width: 0; width: 100%; }
+.hj-date-row .hj-date-pair { min-width: 0; max-width: 100%; }
+.hj-date-cal { border: 1px solid var(--line); border-left: 0; background: #fff; color: var(--muted); height: 26px; width: 22px; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.hj-date-cal:hover { color: var(--primary); }
+.hj-date-box input::-webkit-calendar-picker-indicator { display: none; }
+
+/* A7 / A9 / A11: tag, foreman and job pickers inside sections. */
+.hj-checklist { display: flex; flex-direction: column; gap: .25rem; }
+.hj-checklist-items { display: flex; flex-direction: column; max-height: 11rem; overflow: auto; }
+.hj-checklist-items .hj-radio { min-height: 24px; }
+.hj-job-chips { display: flex; flex-direction: column; gap: .3rem; }
+.hj-job-chips .chip { padding: .15rem .45rem; font-size: var(--fs-label); background: var(--primary); border-color: var(--primary); }
+
+/* A12: report grid toolbar, right-aligned, bordered buttons, then Search. */
+.hj-grid-report .hj-report-tools { justify-content: flex-end; gap: .25rem; padding: .3rem .4rem; border-bottom: 0; }
+.hj-tool-btn {
+  display: inline-flex; align-items: center; gap: .25rem; height: 24px; padding: 0 .5rem; border: 1px solid #c4c4c4; border-radius: var(--radius);
+  background: #fff; color: var(--ink); font: inherit; font-size: 11px; cursor: pointer; white-space: nowrap;
+}
+.hj-tool-btn.icon { padding: 0 .35rem; }
+.hj-tool-btn:hover:not(:disabled) { border-color: var(--primary); color: var(--primary); }
+.hj-tool-btn.on, .hj-tool-btn[aria-pressed="true"] { background: var(--primary-tint); border-color: var(--primary); color: var(--primary); }
+.hj-tool-btn:disabled { color: #b0b0b0; cursor: default; }
+.hj-tool-search { display: inline-flex; flex-direction: row; align-items: center; margin: 0; font-weight: 400; text-transform: none; letter-spacing: 0; gap: .25rem; height: 24px; border: 1px solid #c4c4c4; border-radius: var(--radius); padding: 0 .35rem; color: #9a9a9a; background: #fff; }
+.hj-tool-search input { border: 0; margin: 0; background: transparent; outline: 0; width: 130px; min-height: 0; height: 22px; padding: 0; font: inherit; font-size: 11px; }
+.hj-toast { font-size: 11px; color: var(--primary); background: var(--primary-tint); padding: .1rem .5rem; border-radius: var(--radius); }
+
+/* A13: group bar text. */
+.hj-grid-report .hj-group-bar { font-size: 9px; color: #8a8a8a; background: #fff; border-bottom: 1px solid var(--line-soft); }
+.hj-grid-report .hj-group-hint { font-size: 9px; color: #8a8a8a; }
+.hj-grid-report .hj-group-row td { background: #f0f0f0 !important; }
+.hj-grid-report .hj-group-row.depth-1 td { background: #f7f7f7 !important; }
+
+/* A16 / A17: header sort order and funnel. */
+.hj-grid-report .hj-table thead th { font-size: 10px; font-weight: 700; color: var(--ink-strong); white-space: normal; }
+.hj-grid-report .hj-th { display: flex; align-items: center; gap: .25rem; }
+.hj-grid-report .hj-sort { color: var(--primary); font-size: 10px; font-weight: 700; }
+.hj-th-funnel-wrap { position: relative; margin-left: auto; display: inline-flex; }
+.hj-th-funnel { border: 0; background: none; padding: 0 1px; color: #9a9a9a; cursor: pointer; display: inline-grid; place-items: center; }
+.hj-th-funnel:hover, .hj-th-funnel.on { color: var(--primary); }
+.hj-th-funnel-wrap .hj-op-menu { right: 0; left: auto; }
+.hj-grid-report .hj-col-filter { color: #b0b0b0; }
+.hj-date-filter { position: relative; display: inline-flex; }
+.hj-date-filter .hj-date-cal { height: 22px; width: 20px; border-left: 1px solid var(--line-soft); }
+.hj-date-filter-input { position: absolute; right: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+/* A19: grid body. */
+.hj-grid-report .hj-table { font-size: 11px; }
+.hj-grid-report .hj-table td { white-space: normal; border-right: 1px solid #ececec; vertical-align: top; }
+.hj-grid-report .hj-table tbody tr:nth-child(even) td { background: #f5f5f5; }
+.hj-grid-report .hj-table tbody tr:hover td { background: var(--grid-row-hover); }
+.hj-grid-report .hj-table td.num { text-align: right; white-space: nowrap; }
+.hj-grid-report .neg { color: var(--bad); }
+.hj-grid-report a, .hj-code-link { color: var(--primary); }
+.hj-row-toggle { border: 1px solid #c4c4c4; background: #fff; color: var(--primary); width: 18px; height: 18px; line-height: 1; padding: 0; cursor: pointer; }
+.hj-row-detail td { background: #fff !important; }
+
+@media print {
+  .hj-print-handle, .hj-grid-report .hj-report-tools, .hj-grid-report .hj-group-bar, .hj-grid-report .hj-filter-row, .hj-th-funnel-wrap { display: none !important; }
+}
+@media (max-width: 767.98px) {
+  .hj-tool-search input { width: 90px; }
+  .hj-template-bar .hj-template-select { width: 100%; }
+}
+
+/* A13: group header label reads as text, not a button. */
+.hj-grid-report .hj-group-fold { border: 0; background: none; padding: 0; font: inherit; color: var(--ink); cursor: pointer; text-align: left; white-space: nowrap; }
+.hj-grid-report .hj-group-fold:hover b { color: var(--primary); }

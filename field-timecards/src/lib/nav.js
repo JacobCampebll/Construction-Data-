@@ -1,16 +1,21 @@
 // Left navigation tree, in HeavyJob order, plus the matching used for the
 // active item and the breadcrumb trail. Pure functions so they can be tested.
-import { REPORT_TREE, reportPath } from './reportList.js';
+import { REPORT_TREE, reportPath, navLabelOf } from './reportList.js';
 import { SETUP_TREE, ALLEN_ADMIN, setupPath } from './setupList.js';
 
 const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
 // role: 'all' | 'office' | 'admin'
+// The menu shows HeavyJob's short labels (Cost Code Reports › Summary); the breadcrumb shows
+// the page title (crumbLabel). Only groups flagged crumb: true stay in the breadcrumb.
 function reportNodes() {
-  const leaf = ([slug, label, office]) => ({ key: `r-${slug}`, label, to: reportPath(slug), role: office ? 'office' : 'all' });
+  const leaf = (t) => {
+    const [slug, label, office] = t;
+    return { key: `r-${slug}`, label: navLabelOf(t), crumbLabel: label, to: reportPath(slug), role: office ? 'office' : 'all' };
+  };
   return REPORT_TREE.map((n) => (n.leaf
     ? leaf(n.leaf)
-    : { key: `rg-${slugify(n.group)}`, label: n.group, role: 'all', children: n.items.map(leaf) }));
+    : { key: `rg-${slugify(n.group)}`, label: n.group, role: n.office ? 'office' : 'all', crumb: Boolean(n.crumb), children: n.items.map(leaf) }));
 }
 
 function setupNodes() {
@@ -146,9 +151,10 @@ export function locate(tree, pathname, search = '', opts = {}) {
   walk(tree, []);
   if (best) {
     const top = best.ancestors[0] || best.node;
-    // Report groups and the Allen groups are only a level in the menu; the breadcrumb skips them.
-    const inCrumb = (a) => !a.key.startsWith('rg-') && a.crumb !== false && !a.flat;
-    const crumbs = [...best.ancestors.filter(inCrumb), best.node].map((n) => n.label);
+    // Report groups and the Allen groups are only a level in the menu; the breadcrumb skips them,
+    // except the report groups HeavyJob names in its trail (crumb: true).
+    const inCrumb = (a) => (a.key.startsWith('rg-') ? a.crumb === true : a.crumb !== false && !a.flat);
+    const crumbs = [...best.ancestors.filter(inCrumb), best.node].map((n) => n.crumbLabel || n.label);
     return { trail: crumbs, activeKey: best.node.key, openKeys: best.ancestors.map((a) => a.key), icon: top.icon };
   }
   const extra = EXTRA.find((e) => e.test(pathname));

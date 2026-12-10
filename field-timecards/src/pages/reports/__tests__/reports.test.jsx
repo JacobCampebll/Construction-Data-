@@ -43,7 +43,8 @@ const { noCardsText } = await import('../daily.jsx');
 const { historyFilter } = await import('../history.jsx');
 const { approvedStatuses } = await import('../pages.jsx');
 const { tmReportRows } = await import('../tm.jsx');
-const { loadTemplates, saveTemplate, deleteTemplate, templateValue } = await import('../../../lib/templates.js');
+const { loadTemplates, saveTemplate, deleteTemplate, templateValue, defaultTemplate, setDefaultTemplate, renameTemplate } = await import('../../../lib/templates.js');
+const { ResultTable, money, numKind, codeHref } = await import('../kit.jsx');
 
 function Where() {
   const l = useLocation();
@@ -107,7 +108,11 @@ describe('ready on first load (P0-09)', () => {
     const { container } = open('/reports/quantities-by-tag');
     expect(screen.getByRole('combobox', { name: 'Tag', hidden: true }).value).toBe('');
     expect(screen.getByText('All tags', { selector: 'option' })).toBeTruthy();
-    await waitFor(() => expect(container.textContent).toContain('Paving · 572100 Asphalt surface (ton)'));
+    // Nested row groups, HeavyJob style: "Column: value (N)".
+    await waitFor(() => expect(container.textContent).toContain('Tag: Paving (1)'));
+    expect(container.textContent).toContain('Cost code: 572100 Asphalt surface (ton) (1)');
+    const chips = [...container.querySelectorAll('.hj-report-grid .hj-group-chip')].map((c) => c.textContent.replace('×', ''));
+    expect(chips).toEqual(['Tag', 'Cost code']);
     expect(container.textContent).not.toMatch(/Choose a tag/);
   });
 });
@@ -116,7 +121,10 @@ describe('report filters', () => {
   it('starts from the preset and the URL', () => {
     const v = initialReportFilter('?job=226436&from=2026-12-05&to=2026-12-05', { preset: 'last7' }, 1, '2026-12-09');
     expect(v.date).toEqual({ preset: 'custom', from: '2026-12-05', to: '2026-12-05' });
-    expect(v).toMatchObject({ jobs: 'custom', job: { job_number: '226436' }, foremen: 'all', codes: 'all', scope: 'active' });
+    expect(v).toMatchObject({ jobs: 'custom', job: { job_number: '226436' }, jobList: [{ job_number: '226436' }], foremen: 'all', codes: 'all', scope: 'active' });
+    // A7: Jobs start on Active when the link names no job; ?code= sets Cost Codes: Custom.
+    expect(initialReportFilter('', { preset: 'last7' }, 1, '2026-12-09').jobs).toBe('active');
+    expect(initialReportFilter('?code=572100', { preset: 'last7' }, 1, '2026-12-09')).toMatchObject({ codes: 'custom', codeText: '572100' });
     expect(initialReportFilter('', { preset: 'thisPayWeek' }, 1, '2026-12-09').date).toEqual({ preset: 'thisPayWeek', from: '2026-12-07', to: '2026-12-13' });
     expect(initialReportFilter('', { preset: 'today' }, 1, '2026-12-09').date).toMatchObject({ from: '2026-12-09', to: '2026-12-09' });
   });
@@ -138,6 +146,9 @@ describe('report filters', () => {
     expect(line[0]).toMatch(/^Today \(/);
     expect(line.slice(1)).toEqual(['Job 226436 US 60', 'Foreman Tom Reed', 'Cost codes 5721']);
     expect(summarize({ jobs: 'all' })).toEqual(['All jobs']);
+    expect(summarize({ jobs: 'active' })).toEqual(['Active jobs']);
+    expect(summarize({ jobs: 'custom', jobList: [{ job_number: '1' }, { job_number: '2' }] })).toEqual(['Jobs 1, 2']);
+    expect(summarize({ jobs: 'active', foremen: 'custom', foremenList: ['A', 'B'] })).toEqual(['Active jobs', 'Foremen A, B']);
   });
 
   it('matches custom people filters by name or number', () => {
@@ -230,12 +241,14 @@ describe('report routes', () => {
     await waitFor(() => expect(container.querySelectorAll('rect.hj-bar')).toHaveLength(2));
     const grid = container.querySelector('.hj-report-grid');
     expect([...grid.querySelectorAll('.hj-band-row th')].map((t) => t.textContent).filter(Boolean)).toEqual(['Job', 'Cost Code']);
-    const heads = [...grid.querySelectorAll('thead tr:nth-child(2) th')].map((t) => t.textContent.replace(/[⇅▲▼]/g, ''));
+    const heads = [...grid.querySelectorAll('thead tr:nth-child(2) th')].map((t) => t.textContent.replace(/[↑↓]\d/g, ''));
     expect(heads).toEqual(['Code', 'Description', 'Code', 'Description', 'Unit', 'Budgeted Quantity', 'Actual Quantity', 'Completion', 'Performance Factor', 'Expected', 'Actual']);
+    // A16: HeavyJob's default sort, with order numbers in the headers.
+    expect(grid.querySelector('thead tr:nth-child(2) th').textContent).toBe('Code↑1');
     expect(within(grid).getByText('572100')).toBeTruthy();
     expect(within(grid).getByText('30%')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /DOWNLOAD/ })).toBeTruthy();
-    fireEvent.click(screen.getByLabelText('Show totals'));
+    expect(within(grid).getByRole('button', { name: 'Export' })).toBeTruthy();
+    fireEvent.click(within(grid).getByRole('button', { name: /Show Totals/ }));
     expect(grid.querySelector('.hj-totals').textContent).toBe('Totals5560');
     // Chart bars follow the search box.
     fireEvent.change(container.querySelector('.hj-strip-input'), { target: { value: 'KY 9' } });
@@ -270,15 +283,17 @@ describe('report routes', () => {
   it('lists every report on /reports', () => {
     open('/reports');
     expect(screen.getByRole('heading', { name: 'Reports' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Time Card History of Changes' }).getAttribute('href')).toBe('/reports/time-card-history');
-    expect(screen.getByRole('heading', { name: 'Cost' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Time Card History' }).getAttribute('href')).toBe('/reports/time-card-history');
+    expect(screen.getByRole('link', { name: 'Summary' }).getAttribute('href')).toBe('/reports/cost-code-summary');
+    expect(screen.getByRole('heading', { name: 'Allen Reports' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Schedule vs Cards' })).toBeTruthy();
   });
 
   it('keeps office reports from foremen', async () => {
     session.isOffice = false;
     open('/reports/costs-by-tag');
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/reports'));
-    expect(screen.queryByRole('heading', { name: 'Cost' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Allen Reports' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Quantities By Tag' })).toBeTruthy();
   });
 
@@ -311,7 +326,10 @@ describe('report routes', () => {
     const opts = [...panel.querySelectorAll('.hj-check-group label')].map((l) => l.textContent);
     expect(opts).toEqual(['Use Accounting Codes', 'Diary + Pictures', 'Time Card', 'Cost Code Notes', 'Matl-Sub-Exp', 'Signatures', 'Include Equipment', 'Show Costs']);
     expect(screen.getByRole('radiogroup', { name: 'Display Equipment', hidden: true }).textContent).toBe('As EnteredAfter Labor');
-    expect(screen.getByRole('button', { name: /Print/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Print' })).toBeTruthy();
+    // A20: the green print tab sits under the funnel; A6: no Template row.
+    expect(screen.getByRole('button', { name: 'Print report' }).className).toContain('hj-print-handle');
+    expect(screen.queryByRole('combobox', { name: 'Template' })).toBeNull();
   });
 
   it('Weekly has Employees with linked equipment, Equipment and Sort by', () => {
@@ -376,12 +394,12 @@ describe('T&M Report (P1-15)', () => {
     expect(r.co).toBe('2 Extra curb');
   });
 
-  it('opens from Reports with the filter panel and a DOWNLOAD button', async () => {
+  it('opens from Reports with the filter panel and the report grid toolbar', async () => {
     const { container } = open('/reports/tm-report');
     expect(container.querySelector('.hj-filter-panel').className).toContain('is-open');
     const grid = await waitFor(() => { const g = container.querySelector('.hj-report-grid'); if (!g?.querySelector('tbody tr')) throw new Error('no rows'); return g; });
     expect(grid.querySelector('tbody tr').textContent).toContain('$2,100.00');
-    expect(within(grid).getByRole('button', { name: /DOWNLOAD/ })).toBeTruthy();
+    expect(within(grid).getByRole('button', { name: 'Export' })).toBeTruthy();
   });
 
   it('is office only', () => {
@@ -413,12 +431,174 @@ describe('Report templates (P2-06)', () => {
 
   it('the Template row saves the current filters and picks them back', () => {
     localStorage.clear();
-    open('/reports/weekly');
+    open('/reports/time-card-status');
     fireEvent.click(screen.getByRole('button', { name: 'Save template' }));
     fireEvent.change(screen.getByLabelText('Template name'), { target: { value: 'Mine' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect([...screen.getByRole('combobox', { name: 'Template' }).options].map((o) => o.textContent)).toContain('Mine');
     expect(screen.getByRole('button', { name: 'Shared template' }).disabled).toBe(true);
     localStorage.clear();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Reports Pass 1 — Section A: navigation, filters and the shared grid shell
+// ---------------------------------------------------------------------------
+describe('Section A: shared report shell', () => {
+  const bars = (c) => [...c.querySelectorAll('.hj-filter-panel .hj-section-bar')].map((b) => b.textContent);
+
+  it('A6: no Template row on the print-style and special reports', () => {
+    for (const slug of ['production-analysis', 'end-of-job-review', 'daily-report', 'weekly', 'time-card-history']) {
+      const r = open(`/reports/${slug}`);
+      expect(screen.queryByRole('combobox', { name: 'Template' }), slug).toBeNull();
+      r.unmount();
+    }
+    for (const slug of ['job-summary', 'cost-code-summary', 'employee-hours', 'time-card-status', 'signatures', 'materials-and-subs']) {
+      const r = open(`/reports/${slug}`);
+      expect(screen.getByRole('combobox', { name: 'Template' }), slug).toBeTruthy();
+      r.unmount();
+    }
+  });
+
+  it('A7: Jobs is Active / By Job Tags / Custom, Active by default; Signatures has no Jobs section', () => {
+    const { container, unmount } = open('/reports/job-summary');
+    const jobs = screen.getByRole('radiogroup', { name: 'Jobs', hidden: true });
+    expect(jobs.textContent).toBe('ActiveBy Job TagsCustom');
+    expect(within(jobs).getByRole('radio', { name: 'Active', hidden: true }).checked).toBe(true);
+    fireEvent.click(within(jobs).getByRole('radio', { name: 'By Job Tags', hidden: true }));
+    expect(screen.getByRole('group', { name: 'Job tags', hidden: true })).toBeTruthy();
+    fireEvent.click(within(jobs).getByRole('radio', { name: 'Custom', hidden: true }));
+    expect(container.querySelector('.hj-job-chips')).toBeTruthy();
+    unmount();
+    const sig = open('/reports/signatures');
+    expect(bars(sig.container)).not.toContain('Jobs');
+  });
+
+  it('A9: Cost Code Summary keeps "Include all active cost codes" inside Cost Codes; End-Of-Job adds By Cost Code Tags', () => {
+    const { container, unmount } = open('/reports/cost-code-summary');
+    expect(bars(container)).toEqual(['Date', 'Jobs', 'Cost Codes']);
+    const section = [...container.querySelectorAll('.hj-filter-section')].find((x) => x.textContent.startsWith('Cost Codes'));
+    expect(within(section).getByLabelText('Include all active cost codes', { selector: 'input' })).toBeTruthy();
+    unmount();
+    const eoj = open('/reports/end-of-job-review');
+    expect(screen.getByRole('radiogroup', { name: 'Cost Codes', hidden: true }).textContent).toBe('AllBy Cost Code TagsCustom');
+    // A20: End-Of-Job's drawer has the solid "Filters" title bar.
+    expect(eoj.container.querySelector('.hj-filter-head').textContent).toBe('Filters');
+  });
+
+  it('A11: Foremen Custom is a checklist', () => {
+    open('/reports/cost-code-detail');
+    const foremen = screen.getByRole('radiogroup', { name: 'Foremen', hidden: true });
+    fireEvent.click(within(foremen).getByRole('radio', { name: 'Custom', hidden: true }));
+    return waitFor(() => expect(screen.getByRole('checkbox', { name: 'Tom Reed', hidden: true })).toBeTruthy());
+  });
+
+  it('A10: weekly reports stack the date preset; others keep one row', () => {
+    const a = open('/reports/employee-hours');
+    expect(a.container.querySelector('.hj-date-row').className).toContain('stacked');
+    a.unmount();
+    const b = open('/reports/cost-code-detail');
+    expect(b.container.querySelector('.hj-date-row').className).not.toContain('stacked');
+    expect(screen.getByRole('button', { name: 'Pick From date', hidden: true })).toBeTruthy();
+  });
+
+  it('A12: ResultTable renders the HeavyJob toolbar in order, with search, for 5 rows', () => {
+    const list = Array.from({ length: 5 }, (_, i) => ({ id: i, code: `C${i}`, hours: i + 1, quantity: 1.5 }));
+    const { container } = render(
+      <MemoryRouter><ResultTable rows={list} columns={[{ key: 'code', label: 'Code' }, { key: 'quantity', label: 'Qty', num: true, total: 'sum' }, { key: 'hours', label: 'Hours', num: true, total: 'sum' }]} name="t" /></MemoryRouter>,
+    );
+    const bar = container.querySelector('.hj-report-tools');
+    expect(within(bar).getAllByRole('button').map((b) => b.getAttribute('aria-label') || b.textContent)).toEqual(['Show Totals', 'Expand All', 'Collapse All', 'Export', 'Copy rows']);
+    expect(within(bar).getByRole('searchbox', { name: 'Search' })).toBeTruthy();
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(5);
+    expect(container.querySelector('.hj-group-hint').textContent).toBe('Drag a column header here to group by that column');
+    // A19: quantities print 3 decimals, hours 2.
+    expect(container.querySelector('tbody tr').textContent).toBe('C01.5001.00');
+  });
+
+  it('A21: pages only past 1000 rows', () => {
+    const many = (n) => Array.from({ length: n }, (_, i) => ({ id: i, code: `C${i}` }));
+    const a = render(<MemoryRouter><ResultTable rows={many(1000)} columns={[{ key: 'code', label: 'Code' }]} name="t" /></MemoryRouter>);
+    expect(a.container.querySelector('.hj-pager')).toBeNull();
+    a.unmount();
+    const b = render(<MemoryRouter><ResultTable rows={many(1001)} columns={[{ key: 'code', label: 'Code' }]} name="t" /></MemoryRouter>);
+    expect(b.container.querySelector('.hj-pager')).toBeTruthy();
+  });
+
+  it('A19: money, number kinds and cost code links', () => {
+    expect(money(1906.69)).toBe('$1,906.69');
+    expect(money(-2432.96)).toBe('-$2,432.96');
+    expect(money('')).toBe('');
+    expect(numKind({ key: 'period_qty' })).toBe('qty');
+    expect(numKind({ key: 'crew' })).toBe('int');
+    expect(numKind({ key: 'hours' })).toBe('num');
+    expect(codeHref('226436', '572100', { from: '2026-12-01', to: '2026-12-07' })).toBe('/reports/cost-code-detail?job=226436&code=572100&from=2026-12-01&to=2026-12-07');
+  });
+
+  it('A18: grid reports have no headline tiles; the filter line links back to the filters', async () => {
+    const { container } = open('/reports/employee-detail');
+    expect(container.querySelector('.stats')).toBeNull();
+    const link = within(container.querySelector('.hj-report-filters')).getByRole('button', { name: 'Change filters' });
+    expect(link.className).toContain('hj-text-link');
+    expect(container.querySelector('.hj-report-filters').textContent).toContain('Active jobs');
+  });
+
+  it('A13: Time Card Status starts grouped by date; no Group by selects remain', async () => {
+    const { container } = open('/reports/time-card-status');
+    expect(screen.queryByRole('combobox', { name: 'Group by' })).toBeNull();
+    await waitFor(() => expect(container.querySelector('.hj-report-grid .hj-group-chip')?.textContent).toBe('Date×'));
+  });
+});
+
+describe('Section A: templates (A5)', () => {
+  const store = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }; };
+
+  it('keeps a per-user default template that follows renames and deletes', () => {
+    const s = store();
+    saveTemplate('weekly', 'Mine', { jobs: 'active' }, s);
+    expect(defaultTemplate('weekly', s)).toBe('');
+    setDefaultTemplate('weekly', 'Mine', s);
+    expect(defaultTemplate('weekly', s)).toBe('Mine');
+    renameTemplate('weekly', 'Mine', 'Ours', s);
+    expect(defaultTemplate('weekly', s)).toBe('Ours');
+    deleteTemplate('weekly', 'Ours', s);
+    expect(defaultTemplate('weekly', s)).toBe('');
+  });
+
+  it('label above, Default when none, ☆ / 🌐 / ⚙ group, gear menu, default applied on open', () => {
+    localStorage.clear();
+    saveTemplate('time-card-status', 'Approved only', { date: { preset: 'last7' }, jobs: 'active', options: ['revised'] });
+    const { unmount, container } = open('/reports/time-card-status');
+    const select = screen.getByRole('combobox', { name: 'Template' });
+    expect(select.value).toBe('');
+    expect(select.options[0].textContent).toBe('Default');
+    expect(within(container.querySelector('.hj-template-bar')).getByText('Template').tagName).toBe('LABEL');
+    const group = screen.getByRole('group', { name: 'Template actions' });
+    expect(within(group).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Save template', 'Shared template', 'Template options']);
+    expect(screen.getByRole('button', { name: 'Shared template' }).title).toBe('Shared templates are not available yet');
+    fireEvent.change(select, { target: { value: 'Approved only' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Template options' }));
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Save as…', 'Rename', 'Set as my default', 'Delete']);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Set as my default' }));
+    expect(screen.getByRole('button', { name: 'Save template' }).className).toContain('on');
+    unmount();
+    open('/reports/time-card-status');
+    expect(screen.getByRole('combobox', { name: 'Template' }).value).toBe('Approved only');
+    fireEvent.click(screen.getByRole('button', { name: 'Open filters' }));
+    expect(screen.getByLabelText('Only time cards revised since being sent to payroll').checked).toBe(true);
+    localStorage.clear();
+  });
+});
+
+// Guardrail: Production Analysis carries none of HeavyJob's assistant features.
+describe('B3 guard: no assistant features on Production Analysis', () => {
+  it('renders none of "AI", "Root Cause", "AI Settings"', async () => {
+    const { container } = open('/reports/production-analysis');
+    await waitFor(() => expect(container.querySelectorAll('rect.hj-bar')).toHaveLength(2));
+    const text = document.body.textContent;
+    expect(text).not.toMatch(/\bAI\b/);
+    expect(text).not.toMatch(/Root Cause/i);
+    expect(text).not.toMatch(/AI Settings/i);
+    expect(container.querySelector('[title*="AI"], [aria-label*="AI"]')).toBeNull();
   });
 });

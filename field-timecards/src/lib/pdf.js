@@ -123,6 +123,26 @@ export function showPdf(doc, filename) {
   return { url, filename, opened };
 }
 
+// A report grid as a landscape table (the grid toolbar's Export to PDF).
+// columns: [{ label, get(row) }] (the visible columns); subtitle: the report's filter line.
+export function gridPdf(title, columns, rows, subtitle = '', filename = 'report.pdf') {
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' });
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
+  doc.text(String(title || 'Report'), 40, 40);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+  doc.text('The Allen Company', 752, 40, { align: 'right' });
+  if (subtitle) doc.text(String(subtitle), 40, 56);
+  const cell = (v) => (v == null ? '' : String(v));
+  autoTable(doc, {
+    startY: subtitle ? 66 : 52,
+    head: [columns.map((c) => cell(c.label))],
+    body: rows.length ? rows.map((r) => columns.map((c) => cell(c.get(r)))) : [['Nothing to display']],
+    styles: { fontSize: 7, cellPadding: 2.5 }, headStyles: { fillColor: [22, 101, 52] },
+    alternateRowStyles: { fillColor: [245, 245, 245] }, margin: { left: 40, right: 40 },
+  });
+  return showPdf(doc, filename);
+}
+
 // One-day digest across all jobs. d = { date, cards, prod, mats, subs, missing }
 export function digestPdf(d) {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' });

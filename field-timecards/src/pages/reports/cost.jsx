@@ -1,8 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { db } from '../../lib/supabase.js';
-import { niceDate } from '../../lib/dates.js';
 import {
-  common, fetchAll, useRows, Stats, GroupBy, Loading, ResultTable, n2, sum, cardLink,
+  common, fetchAll, useRows, Loading, ResultTable, q3, cardLink, codeLink,
 } from './kit.jsx';
 import { fkey } from './detail.jsx';
 
@@ -17,41 +16,26 @@ function useCostRows(f) {
     .order('work_date').order('job_number')), [fkey(f)]);
 }
 
+// Totals are in the grid (Show Totals); only the missing-rate warning stays above it.
 function CostStats({ rows }) {
-  const lab = rows.filter((r) => r.row_type === 'employee');
-  const eq = rows.filter((r) => r.row_type === 'equipment');
   const missing = rows.filter((r) => r.rate_missing).length;
-  return (
-    <>
-      <Stats items={[
-        ['Labor cost', $(sum(lab, 'total_cost')), `${n2(sum(lab, 'hours'))} h`],
-        ['Equipment cost', $(sum(eq, 'total_cost')), `${n2(sum(eq, 'hours'))} h`],
-        ['Total cost', $(sum(rows, 'total_cost'))],
-        ['Workers comp', $(sum(rows, 'wc_cost'))],
-        ['Adjustments', $(sum(rows, 'adj_cost'))],
-        missing ? ['Entries with no rate', missing, 'cost shown as $0'] : null,
-      ]} />
-      {missing > 0 && <p className="small danger-text">{missing} hours entr{missing === 1 ? 'y has' : 'ies have'} no rate. Add wages or equipment rates under Setup → Rates.</p>}
-    </>
-  );
+  return missing > 0 ? <p className="small danger-text">{missing} hours entr{missing === 1 ? 'y has' : 'ies have'} no rate (cost shown as $0). Add wages or equipment rates under Setup → Rates.</p> : null;
 }
 
 // Every hours entry with its cost.
 export function JobCost({ f }) {
-  const [g, setG] = useState('code');
   const st = useCostRows(f);
   const rows = st.rows || [];
-  const groups = {
-    code, job: jobLabel, day: (r) => niceDate(r.work_date), who, foreman: (r) => r.foreman_name,
-    type: (r) => (r.row_type === 'employee' ? 'Labor' : 'Equipment'), co: (r) => (r.change_order_id ? 'Change order work' : 'Base contract'), none: null,
-  };
-  const money = (k) => ({ key: k, num: true, total: 'sum', fmt: $, show: (r) => $(r[k]), csv: (r) => r[k] });
+  const money = (k) => ({ key: k, num: true, kind: 'money', total: 'sum', csv: (r) => r[k] });
   const columns = [
     { key: 'work_date', label: 'Date', show: (r) => cardLink(r), csv: (r) => r.work_date },
     { key: 'who', label: 'Employee / equipment', get: who },
     { key: 'pay_class', label: 'Class' },
     { key: 'job', label: 'Job', get: jobLabel },
-    { key: 'code', label: 'Cost code', get: code },
+    { key: 'code', label: 'Cost code', get: code, show: (r) => codeLink(r.job_number, r.cost_code, code(r), f) },
+    { key: 'type', label: 'Labor / equipment', get: (r) => (r.row_type === 'employee' ? 'Labor' : 'Equipment'), hidden: true },
+    { key: 'co', label: 'Base / change order', get: (r) => (r.change_order_id ? 'Change order work' : 'Base contract'), hidden: true },
+    { key: 'foreman_name', label: 'Foreman', hidden: true },
     { key: 'hours', label: 'Hours', num: true, total: 'sum' },
     { key: 'rate', label: 'Rate', num: true, show: (r) => (r.rate_missing ? <span className="danger-text">none</span> : $(r.rate)), csv: (r) => r.rate },
     { ...money('base_cost'), label: 'Base' },
@@ -61,13 +45,10 @@ export function JobCost({ f }) {
   ];
   return (
     <div className="stack">
-      <div className="filter-row no-print">
-        <GroupBy value={g} onChange={setG} options={[['code', 'Cost code'], ['who', 'Employee / equipment'], ['type', 'Labor / equipment'], ['day', 'Date'], ['job', 'Job'], ['foreman', 'Foreman'], ['co', 'Base / change order'], ['none', 'Nothing']]} />
-      </div>
       <p className="small muted">Cost = hours × wage or equipment rate, plus workers comp and cost adjustments. Office only. Materials and subs have no cost on the time card and are not included.</p>
       <Loading st={st}>
         <CostStats rows={rows} />
-        <ResultTable rows={rows} columns={columns} groupBy={groups[g]} name={`job_cost_${f.from}_${f.to}`} />
+        <ResultTable rows={rows} columns={columns} initialGroups={['code']} initialSort={{ key: 'work_date', dir: 'asc' }} name={`job_cost_${f.from}_${f.to}`} title="Job Cost Detail" />
       </Loading>
     </div>
   );
@@ -94,11 +75,11 @@ export function UnitCost({ f }) {
     return [...m.values()].map((x) => ({ ...x, total_cost: x.labor_cost + x.equipment_cost, per_unit: x.quantity ? (x.labor_cost + x.equipment_cost) / x.quantity : null }))
       .sort((a, b) => a.job_number.localeCompare(b.job_number) || a.code.localeCompare(b.code));
   }, [st.rows, prod.rows]);
-  const money = (k, label, total = true) => ({ key: k, label, num: true, total: total ? 'sum' : undefined, fmt: $, show: (r) => $(r[k]), csv: (r) => r[k] && Number(r[k]).toFixed(2) });
+  const money = (k, label, total = true) => ({ key: k, label, num: true, kind: 'money', total: total ? 'sum' : undefined, csv: (r) => r[k] && Number(r[k]).toFixed(2) });
   const columns = [
     { key: 'job', label: 'Job', get: jobLabel },
-    { key: 'code', label: 'Cost code', get: (r) => `${r.code} ${r.description || ''}` },
-    { key: 'quantity', label: 'Quantity', num: true, show: (r) => (r.quantity ? `${n2(r.quantity)} ${r.unit}` : ''), csv: (r) => r.quantity },
+    { key: 'code', label: 'Cost code', get: (r) => `${r.code} ${r.description || ''}`, show: (r) => codeLink(r.job_number, r.code, `${r.code} ${r.description || ''}`, f) },
+    { key: 'quantity', label: 'Quantity', num: true, show: (r) => (r.quantity ? `${q3(r.quantity)} ${r.unit}` : ''), csv: (r) => r.quantity },
     { key: 'labor_hours', label: 'Labor h', num: true, total: 'sum' },
     money('labor_cost', 'Labor cost'),
     { key: 'equipment_hours', label: 'Equip h', num: true, total: 'sum' },
@@ -110,7 +91,7 @@ export function UnitCost({ f }) {
     <div className="stack">
       <Loading st={st}>
         <CostStats rows={st.rows || []} />
-        <ResultTable rows={rows} columns={columns} name={`unit_cost_${f.from}_${f.to}`} />
+        <ResultTable rows={rows} columns={columns} initialSort={[{ key: 'job', dir: 'asc' }, { key: 'code', dir: 'asc' }]} name={`unit_cost_${f.from}_${f.to}`} title="Cost Per Unit By Cost Code" />
       </Loading>
     </div>
   );

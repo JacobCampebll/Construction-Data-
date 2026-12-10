@@ -4,10 +4,9 @@ import { Link } from 'react-router-dom';
 import { db, must } from '../../lib/supabase.js';
 import { niceDate } from '../../lib/dates.js';
 import DataGrid from '../../components/hj/DataGrid.jsx';
-import { fetchAll, useRows, Loading } from './kit.jsx';
+import { fetchAll, useRows, Loading, common } from './kit.jsx';
 import { fkey } from './detail.jsx';
-import { ReportPage, useReportFilter, sec } from './panel.jsx';
-import { toKit } from '../../lib/reportCalc.js';
+import { ReportPage, useReportFilter, useKit, sec } from './panel.jsx';
 import { money } from '../ChangeOrders.jsx';
 
 export const TM_STATUS = [['draft', 'Draft'], ['signed', 'Signed'], ['void', 'Void']];
@@ -48,14 +47,13 @@ export const TM_COLUMNS = [
 
 export default function TmReport({ title = 'T&M Report' }) {
   const [v, setV] = useReportFilter({ preset: 'last30', value: { tmStatus: ['draft', 'signed'] } });
-  const f = toKit(v);
+  const f = useKit(v);
   const statuses = v.tmStatus?.length ? v.tmStatus : TM_STATUS.map(([k]) => k);
   const st = useRows(async () => {
     const tickets = await fetchAll(() => {
       let q = db.from('tm_ticket').select('*, change_order(co_number,title)').gte('work_date', f.from).lte('work_date', f.to).in('status', statuses)
         .order('work_date', { ascending: false }).order('ticket_number');
-      if (f.job) q = q.eq('job_number', f.job.job_number);
-      return q;
+      return common(q, f, { dates: false, scope: false, foreman: false });
     });
     const ids = tickets.map((t) => t.id);
     const lines = [];
@@ -72,9 +70,10 @@ export default function TmReport({ title = 'T&M Report' }) {
     >
       <Loading st={st}>
         <DataGrid
-          columns={TM_COLUMNS} rows={rows} rowKey="id" totals totalsToggle rightTools
-          exportName={`tm_report_${f.from}_${f.to}`} exportLabel="DOWNLOAD" emptyText="No T&M tickets for these filters."
-          className="hj-report-grid" paging={rows.length > 300 ? { pageSize: 100, sizes: [50, 100, 500] } : false}
+          variant="hjReport" columns={TM_COLUMNS} rows={rows} rowKey="id" totals totalsToggle rowGroups
+          groupHint="Drag a column header here to group by that column" initialSort={[{ key: 'work_date', dir: 'desc' }]}
+          exportName={`tm_report_${f.from}_${f.to}`} pdfTitle="T&M Report" emptyText="No T&M tickets for these filters."
+          className="hj-report-grid" paging={rows.length > 1000 ? { pageSize: 500, sizes: [100, 500, 1000] } : false}
         />
         <p className="small muted">Dollars include the rate sheet markup. Open a ticket from its date to see or change its lines.</p>
       </Loading>

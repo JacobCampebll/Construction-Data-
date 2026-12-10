@@ -1,10 +1,10 @@
 import { useMemo } from 'react';
 import { db, must } from '../../lib/supabase.js';
 import { dayLabel } from '../../lib/dates.js';
-import { common, fetchAll, useRows, Loading, Stats, ResultTable, n2, sum } from './kit.jsx';
+import { common, fetchAll, useRows, Loading, ResultTable, n2, sum } from './kit.jsx';
 import { fkey, useInactive } from './detail.jsx';
-import { ReportPage, useReportFilter, useForemen, sec, matchesPeople } from './panel.jsx';
-import { toKit, weeklyTable, sortPeople, dateList } from '../../lib/reportCalc.js';
+import { ReportPage, useReportFilter, useForemen, useKit, sec, matchesPeople } from './panel.jsx';
+import { weeklyTable, sortPeople, dateList } from '../../lib/reportCalc.js';
 
 const WEEK_PRESETS = [['thisPayWeek', 'This Pay Week'], ['lastPayWeek', 'Last Pay Week'], ['custom', 'Custom']];
 
@@ -80,10 +80,10 @@ function peopleSection(key, label, options, check) {
 // ---------------------------------------------------------------------------
 // Weekly: employees (with their linked equipment) and equipment for a pay week
 // ---------------------------------------------------------------------------
-export function WeeklyReport({ title = 'Weekly' }) {
+export function WeeklyReport({ title = 'Weekly Report' }) {
   const foremen = useForemen();
   const [v, setV] = useReportFilter({ preset: 'thisPayWeek', value: { emps: 'all', eqs: 'all', linked: false, sort: 'name' } });
-  const f = toKit(v);
+  const f = useKit(v);
   const days = dateList(f.from, f.to, 31);
   const st = useHours(f, ['employee', 'equipment']);
   const links = useRows(async () => (v.linked && st.rows?.length ? loadLinks([...new Set(st.rows.filter((r) => r.row_type === 'equipment').map((r) => r.card_id))]) : new Map()), [v.linked, st.rows]);
@@ -107,23 +107,22 @@ export function WeeklyReport({ title = 'Weekly' }) {
 
   return (
     <ReportPage
-      title={title} value={v} onApply={setV}
+      title={title} value={v} onApply={setV} templates={false} printTab
       sections={[
-        sec.date({ presets: WEEK_PRESETS }), sec.jobs(), sec.foremen(foremen),
+        sec.date({ presets: WEEK_PRESETS, stacked: true }), sec.jobs(), sec.foremen(foremen),
         peopleSection('emps', 'Employees', [['all', 'All'], ['custom', 'Custom'], ['none', 'None']], ['linked', 'Show linked equipment']),
         peopleSection('eqs', 'Equipment', [['all', 'All'], ['custom', 'Custom'], ['none', 'None']]),
         sec.radio('sort', 'Sort by', [['name', 'Name / Description'], ['code', 'Code']]),
       ]}
     >
       <Loading st={st}>
-        <Stats items={[['Employees', empRows.filter((r) => !r.linkedTo).length], ['Labor hours', n2(sum(empRows.filter((r) => !r.linkedTo), 'total'))], ['Equipment', eqRows.length], ['Equipment hours', n2(sum(eqRows, 'total'))]]} />
         {v.emps !== 'none' && <>
           <h3>Employees</h3>
-          <ResultTable rows={empRows} columns={weekColumns('employee', days, { linked: v.linked })} name={`weekly_employees_${f.from}`} empty="No employee hours for these filters." />
+          <ResultTable rows={empRows} columns={weekColumns('employee', days, { linked: v.linked })} title="Weekly Report: Employees" name={`weekly_employees_${f.from}`} empty="No employee hours for these filters." />
         </>}
         {v.eqs !== 'none' && <>
           <h3>Equipment</h3>
-          <ResultTable rows={eqRows} columns={weekColumns('equipment', days)} name={`weekly_equipment_${f.from}`} empty="No equipment hours for these filters." />
+          <ResultTable rows={eqRows} columns={weekColumns('equipment', days)} title="Weekly Report: Equipment" name={`weekly_equipment_${f.from}`} empty="No equipment hours for these filters." />
         </>}
       </Loading>
     </ReportPage>
@@ -137,7 +136,7 @@ export function HoursReport({ kind, title }) {
   const emp = kind === 'employee';
   const foremen = useForemen();
   const [v, setV] = useReportFilter({ preset: 'thisPayWeek', value: { who: 'all', idle: [] } });
-  const f = toKit(v);
+  const f = useKit(v);
   const days = dateList(f.from, f.to, 31);
   const st = useHours(f, [kind]);
   const inactive = useInactive(emp ? 'employee' : 'equipment', v.who === 'active');
@@ -155,7 +154,7 @@ export function HoursReport({ kind, title }) {
   }, [st.rows, v.who, v.whoText, inactive, idleOn, fleet.rows, days.join()]);
 
   const sections = [
-    sec.date({ presets: WEEK_PRESETS }), sec.jobs(), sec.foremen(foremen),
+    sec.date({ presets: WEEK_PRESETS, stacked: true }), sec.jobs(), sec.foremen(foremen),
     sec.people('who', emp ? 'Employees' : 'Equipment', emp ? [['all', 'All'], ['active', 'Active'], ['custom', 'Custom']] : [['all', 'All'], ['active', 'Active'], ['custom', 'Custom']], { icon: emp ? 'users' : 'equipment' }),
     !emp && sec.checks('idle', 'Options', [['idle', 'Include equipment without hours']]),
     sec.scope(),
@@ -164,8 +163,7 @@ export function HoursReport({ kind, title }) {
     <ReportPage title={title} value={v} onApply={setV} sections={sections}>
       {days.length >= 31 && <p className="small warn-text">Showing the first 31 days. Narrow the date range to see the rest.</p>}
       <Loading st={st}>
-        <Stats items={[[emp ? 'Employees' : 'Units', rows.length], ['Hours', n2(sum(rows, 'total'))], emp && ['Over 40 hours', rows.filter((r) => r.total > 40).length]]} />
-        <ResultTable rows={rows} columns={weekColumns(kind, days)} name={`${kind}_hours_${f.from}_${f.to}`} empty={emp ? 'No employee hours for these filters.' : 'No equipment hours for these filters.'} />
+        <ResultTable rows={rows} columns={weekColumns(kind, days)} title={title} name={`${kind}_hours_${f.from}_${f.to}`} empty={emp ? 'No employee hours for these filters.' : 'No equipment hours for these filters.'} />
       </Loading>
     </ReportPage>
   );

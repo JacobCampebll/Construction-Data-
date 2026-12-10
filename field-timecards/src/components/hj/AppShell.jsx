@@ -136,7 +136,7 @@ function NavTree({ nodes, depth, activeKey, open, toggle, collapsed }) {
         const containsActive = hasKids && containsKey(n, activeKey);
         const isActive = n.key === activeKey;
         return (
-          <li key={n.key} className={`${isActive ? 'active' : ''} ${containsActive ? 'has-active' : ''}`}>
+          <li key={n.key} className={`${isActive ? 'active' : ''} ${containsActive ? 'has-active' : ''}${/^rg?-/.test(n.key) && depth > 0 ? ' hj-report-node' : ''}`}>
             {hasKids ? (
               <button
                 type="button" className="hj-nav-item" aria-expanded={isOpen} title={collapsed ? n.label : undefined}
@@ -152,6 +152,8 @@ function NavTree({ nodes, depth, activeKey, open, toggle, collapsed }) {
                 aria-current={isActive ? 'page' : undefined} title={collapsed ? n.label : undefined}
               >
                 {depth === 0 && <Icon name={n.icon} size={16} className="hj-nav-icon" />}
+                {/* HeavyJob marks the open report with » (A4). */}
+                {isActive && depth > 0 && n.key.startsWith('r-') && <span className="hj-nav-mark" aria-hidden="true">» </span>}
                 <span className="hj-nav-label">{n.label}</span>
               </Link>
             )}

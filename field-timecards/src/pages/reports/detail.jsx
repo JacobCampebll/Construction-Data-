@@ -4,8 +4,8 @@ import { db } from '../../lib/supabase.js';
 import { useSession } from '../../lib/session.jsx';
 import { niceDate, niceTime } from '../../lib/dates.js';
 import {
-  common, fetchAll, useRows, Stats, GroupBy, Loading, ResultTable,
-  n2, sum, rate, cardLink,
+  common, fetchAll, useRows, Loading, ResultTable,
+  sum, rate, cardLink, codeLink,
 } from './kit.jsx';
 import { matchesPeople } from './panel.jsx';
 import { signaturePivot, mergeMatSubs } from '../../lib/reportCalc.js';
@@ -24,27 +24,24 @@ export function useInactive(table, on) {
 }
 
 const jobLabel = (r) => `${r.job_number} ${r.job_name || ''}`.trim();
-const dayLabel = (r) => niceDate(r.work_date);
 
 // ---------------------------------------------------------------------------
 // Employee detail / Equipment detail: every hours entry, grouped as you like
 // ---------------------------------------------------------------------------
 export function HoursDetail({ kind, f, who: whoMode = 'all', whoText = '' }) {
   const emp = kind === 'employee';
-  const [g, setG] = useState('none');
   const inactive = useInactive(emp ? 'employee' : 'equipment', whoMode === 'active');
   const st = useRows(() => fetchAll(() => common(db.from('v_hours_detail').select('*').eq('row_type', kind), f, { codeCol: 'cost_code' })
     .order('work_date').order('job_number')), [fkey(f), kind]);
 
   const who = (r) => (emp ? `${r.employee_name} #${r.employee_no}` : `${r.equipment_no} ${r.equipment_description || ''}`);
-  const groups = { who, job: jobLabel, day: dayLabel, code: (r) => `${r.cost_code} ${r.cost_code_description || ''}`, none: null };
   const columns = [
     { key: 'work_date', label: 'Date', show: (r) => cardLink(r), csv: (r) => r.work_date },
     { key: 'who', label: emp ? 'Employee' : 'Equipment', get: who },
     ...(emp ? [{ key: 'pay_class', label: 'Class' }] : []),
     { key: 'job', label: 'Job', get: jobLabel },
     { key: 'foreman_name', label: 'Foreman' },
-    { key: 'code', label: 'Cost code', get: (r) => `${r.cost_code} ${r.cost_code_description || ''}` },
+    { key: 'code', label: 'Cost code', get: (r) => `${r.cost_code} ${r.cost_code_description || ''}`, show: (r) => codeLink(r.job_number, r.cost_code, `${r.cost_code} ${r.cost_code_description || ''}`, f) },
     { key: 'status', label: 'Status', get: (r) => r.status.replace(/_/g, ' ') },
     { key: 'hours', label: 'Hours', num: true, total: 'sum' },
   ];
@@ -55,15 +52,10 @@ export function HoursDetail({ kind, f, who: whoMode = 'all', whoText = '' }) {
     if (whoMode === 'custom') return emp ? matchesPeople(whoText, r.employee_name, r.employee_no) : matchesPeople(whoText, r.equipment_no, r.equipment_description);
     return true;
   });
-  const people = new Set(rows.map(who)).size;
   return (
     <div className="stack">
-      <div className="filter-row no-print">
-        <GroupBy value={g} onChange={setG} options={[['none', 'Nothing'], ['who', emp ? 'Employee' : 'Equipment'], ['job', 'Job'], ['day', 'Date'], ['code', 'Cost code']]} />
-      </div>
       <Loading st={st}>
-        <Stats items={[[emp ? 'Employees' : 'Units', people], ['Hours', n2(sum(rows, 'hours'))], ['Days', new Set(rows.map((r) => r.work_date)).size], ['Jobs', new Set(rows.map((r) => r.job_number)).size]]} />
-        <ResultTable rows={rows} columns={columns} groupBy={groups[g]} name={`${kind}_detail_${f.from}_${f.to}`} />
+        <ResultTable rows={rows} columns={columns} initialSort={[{ key: 'who', dir: 'asc' }, { key: 'work_date', dir: 'asc' }]} name={`${kind}_detail_${f.from}_${f.to}`} title={emp ? 'Employee Detail' : 'Equipment Detail'} />
       </Loading>
     </div>
   );
@@ -73,20 +65,15 @@ export function HoursDetail({ kind, f, who: whoMode = 'all', whoText = '' }) {
 // Production analysis: quantity against hours, by cost code
 // ---------------------------------------------------------------------------
 export function ProductionDetail({ f, rows: given, st: givenSt }) {
-  const [g, setG] = useState('code');
   const own = useRows(async () => (given ? null : fetchAll(() => common(db.from('v_production').select('*'), f, { codeCol: 'code' }).order('work_date'))), [fkey(f), Boolean(given)]);
   const st = givenSt || own;
   const rows = given || st.rows || [];
   const rateTotal = (list) => rate(sum(list, 'quantity'), sum(list, 'labor_hours'));
-  const groups = {
-    code: (r) => `${r.code} ${r.description || ''}${r.unit ? ` (${r.unit})` : ''}`,
-    job: jobLabel, foreman: (r) => r.foreman_name, none: null,
-  };
   const columns = [
     { key: 'work_date', label: 'Date', show: (r) => cardLink(r), csv: (r) => r.work_date },
     { key: 'job', label: 'Job', get: jobLabel },
     { key: 'foreman_name', label: 'Foreman' },
-    { key: 'code', label: 'Cost code', get: (r) => `${r.code} ${r.description || ''}` },
+    { key: 'code', label: 'Cost code', get: (r) => `${r.code} ${r.description || ''}${r.unit ? ` (${r.unit})` : ''}`, show: (r) => codeLink(r.job_number, r.code, `${r.code} ${r.description || ''}`, f) },
     { key: 'unit', label: 'Unit' },
     { key: 'quantity', label: 'Qty', num: true, total: 'sum' },
     { key: 'crew', label: 'Crew', num: true },
@@ -97,11 +84,8 @@ export function ProductionDetail({ f, rows: given, st: givenSt }) {
   ];
   return (
     <div className="stack">
-      <div className="filter-row no-print">
-        <GroupBy value={g} onChange={setG} options={[['code', 'Cost code'], ['job', 'Job'], ['foreman', 'Foreman'], ['none', 'Nothing']]} />
-      </div>
       <p className="small muted">Units per labor hour = quantity ÷ labor hours on that cost code. Subtotals use the totals, not an average of days.</p>
-      <Loading st={st}><ResultTable rows={rows} columns={columns} groupBy={groups[g]} name={`production_${f.from}_${f.to}`} /></Loading>
+      <Loading st={st}><ResultTable rows={rows} columns={columns} initialGroups={['code']} initialSort={{ key: 'work_date', dir: 'asc' }} name={`production_${f.from}_${f.to}`} title="Production detail by day" /></Loading>
     </div>
   );
 }
@@ -118,7 +102,6 @@ export function CostCodeDetail({ f }) {
     return { days, hours };
   }, [fkey(f)]);
   const d = st.rows;
-  const codeOf = (r) => `${r.job_number} · ${r.code ?? r.cost_code} ${(r.description ?? r.cost_code_description) || ''}${r.unit ? ` (${r.unit})` : ''}`;
   const byWho = useMemo(() => {
     const m = new Map();
     for (const h of d?.hours || []) {
@@ -129,7 +112,10 @@ export function CostCodeDetail({ f }) {
     }
     return [...m.values()].map((x) => ({ ...x, days: x.days.size })).sort((a, b) => a.kind.localeCompare(b.kind) || b.hours - a.hours);
   }, [d]);
+  const jobCol = { key: 'job_number', label: 'Job' };
+  const codeCol = (k) => ({ key: 'code', label: 'Cost code', get: (r) => `${r[k]} ${(r.description ?? r.cost_code_description) || ''}`.trim(), show: (r) => codeLink(r.job_number, r[k], `${r[k]} ${(r.description ?? r.cost_code_description) || ''}`, f) });
   const dayCols = [
+    jobCol, codeCol('code'),
     { key: 'work_date', label: 'Date', show: (r) => cardLink(r), csv: (r) => r.work_date },
     { key: 'foreman_name', label: 'Foreman' },
     { key: 'quantity', label: 'Qty', num: true, total: 'sum' },
@@ -142,17 +128,18 @@ export function CostCodeDetail({ f }) {
     { key: 'inspector_note', label: 'Inspector notes', cls: 'small' },
   ];
   const whoCols = [
+    jobCol, codeCol('cost_code'),
     { key: 'kind', label: 'Type' }, { key: 'name', label: 'Name' },
     { key: 'days', label: 'Days', num: true }, { key: 'hours', label: 'Hours', num: true, total: 'sum' },
   ];
   return (
     <Loading st={st}>
       {d && <>
-        <Stats items={[['Cost codes', new Set(d.days.map((r) => `${r.job_number}|${r.code}`)).size], ['Quantity', n2(sum(d.days, 'quantity'))], ['Labor hours', n2(sum(d.days, 'labor_hours'))], ['Equipment hours', n2(sum(d.days, 'equipment_hours'))], ['Units / labor hr', n2(rate(sum(d.days, 'quantity'), sum(d.days, 'labor_hours')))], ['Days', new Set(d.days.map((r) => r.work_date)).size]]} />
-        <h3>By day</h3>
-        <ResultTable rows={d.days} columns={dayCols} groupBy={codeOf} name={`cost_code_detail_${f.from}_${f.to}`} empty="No cost code entries for these filters." />
-        <h3>Who charged it</h3>
-        <ResultTable rows={byWho} columns={whoCols} groupBy={codeOf} name={`cost_code_who_${f.from}_${f.to}`} empty="No hours for these filters." />
+        <ResultTable rows={d.days} columns={dayCols} initialSort={[{ key: 'job_number', dir: 'asc' }, { key: 'code', dir: 'asc' }, { key: 'work_date', dir: 'asc' }]} name={`cost_code_detail_${f.from}_${f.to}`} title="Cost Code Detail" empty="No cost code entries for these filters." />
+        <details className="hj-report-more">
+          <summary>Who charged it</summary>
+          <ResultTable rows={byWho} columns={whoCols} initialGroups={['code']} name={`cost_code_who_${f.from}_${f.to}`} title="Cost Code Detail: who charged it" empty="No hours for these filters." />
+        </details>
       </>}
     </Loading>
   );
@@ -162,7 +149,6 @@ export function CostCodeDetail({ f }) {
 // Time card history: every card with its status trail
 // ---------------------------------------------------------------------------
 export function CardHistory({ f, onlyChanged = false }) {
-  const [g, setG] = useState('none');
   const st = useRows(() => fetchAll(() => common(db.from('v_card_summary').select('*'), f)
     .order('work_date', { ascending: false }).order('job_number')), [fkey(f)]);
   // Changed after approval: edited a minute or more after it was approved.
@@ -174,26 +160,20 @@ export function CardHistory({ f, onlyChanged = false }) {
     r.rejected_at && `Rejected ${niceTime(r.rejected_at)} by ${r.rejected_by}: ${r.reject_reason || ''}`,
     r.sent_to_payroll_at && `Sent to payroll ${niceTime(r.sent_to_payroll_at)}`,
   ].filter(Boolean);
-  const groups = { none: null, job: jobLabel, foreman: (r) => r.foreman_name, status: (r) => r.status.replace(/_/g, ' '), day: dayLabel };
   const columns = [
     { key: 'work_date', label: 'Date', show: (r) => cardLink(r), csv: (r) => r.work_date },
     { key: 'job', label: 'Job', get: jobLabel },
     { key: 'foreman_name', label: 'Foreman' },
-    { key: 'status', label: 'Status', show: (r) => <span className={`status s-${r.status}`}>{r.status.replace(/_/g, ' ')}</span> },
+    { key: 'status', label: 'Status', get: (r) => r.status.replace(/_/g, ' '), show: (r) => <span className={`status s-${r.status}`}>{r.status.replace(/_/g, ' ')}</span> },
     { key: 'crew_count', label: 'Crew', num: true },
     { key: 'labor_hours', label: 'Labor hrs', num: true, total: 'sum' },
     { key: 'equipment_hours', label: 'Equip hrs', num: true, total: 'sum' },
     { key: 'trail', label: 'History', cls: 'small', show: (r) => <>{trail(r).map((t, i) => <div key={i}>{t}</div>)}<Link to={`/card/${r.id}`} className="small">full change log</Link></>, csv: (r) => trail(r).join('; ') },
   ];
-  const by = (s) => rows.filter((r) => r.status === s).length;
   return (
     <div className="stack">
-      <div className="filter-row no-print">
-        <GroupBy value={g} onChange={setG} options={[['none', 'Nothing'], ['status', 'Status'], ['job', 'Job'], ['foreman', 'Foreman'], ['day', 'Date']]} />
-      </div>
       <Loading st={st}>
-        <Stats items={[['Cards', rows.length], ['Draft', by('draft')], ['Submitted', by('submitted')], ['Approved', by('approved')], ['Rejected', by('rejected')], ['Sent to payroll', by('sent_to_payroll')]]} />
-        <ResultTable rows={rows} columns={columns} groupBy={groups[g]} name={`card_history_${f.from}_${f.to}`} />
+        <ResultTable rows={rows} columns={columns} initialSort={[{ key: 'work_date', dir: 'desc' }, { key: 'job', dir: 'asc' }]} name={`card_history_${f.from}_${f.to}`} title="Time Card History of Changes" />
       </Loading>
     </div>
   );
@@ -220,13 +200,12 @@ export function Signatures({ f, include = 'both', who = 'all', whoText = '' }) {
   ];
   return (
     <Loading st={st}>
-      <Stats items={[['Employees', rows.length], ['Signed', rows.filter((r) => r.signed).length], ['Not signed', rows.filter((r) => !r.signed).length], ['"No" answers', all.filter((r) => r.answer === 'no').length]]} />
       {questions.length > 0 && (
         <ol className="hj-question-key small">
           {questions.map((q, i) => <li key={q.id}><b>Question {i + 1}:</b> {q.prompt}</li>)}
         </ol>
       )}
-      <ResultTable rows={rows} columns={columns} name={`signatures_${f.from}_${f.to}`} empty={include === 'unsigned' ? 'Every employee has signed.' : undefined} />
+      <ResultTable rows={rows} columns={columns} initialSort={[{ key: 'work_date', dir: 'desc' }, { key: 'employee_name', dir: 'asc' }]} name={`signatures_${f.from}_${f.to}`} title="Signatures" empty={include === 'unsigned' ? 'Every employee has signed.' : undefined} />
     </Loading>
   );
 }
@@ -235,7 +214,6 @@ export function Signatures({ f, include = 'both', who = 'all', whoText = '' }) {
 // Materials and subs
 // ---------------------------------------------------------------------------
 export function MaterialsSubs({ f, mats = 'all', matText = '', subs = 'all', subText = '' }) {
-  const [g, setG] = useState('none');
   const st = useRows(async () => {
     const [m, s] = await Promise.all([
       mats === 'none' ? [] : fetchAll(() => common(db.from('v_material_detail').select('*'), f, { codeCol: 'cost_code' }).order('work_date')),
@@ -247,7 +225,6 @@ export function MaterialsSubs({ f, mats = 'all', matText = '', subs = 'all', sub
     );
   }, [fkey(f), mats, matText, subs, subText]);
   const rows = st.rows || [];
-  const groups = { type: (r) => r.type, item: (r) => `${r.name || '—'}${r.unit ? ` (${r.unit})` : ''}`, vendor: (r) => r.vendor || '—', job: jobLabel, day: dayLabel, code: (r) => r.cost_code || 'No cost code', none: null };
   const columns = [
     { key: 'work_date', label: 'Date', show: (r) => cardLink(r), csv: (r) => r.work_date },
     { key: 'type', label: 'Type' },
@@ -263,16 +240,12 @@ export function MaterialsSubs({ f, mats = 'all', matText = '', subs = 'all', sub
     { key: 'vendor', label: 'Vendor' },
     { key: 'ticket_number', label: 'Ticket' },
     { key: 'po_number', label: 'PO' },
-    { key: 'cost_code', label: 'Cost code' },
+    { key: 'cost_code', label: 'Cost code', show: (r) => codeLink(r.job_number, r.cost_code, r.cost_code, f) },
   ];
   return (
     <div className="stack">
-      <div className="filter-row no-print">
-        <GroupBy value={g} onChange={setG} options={[['none', 'Nothing'], ['type', 'Material / Sub'], ['item', 'Item'], ['vendor', 'Vendor'], ['job', 'Job'], ['day', 'Date'], ['code', 'Cost code']]} />
-      </div>
       <Loading st={st}>
-        <Stats items={[['Material lines', rows.filter((r) => r.type === 'Material').length], ['Subcontract lines', rows.filter((r) => r.type !== 'Material').length], ['Loads', n2(sum(rows, 'loads'))], ['Sub hours', n2(sum(rows, 'hours'))]]} />
-        <ResultTable rows={rows} columns={columns} groupBy={groups[g]} name={`materials_subs_${f.from}_${f.to}`} />
+        <ResultTable rows={rows} columns={columns} initialSort={[{ key: 'work_date', dir: 'asc' }, { key: 'name', dir: 'asc' }]} name={`materials_subs_${f.from}_${f.to}`} title="Materials and Subs" />
       </Loading>
     </div>
   );
@@ -286,9 +259,6 @@ export function ByTag({ f, mode = 'qty', tags }) {
   const { isOffice } = useSession();
   const costs$ = mode === 'cost' && isOffice;
   const allTags = !f.tag;
-  // "All tags" groups by tag, then cost code; one tag starts grouped by cost code.
-  const [g, setG] = useState(allTags ? 'tag' : 'code');
-  useEffect(() => { setG(allTags ? 'tag' : 'code'); }, [allTags]);
   const st = useRows(async () => {
     const one = (q) => (f.tag ? q.eq('tag_id', f.tag) : q);
     const [prod, costs] = await Promise.all([
@@ -323,13 +293,12 @@ export function ByTag({ f, mode = 'qty', tags }) {
   const rows = st.rows || [];
   const codeLabel = (r) => `${r.code} ${r.description || ''}${r.unit ? ` (${r.unit})` : ''}`;
   const tagOf = (r) => r.tag || (tags || []).find((x) => x.id === r.tag_id)?.name || 'Tag';
-  const groups = { tag: (r) => `${tagOf(r)} · ${codeLabel(r)}`, code: codeLabel, job: jobLabel, day: dayLabel, none: null };
-  const $ = (v) => (v == null || v === '' ? '' : Number(v).toLocaleString('en-US', { style: 'currency', currency: 'USD' }));
-  const money = (k, label) => ({ key: k, label, num: true, total: 'sum', fmt: $, show: (r) => $(r[k]), csv: (r) => (r[k] == null ? '' : Number(r[k]).toFixed(2)) });
+  const money = (k, label) => ({ key: k, label, num: true, kind: 'money', total: 'sum', csv: (r) => (r[k] == null ? '' : Number(r[k]).toFixed(2)) });
   const columns = [
+    { key: 'tag', label: 'Tag', get: tagOf },
     { key: 'work_date', label: 'Date', show: (r) => (r.work_date ? cardLink(r) : ''), csv: (r) => r.work_date },
     { key: 'job', label: 'Job', get: jobLabel },
-    { key: 'code', label: 'Cost code', get: (r) => `${r.code} ${r.description || ''}` },
+    { key: 'code', label: 'Cost code', get: codeLabel, show: (r) => codeLink(r.job_number, r.code, `${r.code} ${r.description || ''}`, f) },
     { key: 'tagged_by', label: 'Tagged on', get: (r) => (r.tagged_by === 'job' ? 'Job' : 'Cost code') },
     ...(costs$ ? [] : [{ key: 'quantity', label: 'Qty', num: true, total: 'sum' }, { key: 'unit', label: 'Unit' }]),
     { key: 'labor_hours', label: 'Labor hrs', num: true, total: 'sum' },
@@ -340,16 +309,14 @@ export function ByTag({ f, mode = 'qty', tags }) {
   const tagName = (tags || []).find((t) => t.id === f.tag)?.name || (allTags ? 'all_tags' : 'tag');
   return (
     <div className="stack">
-      <div className="filter-row no-print">
-        <GroupBy value={g} onChange={setG} options={[['tag', 'Tag, then cost code'], ['code', 'Cost code'], ['job', 'Job'], ['day', 'Date'], ['none', 'Nothing']]} />
-      </div>
       {tags && !tags.length && <p className="muted">No tags yet. An admin adds them in Setup → Transaction Tags, then tags cost codes and jobs.</p>}
       {allTags && <p className="small muted">All tags. A cost code or job with more than one tag shows under each of its tags.</p>}
       {(
         <Loading st={st}>
-          <Stats items={[['Labor hours', n2(sum(rows, 'labor_hours'))], ['Equipment hours', n2(sum(rows, 'equipment_hours'))], ...(costs$ ? [['Total cost', $(sum(rows, 'total_cost'))]] : []), ['Jobs', new Set(rows.map((r) => r.job_number).filter(Boolean)).size], ['Days', new Set(rows.map((r) => r.work_date).filter(Boolean)).size]]} />
           {costs$ && <p className="small muted">Costs are office only: wages or equipment rates with workers comp and adjustments, and material and sub costs.{missing ? ` ${missing} line${missing === 1 ? ' has' : 's have'} no cost yet (see Cost export).` : ''}</p>}
-          <ResultTable rows={rows} columns={columns} groupBy={groups[g]} name={`tag_${tagName}_${f.from}_${f.to}`} />
+          {/* "All tags" starts grouped by tag, then cost code; one tag starts grouped by cost code. */}
+          <ResultTable key={allTags ? 'all' : 'one'} rows={rows} columns={columns} initialGroups={allTags ? ['tag', 'code'] : ['code']}
+            initialSort={{ key: 'work_date', dir: 'asc' }} name={`tag_${tagName}_${f.from}_${f.to}`} title={mode === 'cost' ? 'Costs By Tag Report' : 'Quantities By Tag Report'} />
         </Loading>
       )}
     </div>
