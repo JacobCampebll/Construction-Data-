@@ -1,0 +1,239 @@
+/* Daily Digest, HeavyJob layout in Allen colors. Greens and orange come from tokens.css only. */
+
+/* ---------- Page title (A1) ---------- */
+.dg-title { display: flex; align-items: center; gap: .4rem; border-bottom: 1px dashed var(--line); padding-bottom: .3rem; margin: .1rem 0 .6rem; }
+.dg-title h1 { font-size: 13px; font-weight: 700; margin: 0; color: var(--ink-strong); }
+.dg-title .hj-icon { color: var(--ink-strong); }
+
+/* ---------- Selector band (A2, A9) ---------- */
+.dg-page .dg-band {
+  position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 0;
+  background: #f2f2f2; border: 1px solid var(--line-soft); border-radius: 8px; padding: 12px 40px 12px 4px; margin-bottom: .5rem;
+}
+.dg-page .dg-sel { border-right: 0; flex: 1 1 14rem; min-width: 0; max-width: 26rem; }
+.dg-page .dg-icon { width: 30px; height: 30px; background: #4a4a4a; }
+.dg-sel-text { min-width: 0; }
+.dg-page .dg-sel b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.dg-page .dg-change { font-size: 10px; color: var(--primary); }
+.dg-page .dg-pop { min-width: 0; padding: .4rem; }
+.dg-menu { position: static; display: block; box-shadow: none; border: 0; padding: 0; min-width: 13rem; }
+.dg-gear {
+  position: absolute; right: -1px; top: 50%; transform: translateY(-50%); width: 28px; height: 34px; border: 0;
+  border-radius: 4px 0 0 4px; background: var(--accent); color: #fff; cursor: pointer; display: grid; place-items: center;
+}
+.dg-gear:hover { background: var(--accent-dark); }
+
+/* Month calendar (A8) */
+.dg-cal { width: 15rem; padding: .2rem; text-align: center; }
+.dg-cal .sf-mini-head { padding: .1rem .2rem .3rem; }
+.dg-cal .sf-mini-cal td button { border-radius: 2px; }
+.dg-cal .sf-mini-cal td.today button { outline: 1px solid var(--primary); outline-offset: -1px; }
+.dg-cal .sf-mini-cal td.picked button { background: var(--primary); color: #fff; font-weight: 700; }
+.dg-cal .sf-mini-cal td button:disabled { color: #c4c4c4; cursor: default; }
+.dg-cal .hj-link-btn { margin-top: .3rem; }
+
+/* ---------- ADD DIARY row (A10, A13) ---------- */
+.dg-toolrow { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: 0 0 .8rem; }
+.dg-add { font-size: 11px; font-weight: 700; padding: .2rem .6rem; }
+
+/* ---------- Day block + weather (B1-B5) ---------- */
+.dg-feed .dg-day { margin: 0 0 25px; border: 0; box-shadow: none; background: none; }
+.dg-dayhead { display: flex; align-items: flex-start; gap: .8rem; }
+.dg-date {
+  flex: none; min-width: 62px; height: 55px; padding: 0 0 2px; display: flex; flex-direction: column; align-items: center; background: #fff;
+  border: 1px solid var(--line); text-align: center; overflow: hidden;
+}
+.dg-date-m { display: block; width: 100%; background: var(--accent); color: #fff; font-size: 11px; line-height: 15px; }
+.dg-date-d { font-size: 22px; font-weight: 700; line-height: 24px; color: var(--ink-strong); }
+.dg-date-l { font-size: 10px; font-weight: 700; color: var(--accent); line-height: 13px; padding: 0 3px; white-space: nowrap; }
+.dg-weather { display: flex; list-style: none; margin: 0; padding: 0; overflow-x: auto; flex: 1 1 auto; min-width: 0; }
+.dg-weather li { display: flex; flex-direction: column; align-items: center; min-width: 46px; font-size: 10px; color: var(--ink); padding: 0 2px; }
+.dg-weather li.sep { border-left: 1px solid var(--line); margin-left: 4px; padding-left: 6px; }
+.dg-weather li.faded { opacity: .45; }
+.dg-w-icon { color: #9a9a9a; margin: 2px 0; }
+.dg-w-temp { min-height: 12px; font-weight: 700; }
+.dg-empty { font-style: italic; font-size: 10px; color: var(--muted); margin: .3rem 0 0; }
+.dg-day-body { margin-left: 25px; margin-top: .6rem; }
+
+/* Scheduled with no card (A14): a thin note bar, collapsed by default. */
+.dg-nocard { margin: .35rem 0 0; }
+.dg-nocard-bar { border: 0; background: #ededed; color: var(--ink); font: inherit; font-size: 11px; padding: .2rem .5rem; cursor: pointer; width: 100%; text-align: left; display: flex; align-items: center; gap: .3rem; }
+.dg-nocard-bar .hj-icon { color: var(--accent); }
+.dg-nocard-list { list-style: none; margin: 0; padding: .3rem .5rem; background: #f7f7f7; display: grid; gap: .2rem; font-size: 12px; }
+.dg-nocard-list li { display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+
+/* ---------- Foreman ribbon + timeline (C1, C3) ---------- */
+.dg-fm { margin: 0 0 1rem; }
+.dg-ribbon-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.dg-ribbon {
+  display: inline-block; background: var(--primary); color: #fff; font-weight: 700; font-size: 10px; letter-spacing: .02em;
+  padding: 3px 18px 3px 8px; clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 50%, 100% 100%, 0 100%); max-width: 75%;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.dg-viewdr { font-size: 11px; color: var(--primary); }
+.dg-tl { position: relative; margin-left: 8px; padding-left: 22px; padding-top: 6px; }
+.dg-tl::before { content: ''; position: absolute; left: 0; top: 0; bottom: 12px; width: 1px; background: var(--line); }
+.dg-tl-row { position: relative; margin: 0 0 6px; }
+.dg-tl-icon {
+  position: absolute; left: -30px; top: 3px; width: 16px; height: 16px; display: grid; place-items: center; background: var(--page-bg); color: var(--primary);
+}
+.dg-sec-head {
+  display: flex; align-items: center; gap: .6rem; background: var(--primary-tint); padding: 4px 8px; font-size: 11px; min-height: 22px;
+}
+.dg-sec-title { font-weight: 700; color: var(--ink-strong); }
+.dg-sec-extra { color: var(--ink); }
+.dg-chev { margin-left: auto; border: 0; background: none; cursor: pointer; color: var(--ink); padding: 0 2px; display: inline-flex; transition: transform .15s; }
+.dg-sec.is-collapsed .dg-chev { transform: rotate(180deg); }
+.dg-sec-body { background: #f7f7f7; padding: 10px 12px; position: relative; font-size: 12px; }
+.dg-bar .dg-sec-head { background: var(--primary-tint); }
+
+/* Contact (C4, C5) */
+.dg-contact-main { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1.4rem; background: #f7f7f7; padding: 4px 8px; font-size: 11px; }
+.dg-contact-main a { color: var(--primary); }
+.dg-more-wrap { position: relative; margin-left: auto; }
+.dg-page .dg-contact-more, .dg-cal .hj-link-btn { text-transform: none; font-weight: 400; letter-spacing: 0; }
+.dg-tip {
+  position: absolute; z-index: 20; bottom: calc(100% + 8px); right: -6px; display: grid; gap: 2px; white-space: nowrap;
+  background: #4a4a4a; color: #fff; border-radius: 4px; padding: 6px 9px; font-size: 11px;
+}
+.dg-tip::after { content: ''; position: absolute; top: 100%; right: 12px; border: 6px solid transparent; border-top-color: #4a4a4a; }
+.dg-tip a { color: #fff; text-decoration: underline; }
+
+/* Diary (C6, C7, C21) */
+.dg-diary-body { display: flex; gap: 1.2rem; align-items: flex-start; padding-bottom: 14px; }
+.dg-diary-text { flex: 1 1 auto; min-width: 0; }
+.dg-conditions { margin: 0 0 .9rem; }
+.dg-feed .dg-diary { white-space: pre-wrap; margin: 0; }
+.dg-tags { list-style: none; margin: 0; padding: 0; display: grid; gap: .2rem; flex: 0 1 40%; }
+.dg-tags li { display: flex; align-items: center; gap: .3rem; color: var(--primary); }
+.dg-edit { position: absolute; right: 8px; bottom: 5px; border: 0; background: none; color: #8a8a8a; font-size: 9px; font-weight: 700; letter-spacing: .04em; cursor: pointer; display: inline-flex; align-items: center; gap: 2px; }
+.dg-edit:hover { color: var(--primary); }
+
+/* Time card bar (C8) */
+.dg-tc-status { display: inline-flex; align-items: center; gap: .3rem; color: var(--ink); }
+.dg-tc-status .hj-icon { color: var(--primary); }
+.dg-tc-status.st-rejected, .dg-tc-status.st-rejected .hj-icon { color: var(--bad); }
+.dg-view { margin-left: auto; color: var(--primary); }
+
+/* Cost code box (C9, C10) */
+.dg-cc { display: flex; gap: 1rem; align-items: flex-start; }
+.dg-metrics { flex: none; width: 135px; background: #fff; border: 1px solid var(--line); padding: 4px 0; }
+.dg-metric { position: relative; display: flex; gap: .4rem; align-items: flex-start; padding: 4px 8px; }
+.dg-metric > .hj-icon { color: var(--ink); margin-top: 2px; flex: none; }
+.dg-metric b { display: block; font-size: 12px; color: var(--ink-strong); }
+.dg-metric small { display: block; font-size: 9px; color: var(--muted); }
+.dg-var { position: absolute; right: 5px; top: 3px; font-size: 9px; font-weight: 700; }
+.dg-var.up { color: var(--bad); }
+.dg-var.down { color: var(--action); }
+.dg-cc-notes p { margin: 0 0 .5rem; white-space: pre-wrap; }
+
+/* Photos & Docs (C13) */
+.dg-files { display: flex; flex-wrap: wrap; gap: 8px; }
+.dg-thumb { border: 1px solid var(--line); padding: 0; background: #fff; cursor: pointer; line-height: 0; }
+.dg-thumb img { width: 64px; height: 64px; object-fit: cover; display: block; }
+.dg-pdf { display: inline-flex; align-items: center; gap: .4rem; border: 1px solid var(--line); background: #fff; padding: 4px 8px; cursor: pointer; font: inherit; font-size: 11px; max-width: 100%; }
+.dg-pdf span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-pdf-icon { background: var(--bad); color: #fff; font-weight: 700; font-size: 9px; padding: 4px 3px; border-radius: 2px; }
+
+/* Safety (C14-C17) */
+.dg-sub { margin: 0 0 .3rem; font-size: 12px; }
+.dg-table { border-collapse: collapse; background: #fff; margin: 0 0 .7rem; font-size: 11px; min-width: 60%; }
+.dg-table th, .dg-table td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; }
+.dg-table th { background: #fafafa; font-weight: 700; }
+.dg-table a { color: var(--primary); }
+.dg-up { color: var(--action); }
+.dg-down { color: var(--bad); }
+.dg-attend { display: inline-block; background: var(--accent); color: #fff; font-weight: 700; padding: 1px 6px; border-radius: 2px; }
+.dg-uninspected { display: grid; gap: .15rem; }
+.dg-nosafety .dg-sec-head { background: #ededed; color: var(--ink); }
+
+/* ---------- Footer (A11, A12) ---------- */
+.dg-foot { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .6rem; margin: .4rem 0 1.4rem; }
+.dg-foot-r { text-align: right; }
+.dg-steplink { border: 0; background: none; color: var(--primary); font: inherit; cursor: pointer; padding: 0; }
+.dg-steplink:hover { text-decoration: underline; }
+.dg-feed .dg-more-btn { width: 160px; justify-content: center; font-weight: 700; padding: .4rem .6rem; background: var(--action); border-color: var(--action); color: #fff; }
+
+/* ---------- Cost Code Options drawer (C11) ---------- */
+.dg-ccopts .hj-filter-head { background: var(--primary); color: #fff; }
+.dg-ccopts .hj-filter-close { color: #fff; }
+.dg-ccopts-sec h3 { font-size: 11px; margin: .7rem 0 .4rem; color: var(--ink-strong); }
+.dg-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.dg-tile {
+  display: flex; flex-direction: column; align-items: center; gap: 3px; border: 1px solid var(--line-soft); background: #fff; color: #b5b5b5;
+  padding: 8px 4px; cursor: pointer; font: inherit; font-size: 10px;
+}
+.dg-tile.on { color: var(--ink-strong); font-weight: 700; border-color: var(--ink-strong); }
+.dg-tile:disabled { cursor: not-allowed; background: #fafafa; color: #d0d0d0; }
+
+/* ---------- Select Job / Select Foreman modals (A4, A5, A7) ---------- */
+.hj-pick-modal .modal-head { background: var(--primary); color: #fff; }
+.hj-pick-modal .modal-head h2 { color: #fff; }
+.hj-pick-modal .modal-head .btn { color: #fff; }
+.hj-pick-top { display: flex; justify-content: space-between; align-items: center; gap: .6rem; margin-bottom: .4rem; flex-wrap: wrap; }
+.hj-pick-radios { display: flex; gap: 1rem; font-size: 12px; }
+.hj-pick-search { display: flex; flex-direction: row; align-items: center; gap: .3rem; font-size: 12px; margin-left: auto; }
+.hj-pick-search input { width: 12rem; }
+.hj-pick-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.hj-pick-table th, .hj-pick-table td { border-bottom: 1px solid var(--line-soft); padding: 4px 6px; text-align: left; }
+.hj-pick-table th button { border: 0; background: none; font: inherit; font-weight: 700; cursor: pointer; padding: 0; color: var(--ink-strong); }
+.hj-pick-table th.on button { color: var(--primary); }
+.hj-pick-table tbody tr { cursor: pointer; }
+.hj-pick-table tbody tr:hover { background: var(--grid-row-hover); }
+.hj-pick-table tbody tr.sel { background: var(--primary-tint); }
+.hj-pick-loading { text-align: center; padding: 1.2rem 0; }
+.hj-pick-loading .hj-spinner span { background: var(--accent); }
+.hj-pick-info { display: flex; justify-content: space-between; align-items: center; margin: .5rem 0; flex-wrap: wrap; gap: .4rem; }
+.hj-pager { display: inline-flex; align-items: center; gap: .25rem; font-size: 12px; }
+.hj-pager button { border: 1px solid var(--line); background: #fff; min-width: 24px; cursor: pointer; }
+.hj-pager button:disabled { color: #bbb; cursor: default; }
+.hj-pager input { width: 2.6rem; text-align: center; padding: 1px 2px; }
+.hj-pick-foot { display: flex; justify-content: space-between; align-items: center; gap: .6rem; border-top: 1px solid var(--line-soft); padding-top: .5rem; }
+.hj-pick-foot-btns { display: flex; gap: .4rem; }
+
+/* ---------- Add / Edit Diary modal (D1-D9) ---------- */
+.dm-card {
+  position: relative; background: #fff; width: min(46rem, 96vw); max-height: 92vh; overflow: auto; box-shadow: 0 8px 28px rgba(0, 0, 0, .25);
+  border-radius: 2px; clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+}
+.dm-card::before { content: ''; position: absolute; top: 0; right: 0; width: 18px; height: 18px; background: linear-gradient(225deg, transparent 50%, #dcdcdc 50%); }
+.dm-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 26px 10px 18px; border-bottom: 1px solid var(--line-soft); }
+.dm-head h2 { margin: 0; font-size: 16px; font-weight: 500; }
+.dm-x { border: 0; background: none; cursor: pointer; color: var(--ink); }
+.dm-body { padding: 16px 18px 6px; display: grid; gap: 14px; }
+.dm-row { display: grid; grid-template-columns: 2fr 1.4fr 1fr; gap: 12px; }
+.dm-field { position: relative; border: 1px solid #ccc; border-radius: 3px; padding: 9px 8px 5px; }
+.dm-field:focus-within { border-color: var(--primary); }
+.dm-field:focus-within .dm-label { color: var(--primary); }
+.dm-label { position: absolute; top: -7px; left: 7px; background: #fff; padding: 0 3px; font-size: 9px; text-transform: uppercase; color: #8a8a8a; letter-spacing: .04em; }
+.dm-req { color: var(--bad); font-style: normal; }
+.dm-field input, .dm-field textarea, .dm-field select { border: 0; outline: 0; width: 100%; font: inherit; font-size: 13px; padding: 0; background: transparent; resize: vertical; }
+.dm-select { display: flex; align-items: center; justify-content: space-between; gap: .3rem; width: 100%; border: 0; background: none; font: inherit; font-size: 13px; padding: 0; cursor: pointer; text-align: left; }
+.dm-select span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-select:disabled { color: #9a9a9a; cursor: default; }
+.dm-field input:disabled { color: #9a9a9a; }
+.dm-shift { max-width: 12rem; }
+.dm-count { display: block; text-align: right; font-size: 10px; color: #8a8a8a; margin-top: 2px; }
+.dm-note { margin: 0; font-size: 12px; background: var(--primary-tint); padding: .4rem .6rem; }
+.dm-note a { color: var(--primary); font-weight: 700; }
+.dm-tags-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 700; }
+.dm-tags { border: 1px solid var(--line-soft); min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; padding: 6px; font-size: 12px; }
+.dm-chip { display: inline-flex; align-items: center; gap: 4px; background: var(--primary-tint); color: var(--primary); border-radius: 12px; padding: 2px 4px 2px 8px; font-weight: 700; }
+.dm-chip button { border: 0; background: none; color: var(--primary); cursor: pointer; font-size: 14px; line-height: 1; }
+.dm-foot { display: flex; justify-content: flex-end; gap: .8rem; padding: 8px 18px 14px; }
+.dm-cancel { border: 0; background: none; color: var(--primary); font-weight: 700; cursor: pointer; font-size: 13px; }
+.dm-submit { border: 0; background: var(--action); color: #fff; font-weight: 700; padding: .45rem 1.1rem; border-radius: 2px; cursor: pointer; font-size: 13px; }
+.dm-submit:disabled { background: #d6d6d6; color: #8a8a8a; cursor: default; }
+
+@media (max-width: 767.98px) {
+  .dg-page .dg-sel { flex: 1 1 100%; max-width: none; }
+  .dg-dayhead { flex-direction: column; }
+  .dg-cc { flex-direction: column; }
+  .dg-diary-body { flex-direction: column; }
+  .dm-row { grid-template-columns: 1fr; }
+  .dg-foot { grid-template-columns: 1fr 1fr; }
+  .dg-foot .dg-more-btn { grid-column: 1 / -1; grid-row: 1; justify-self: center; }
+}
+@media print {
+  .dg-gear, .dg-ccopts, .dg-chev, .dg-edit { display: none !important; }
+}

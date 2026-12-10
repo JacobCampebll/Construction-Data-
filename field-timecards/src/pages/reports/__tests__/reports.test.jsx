@@ -127,6 +127,12 @@ describe('report filters', () => {
     expect(initialReportFilter('?employee=1001', { preset: 'last7' }, 1, '2026-12-09').who).toBeUndefined();
   });
 
+  it('?foreman= (Daily Digest › View Daily Report) sets a custom foreman', () => {
+    const v = initialReportFilter('?job=126425&from=2026-12-10&to=2026-12-10&foreman=Derrick%20Vaught', { preset: 'today' }, 1, '2026-12-10');
+    expect(v).toMatchObject({ foremen: 'custom', foreman: 'Derrick Vaught', jobs: 'custom', job: { job_number: '126425' }, date: { preset: 'custom', from: '2026-12-10', to: '2026-12-10' } });
+    expect(initialReportFilter('?job=1', { preset: 'today' }, 1, '2026-12-10')).toMatchObject({ foremen: 'all', foreman: '' });
+  });
+
   it('summarizes what a report shows', () => {
     const line = summarize({ date: { preset: 'today', from: '2026-12-09', to: '2026-12-09' }, jobs: 'custom', job: { job_number: '226436', job_name: 'US 60' }, foremen: 'custom', foreman: 'Tom Reed', codes: 'custom', codeText: '5721' });
     expect(line[0]).toMatch(/^Today \(/);

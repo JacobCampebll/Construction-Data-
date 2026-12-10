@@ -1,0 +1,96 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Modal } from '../ui.jsx';
+import Icon from './Icon.jsx';
+import { Spinner } from './Feedback.jsx';
+
+/*
+ * HeavyJob picker modal ("Select Job", "Select Foreman"): green header with ×, Search: box
+ * top-right, a sortable table (⇕ / ▲ / ▼), 10 rows a page, "Showing 1 to 10 of N entries",
+ * a « ‹ [page] of N › » pager and ✖ Cancel / ✔ OK. Click highlights a row, double-click or
+ * OK picks it. OK stays disabled until a row is highlighted.
+ *   columns: [{ key, label, render?(row), text?(row) }]   rows: [...]   rowKey(row)
+ *   toolbar: node at the top-left (radios)   footLeft: node at the footer's left
+ */
+export default function PickTableModal({
+  title, columns, rows, rowKey, loading = false, error = '', value = null, onOk, onCancel,
+  toolbar = null, footLeft = null, pageSize = 10, initialSort, className = '',
+}) {
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState(initialSort || { key: columns[0].key, dir: 'asc' });
+  const [page, setPage] = useState(1);
+  const [sel, setSel] = useState(value);
+  const [pageText, setPageText] = useState('1');
+  const textOf = (c, r) => String(c.text ? c.text(r) : r[c.key] ?? '');
+
+  const shown = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    const list = s ? (rows || []).filter((r) => columns.some((c) => textOf(c, r).toLowerCase().includes(s))) : [...(rows || [])];
+    const col = columns.find((c) => c.key === sort.key) || columns[0];
+    list.sort((a, b) => textOf(col, a).localeCompare(textOf(col, b), undefined, { numeric: true, sensitivity: 'base' }) * (sort.dir === 'asc' ? 1 : -1));
+    return list;
+  }, [rows, q, sort, columns]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pages = Math.max(1, Math.ceil(shown.length / pageSize));
+  const cur = Math.min(page, pages);
+  useEffect(() => { setPage(1); }, [q, rows]);
+  useEffect(() => { setPageText(String(cur)); }, [cur]);
+  const slice = shown.slice((cur - 1) * pageSize, cur * pageSize);
+  const picked = (rows || []).find((r) => rowKey(r) === sel);
+  const go = (n) => setPage(Math.max(1, Math.min(pages, n)));
+  const sortBy = (key) => setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
+  const first = shown.length ? (cur - 1) * pageSize + 1 : 0;
+  const last = Math.min(cur * pageSize, shown.length);
+
+  return (
+    <Modal title={title} onClose={onCancel} className={`hj-pick-modal ${className}`.trim()} wide>
+      <div className="hj-pick-top">
+        <div className="hj-pick-toolbar">{toolbar}</div>
+        <label className="hj-pick-search">Search:<input type="search" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} autoFocus /></label>
+      </div>
+      <table className="hj-pick-table">
+        <thead>
+          <tr>{columns.map((c) => {
+            const on = sort.key === c.key;
+            return (
+              <th key={c.key} aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={on ? 'on' : ''}>
+                <button type="button" onClick={() => sortBy(c.key)}>{c.label} <span aria-hidden="true">{on ? (sort.dir === 'asc' ? '▲' : '▼') : '⇕'}</span></button>
+              </th>
+            );
+          })}</tr>
+        </thead>
+        <tbody>
+          {loading && <tr><td colSpan={columns.length} className="hj-pick-loading"><Spinner label="Loading" /></td></tr>}
+          {!loading && error && <tr><td colSpan={columns.length} className="error">{error}</td></tr>}
+          {!loading && !error && slice.map((r) => {
+            const k = rowKey(r);
+            return (
+              <tr key={k} className={k === sel ? 'sel' : ''} aria-selected={k === sel} onClick={() => setSel(k)} onDoubleClick={() => onOk(r)}>
+                {columns.map((c) => <td key={c.key}>{c.render ? c.render(r) : r[c.key]}</td>)}
+              </tr>
+            );
+          })}
+          {!loading && !error && !slice.length && <tr><td colSpan={columns.length} className="muted">No matching entries found</td></tr>}
+        </tbody>
+      </table>
+      <div className="hj-pick-info">
+        <span className="small">Showing {first} to {last} of {shown.length} entries</span>
+        <span className="hj-pager" role="navigation" aria-label="Pages">
+          <button type="button" aria-label="First page" disabled={cur <= 1} onClick={() => go(1)}>«</button>
+          <button type="button" aria-label="Previous page" disabled={cur <= 1} onClick={() => go(cur - 1)}>‹</button>
+          <input aria-label="Page" value={pageText} inputMode="numeric" onChange={(e) => setPageText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') go(Number(pageText) || 1); }} onBlur={() => go(Number(pageText) || cur)} />
+          <span>of {pages}</span>
+          <button type="button" aria-label="Next page" disabled={cur >= pages} onClick={() => go(cur + 1)}>›</button>
+          <button type="button" aria-label="Last page" disabled={cur >= pages} onClick={() => go(pages)}>»</button>
+        </span>
+      </div>
+      <div className="hj-pick-foot">
+        <div>{footLeft}</div>
+        <div className="hj-pick-foot-btns">
+          <button type="button" className="btn hj-btn outline" onClick={onCancel}><Icon name="close" size={12} /> Cancel</button>
+          <button type="button" className="btn hj-btn run" disabled={!picked} onClick={() => picked && onOk(picked)}><Icon name="check" size={12} /> OK</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
