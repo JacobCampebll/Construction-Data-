@@ -26,8 +26,8 @@
   --action-dark: #166534;
   --accent: #ff9900;         /* Show ACTIVE selects, filter handle */
   --accent-dark: #e08600;
-  --avatar: #7b4fa2;         /* initials avatar, print button */
-  --avatar-dark: #643f86;
+  --avatar: #166534;         /* initials avatar, print button (Allen green) */
+  --avatar-dark: #14532d;
   --logo: #14532d;           /* Allen wordmark on the white top bar */
 
   /* text */

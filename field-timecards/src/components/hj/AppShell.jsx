@@ -5,7 +5,7 @@ import Breadcrumb from './Breadcrumb.jsx';
 import { AllenLogo } from '../ui.jsx';
 import { buildNav, locate, mobileLinks, matchScore } from '../../lib/nav.js';
 import { initials } from '../../lib/people.js';
-import { APP_NAME, APP_FULL_NAME } from '../../lib/brand.js';
+import { APP_NAME, HEADER_WORD } from '../../lib/brand.js';
 
 const ROLE_TEXT = { foreman: 'Foreman', office: 'Office', admin: 'Admin' };
 
@@ -34,7 +34,7 @@ export function TopBar({ profile, onSignOut }) {
     <header className="hj-topbar">
       <Link to="/" className="hj-brand" aria-label={`${APP_NAME} home`}>
         <AllenLogo className="allen-logo hj-logo" />
-        <span className="hj-brand-text"><b className="hj-brand-name">{APP_NAME}</b> <span className="hj-brand-full">{APP_FULL_NAME}</span></span>
+        <span className="hj-brand-text"><b className="hj-brand-name">{HEADER_WORD}</b></span>
       </Link>
       <div className="hj-topbar-right">
         <div className="hj-pop" ref={help.ref}>
