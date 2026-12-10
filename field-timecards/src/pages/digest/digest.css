@@ -46,6 +46,11 @@
 .dg-date-m { display: block; width: 100%; background: var(--accent); color: #fff; font-size: 11px; line-height: 15px; }
 .dg-date-d { font-size: 22px; font-weight: 700; line-height: 24px; color: var(--ink-strong); }
 .dg-date-l { font-size: 10px; font-weight: 700; color: var(--accent); line-height: 13px; padding: 0 3px; white-space: nowrap; }
+.dg-weather-wrap { flex: 1 1 auto; min-width: 0; }
+.dg-w-credit { display: block; width: fit-content; margin: 1px 4px 0 auto; font-size: 9px; color: var(--muted); }
+.dg-w-icon.wx-sun, .dg-w-icon.wx-partsun { color: var(--accent); }
+.dg-w-icon.wx-moon, .dg-w-icon.wx-partmoon, .dg-w-icon.wx-overcast, .dg-w-icon.wx-fog,
+.dg-w-icon.wx-rain, .dg-w-icon.wx-snow, .dg-w-icon.wx-thunder { color: #6b6b6b; }
 .dg-weather { display: flex; list-style: none; margin: 0; padding: 0; overflow-x: auto; flex: 1 1 auto; min-width: 0; }
 .dg-weather li { display: flex; flex-direction: column; align-items: center; min-width: 46px; font-size: 10px; color: var(--ink); padding: 0 2px; }
 .dg-weather li.sep { border-left: 1px solid var(--line); margin-left: 4px; padding-left: 6px; }

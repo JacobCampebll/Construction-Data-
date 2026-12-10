@@ -20,6 +20,8 @@ import { n2, sum } from './reports/kit.jsx';
 import { useForemen } from './reports/panel.jsx';
 import { Spinner } from '../components/hj/Feedback.jsx';
 import DigestEntry from './digest/DigestEntry.jsx';
+import { jobLocations } from './safety/InspectionDetail.jsx';
+import { loadWeather, fillSlots, stripDays } from '../lib/weather.js';
 import CostCodeOptions from './digest/CostCodeOptions.jsx';
 import DiaryModal from './digest/DiaryModal.jsx';
 import { loadDigestExtras, emptyExtras } from './digest/data.js';
@@ -62,20 +64,54 @@ function Selector({ icon, value, change, children, label, onClick }) {
   );
 }
 
-// The hourly weather strip. TACCon has no weather service, so every slot is a gray "?".
-function WeatherStrip({ date }) {
-  const slots = weatherSlots(date);
+/*
+ * The hourly weather strip. Readings come from Open-Meteo for the job's saved location;
+ * slots with no reading (no coordinates, service down, all-jobs view) show the gray "?".
+ */
+function WeatherStrip({ date, days }) {
+  const slots = fillSlots(weatherSlots(date), days);
+  const any = slots.some((s) => s.temp != null || s.icon !== 'cloudq');
   return (
-    <ol className="dg-weather" aria-label="Hourly weather (no weather data)">
-      {slots.map((s, i) => (
-        <li key={s.key} className={`${s.faded ? 'faded' : ''} ${i > 0 && slots[i - 1].group !== s.group ? 'sep' : ''}`.trim()}>
-          <span className="dg-w-hour">{s.label}</span>
-          <Icon name="cloudq" size={20} className="dg-w-icon" title="No weather data" />
-          <span className="dg-w-temp">{s.temp == null ? '' : `${s.temp}°`}</span>
-        </li>
-      ))}
-    </ol>
+    <div className="dg-weather-wrap">
+      <ol className="dg-weather" aria-label={any ? 'Hourly weather' : 'Hourly weather (no weather data)'}>
+        {slots.map((s, i) => (
+          <li key={s.key} title={s.title} className={`${s.faded ? 'faded' : ''} ${i > 0 && slots[i - 1].group !== s.group ? 'sep' : ''}`.trim()}>
+            <span className="dg-w-hour">{s.label}</span>
+            <Icon name={s.icon} size={20} className={`dg-w-icon wx-${s.icon}`} title={s.title} />
+            <span className="dg-w-temp">{s.temp == null ? '' : `${s.temp}°`}</span>
+          </li>
+        ))}
+      </ol>
+      {any && <a className="dg-w-credit" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Weather data by Open-Meteo.com</a>}
+    </div>
   );
+}
+
+/*
+ * Hourly weather for the shown days at the job's first saved location (job_location with a
+ * latitude and longitude). Returns { [date]: { [hour]: reading } }; {} until loaded, with no
+ * job, no coordinates or on any failure. Never throws.
+ */
+function useJobWeather(jobNo, dates, now) {
+  const [loc, setLoc] = useState(null);
+  const [wx, setWx] = useState({});
+  useEffect(() => {
+    let live = true;
+    setLoc(null); setWx({});
+    if (!jobNo) return undefined;
+    jobLocations([jobNo]).then((m) => live && setLoc(m[jobNo] || null), () => {});
+    return () => { live = false; };
+  }, [jobNo]);
+  const key = dates.join(',');
+  useEffect(() => {
+    let live = true;
+    if (!loc) return undefined;
+    const need = [...new Set(dates.flatMap(stripDays))];
+    loadWeather(loc.latitude, loc.longitude, need, { today: now })
+      .then((got) => live && setWx((cur) => ({ ...cur, ...got })), () => {});
+    return () => { live = false; };
+  }, [loc, key, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  return wx;
 }
 
 // Everything that happened, day by day (newest first), for one job.
@@ -196,6 +232,8 @@ export default function Digest() {
   // Cards carry the full time_card fields (created_at for the foreman order, foreman_email).
   const merged = useMemo(() => (data ? { ...data, cards: data.cards.map((c) => ({ ...c, ...(extras.full[c.id] || {}), diary: extras.full[c.id] ? extras.full[c.id].diary : c.diary })) } : null), [data, extras]);
   const byDay = useMemo(() => feedByDay(merged || {}), [merged]);
+  const shownDays = feedDays(start, days);
+  const weather = useJobWeather(jobNo, shownDays, now);
   const list = jobs.map((j) => j.job_number).filter((j) => !personJobs || personJobs.includes(j));
   const prevJob = jobNo ? stepJob(list, jobNo, -1) : null;
   const nextJob = jobNo ? stepJob(list, jobNo, 1) : null;
@@ -272,7 +310,7 @@ export default function Digest() {
         <div className="dg-feed">
           {feedDays(start, days).map((d, i) => (
             <FeedDay
-              key={d} date={d} now={now} day={byDay[d]} showJob={!jobNo} extras={extras} cc={cc} isOffice={isOffice}
+              key={d} date={d} now={now} day={byDay[d]} showJob={!jobNo} extras={extras} cc={cc} isOffice={isOffice} weather={weather}
               onEditDiary={(card) => setDiary({ mode: 'edit', card })} onPdf={setPdf}
               note={i === 0 && data.missing.length > 0 ? (
                 <div className="dg-nocard">
@@ -348,7 +386,7 @@ export function PersonPick({ jobs, role, person, onPick }) {
 }
 
 // One day in the feed: the date block and weather strip, then one ribbon per foreman.
-export function FeedDay({ date, now, day, showJob = false, extras = emptyExtras(), cc, isOffice, onEditDiary, onPdf, note = null }) {
+export function FeedDay({ date, now, day, showJob = false, extras = emptyExtras(), cc, isOffice, onEditDiary, onPdf, note = null, weather = {} }) {
   const b = dayBlock(date, now);
   const groups = groupByForeman(day?.cards || [], { byJob: showJob });
   return (
@@ -359,7 +397,7 @@ export function FeedDay({ date, now, day, showJob = false, extras = emptyExtras(
           <span className="dg-date-d">{b.day}</span>
           <span className="dg-date-l">{b.label}</span>
         </div>
-        <WeatherStrip date={date} />
+        <WeatherStrip date={date} days={weather} />
       </div>
       {note}
       {groups.length === 0 ? <p className="dg-empty">No entries found.</p> : (
