@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import Icon from './Icon.jsx';
-import Breadcrumb from './Breadcrumb.jsx';
+import Breadcrumb, { CrumbTailContext } from './Breadcrumb.jsx';
 import { AllenLogo } from '../ui.jsx';
-import { buildNav, locate, mobileLinks, matchScore } from '../../lib/nav.js';
+import { buildNav, buildSafetyNav, locate, locateSafety, mobileLinks, safetyMobileLinks, matchScore } from '../../lib/nav.js';
 import { initials } from '../../lib/people.js';
 import { APP_NAME, HEADER_WORD } from '../../lib/brand.js';
 import { useHideTestData } from '../../lib/testData.js';
@@ -29,7 +29,7 @@ function usePopover() {
 // HeavyJob's module tabs. Safety has its own tab; everything else is Manager.
 export const MODULES = [
   { key: 'manager', label: 'Manager', to: '/' },
-  { key: 'safety', label: 'Safety', to: '/safety' },
+  { key: 'safety', label: 'Safety', to: '/safety/dashboard' },
 ];
 export const moduleOf = (pathname) => (pathname === '/safety' || pathname.startsWith('/safety/') ? 'safety' : 'manager');
 
@@ -190,9 +190,9 @@ export function Sidebar({ tree, where, collapsed, onToggleCollapsed }) {
 }
 
 // Phone: one-tap tab strip under the top bar, as before.
-export function MobileNav({ tree, where }) {
+export function MobileNav({ tree, where, links: given }) {
   const loc = useLocation();
-  const links = mobileLinks(tree);
+  const links = given || mobileLinks(tree);
   const ref = useRef();
   useEffect(() => {
     const el = ref.current?.querySelector('a.active');
@@ -201,7 +201,8 @@ export function MobileNav({ tree, where }) {
   return (
     <nav className="hj-mobilenav" aria-label="Main" ref={ref}>
       {links.map((l) => {
-        const on = where.activeKey === l.key || where.openKeys[0] === l.key || (!where.activeKey && matchScore(l, loc.pathname, loc.search) > 0);
+        const on = where.activeKey === l.key || where.openKeys[0] === l.key || (!where.activeKey && matchScore(l, loc.pathname, loc.search) > 0)
+          || (l.also?.includes(loc.pathname) ?? false);
         return <Link key={l.key} to={l.to} className={on ? 'active' : ''} aria-current={on ? 'page' : undefined}>{l.label}</Link>;
       })}
     </nav>
@@ -215,27 +216,41 @@ function lastCardScope(isOffice) {
   try { return sessionStorage.getItem('hj.cards.scope') || 'all'; } catch { return 'all'; }
 }
 
-export default function AppShell({ profile, isOffice, isAdmin, onSignOut, children }) {
+// The Safety module shows only its own menu (HCSS Safety order).
+// isSafety: the user has the safety capability (Setup › Inspection Forms).
+export default function AppShell({ profile, isOffice, isAdmin, isSafety = false, onSignOut, children }) {
   const loc = useLocation();
-  const tree = useMemo(() => buildNav({ isOffice, isAdmin }), [isOffice, isAdmin]);
+  const safety = moduleOf(loc.pathname) === 'safety';
+  const [tail, setTail] = useState(null);
+  const tree = useMemo(
+    () => (safety ? buildSafetyNav({ isOffice, isAdmin, isSafety }) : buildNav({ isOffice, isAdmin })),
+    [safety, isOffice, isAdmin, isSafety],
+  );
   // The Time Cards workspace remembers which list (All Cards / My Cards) a card was opened from.
-  const where = useMemo(() => locate(tree, loc.pathname, loc.search, { cardScope: lastCardScope(isOffice) }), [tree, loc.pathname, loc.search, isOffice]);
+  const where = useMemo(() => (safety
+    ? locateSafety(tree, loc.pathname, loc.search, tail)
+    : locate(tree, loc.pathname, loc.search, { cardScope: lastCardScope(isOffice) })), [tree, loc.pathname, loc.search, isOffice, safety, tail]);
+  const links = useMemo(() => (safety ? safetyMobileLinks(tree) : undefined), [safety, tree]);
+  // The phone-first quick observation page has no side menu.
+  const bare = loc.pathname === '/safety/observe';
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { return false; }
   });
   const setColl = (v) => { setCollapsed(v); try { localStorage.setItem(COLLAPSE_KEY, v ? '1' : '0'); } catch { /* private mode */ } };
 
   return (
-    <div className={`hj-app ${collapsed ? 'nav-collapsed' : ''}`}>
-      <div className="hj-chrome">
-        <TopBar profile={profile} onSignOut={onSignOut} />
-        <MobileNav tree={tree} where={where} />
+    <CrumbTailContext.Provider value={setTail}>
+      <div className={`hj-app ${collapsed ? 'nav-collapsed' : ''}${bare ? ' hj-bare' : ''}${safety ? ' hj-safety' : ''}`}>
+        <div className="hj-chrome">
+          <TopBar profile={profile} onSignOut={onSignOut} />
+          {!bare && <MobileNav tree={tree} where={where} links={links} />}
+        </div>
+        {!bare && <Sidebar key={safety ? 'safety' : 'manager'} tree={tree} where={where} collapsed={collapsed} onToggleCollapsed={setColl} />}
+        <div className="hj-body">
+          <Breadcrumb trail={where.trail} icon={where.icon} />
+          <main className="hj-main">{children}</main>
+        </div>
       </div>
-      <Sidebar tree={tree} where={where} collapsed={collapsed} onToggleCollapsed={setColl} />
-      <div className="hj-body">
-        <Breadcrumb trail={where.trail} icon={where.icon} />
-        <main className="hj-main">{children}</main>
-      </div>
-    </div>
+    </CrumbTailContext.Provider>
   );
 }

@@ -42,17 +42,6 @@ export function buildNav({ isOffice = false, isAdmin = false } = {}) {
     },
     { key: 'quantities', label: 'Quantities', icon: 'calculator', to: '/quantities', role: 'office' },
     {
-      key: 'safety', label: 'Safety', icon: 'cone', role: 'all', children: [
-        { key: 'safety-observations', label: 'Observations', to: '/safety/observations', role: 'all' },
-        { key: 'safety-meetings', label: 'Toolbox Talks', to: '/safety/meetings', role: 'all' },
-        { key: 'safety-incidents', label: 'Incidents', to: '/safety/incidents', role: 'all' },
-        { key: 'safety-forms', label: 'Forms', to: '/safety/forms', role: 'all' },
-        { key: 'safety-certs', label: 'Certifications', to: '/safety/certs', role: 'all' },
-        { key: 'safety-sds', label: 'SDS Library', to: '/safety/sds', role: 'all' },
-        { key: 'safety-bonus', label: 'Safety Bonus', to: '/safety/bonus', role: 'office' },
-      ],
-    },
-    {
       key: 'tools', label: 'Tools', icon: 'wrench', role: 'all', children: [
         { key: 'files', label: 'Photos & Docs', to: '/files', role: 'all' },
         {
@@ -117,7 +106,12 @@ const EXTRA = [
   { test: (p) => p === '/schedule-jobs', trail: ['Setup', 'Schedule Jobs'], active: () => 's-schedule-jobs' },
   { test: (p) => p === '/reports' || p === '/reports/', trail: ['Reports'], active: () => null },
   { test: (p) => p === '/setup' || p === '/setup/', trail: ['Setup'], active: () => null },
-  { test: (p) => p === '/safety' || p === '/safety/', trail: ['Safety', 'Observations'], active: () => 'safety-observations' },
+  // Safety module (its own tree, see buildSafetyNav).
+  { test: (p) => p === '/safety' || p === '/safety/', trail: ['Dashboard'], active: () => 'sf-dashboard' },
+  { test: (p) => /^\/safety\/inspections\/[^/]+$/.test(p), trail: ['Inspections', 'Inspection'], active: () => 'sf-inspections' },
+  { test: (p) => /^\/safety\/meetings\/[^/]+$/.test(p), trail: ['Meetings', 'Meeting'], active: () => 'sf-meetings' },
+  { test: (p) => p === '/safety/forms', trail: ['Inspections'], active: () => 'sf-inspections' },
+  { test: (p) => p === '/safety/observe', trail: ['Observations', 'Quick Observation'], active: () => 'sf-observations' },
 ];
 
 const hasKey = (nodes, key) => nodes.some((n) => n.key === key || (n.children && hasKey(n.children, key)));
@@ -168,7 +162,7 @@ export function locate(tree, pathname, search = '', opts = {}) {
 
 // Flat links for the phone tab strip: plain items and first-level children,
 // with deep trees (Reports, Setup) collapsed to one link each.
-const GROUP_LINK = { reports: '/reports', setup: '/setup', safety: '/safety' };
+const GROUP_LINK = { reports: '/reports', setup: '/setup', safety: '/safety/dashboard' };
 export function mobileLinks(tree) {
   return tree.flatMap((n) => {
     if (!n.children) return [n];
@@ -177,5 +171,70 @@ export function mobileLinks(tree) {
     // a flat group (Allen Tools) lists its own pages.
     const link = (c) => (c.children ? { key: c.key, label: c.label, to: c.children[0].to } : c);
     return n.children.flatMap((c) => (c.flat ? c.children.map(link) : [link(c)]));
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Safety module: its own left menu, in HCSS Safety order, plus the Allen-only pages.
+// ---------------------------------------------------------------------------
+export const SAFETY_ROOT = 'Safety';
+
+export function buildSafetyNav({ isOffice = false, isAdmin = false, isSafety = false } = {}) {
+  const allow = (role) => role === 'all' || (role === 'office' && isOffice) || (role === 'admin' && isAdmin)
+    || (role === 'forms' && (isOffice || isSafety));
+  const tree = [
+    { key: 'sf-dashboard', label: 'Dashboard', icon: 'gauge', to: '/safety/dashboard', role: 'all' },
+    { key: 'sf-outstanding', label: 'Outstanding Items', icon: 'bell', to: '/safety/outstanding', role: 'all' },
+    { key: 'sf-meetings', label: 'Meetings', icon: 'users', to: '/safety/meetings', role: 'all' },
+    { key: 'sf-inspections', label: 'Inspections', icon: 'clipboard', to: '/safety/inspections', role: 'all' },
+    { key: 'sf-incidents', label: 'Incidents', icon: 'cone', to: '/safety/incidents', role: 'all' },
+    { key: 'sf-observations', label: 'Observations', icon: 'eye', to: '/safety/observations', role: 'all' },
+    { key: 'sf-observations-link', label: 'Observations Web Link', icon: 'scan', to: '/safety/observations-link', role: 'all' },
+    { key: 'sf-schedule', label: 'Schedule', icon: 'calendar', to: '/safety/schedule', role: 'all' },
+    {
+      key: 'sf-reports', label: 'Reports', icon: 'chart', role: 'all', children: [
+        { key: 'sf-r-employee-metrics', label: 'Employee Metrics', to: '/safety/reports/employee-metrics', role: 'all' },
+        { key: 'sf-r-analytics', label: 'Analytics', to: '/safety/reports/analytics', role: 'all' },
+        { key: 'sf-r-meeting-details', label: 'Meeting Details', to: '/safety/reports/meeting-details', role: 'all' },
+      ],
+    },
+    {
+      key: 'sf-setup', label: 'Setup', icon: 'setup', role: 'all', children: [
+        { key: 'sf-s-alerts', label: 'Alerts', to: '/safety/setup/alerts', role: 'admin' },
+        { key: 'sf-s-forms', label: 'Inspection Forms', to: '/safety/setup/forms', role: 'forms' },
+      ],
+    },
+    {
+      key: 'sf-allen', label: 'Allen Tools', icon: 'wrench', role: 'all', flat: true, children: [
+        { key: 'sf-certs', label: 'Certifications', to: '/safety/certs', role: 'all' },
+        { key: 'sf-sds', label: 'SDS Library', to: '/safety/sds', role: 'all' },
+        { key: 'sf-bonus', label: 'Safety Bonus', to: '/safety/bonus', role: 'office' },
+      ],
+    },
+  ];
+  const prune = (items) => items
+    .filter((n) => allow(n.role))
+    .map((n) => (n.children ? { ...n, children: prune(n.children) } : n))
+    .filter((n) => !n.children || n.children.length);
+  return prune(tree);
+}
+
+// Breadcrumb for the Safety module: "Safety › Meetings", "Safety › Reports › Analytics".
+// tail: an extra last crumb a detail page names (the form's name).
+export function locateSafety(tree, pathname, search = '', tail) {
+  const w = locate(tree, pathname, search);
+  if (!w.trail.length) return w;
+  let trail = [SAFETY_ROOT, ...w.trail];
+  if (tail && /^\/safety\/(inspections|meetings)\/[^/]+$/.test(pathname)) trail = [...trail.slice(0, -1), tail];
+  return { ...w, trail, icon: w.icon || 'cone' };
+}
+
+// Phone strip for the Safety module: first-level pages; Reports and Setup are one link each,
+// Allen Tools lists its own pages.
+export function safetyMobileLinks(tree) {
+  return tree.flatMap((n) => {
+    if (!n.children) return [n];
+    if (n.key === 'sf-allen') return n.children;
+    return [{ key: n.key, label: n.label, to: n.children[0].to, prefix: true, also: n.children.map((c) => c.to) }];
   });
 }

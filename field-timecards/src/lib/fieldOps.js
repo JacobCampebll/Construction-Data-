@@ -67,9 +67,14 @@ export function validateTemplate(t) {
   return errs;
 }
 
+// Keys that start with "_" are reserved for the screen's own notes on a form (follow-ups),
+// never questions.
+export const isReservedKey = (k) => String(k || '').startsWith('_');
+const questions = (fields) => (fields || []).filter((f) => !isReservedKey(f.key));
+
 // Required questions left blank.
 export function missingAnswers(fields, answers = {}) {
-  return (fields || []).filter((f) => f.required).filter((f) => {
+  return questions(fields).filter((f) => f.required).filter((f) => {
     const v = answers[f.key];
     if (f.type === 'check') return v !== true;
     return v == null || String(v).trim() === '';
@@ -77,7 +82,7 @@ export function missingAnswers(fields, answers = {}) {
 }
 
 // "No" answers on yes/no questions: the items that need attention.
-export const flaggedAnswers = (fields, answers = {}) => (fields || []).filter((f) => f.type === 'yesno' && answers[f.key] === 'no').map((f) => f.label);
+export const flaggedAnswers = (fields, answers = {}) => questions(fields).filter((f) => f.type === 'yesno' && answers[f.key] === 'no').map((f) => f.label);
 
 // ---------------------------------------------------------------------------
 // Repair requests and truck orders

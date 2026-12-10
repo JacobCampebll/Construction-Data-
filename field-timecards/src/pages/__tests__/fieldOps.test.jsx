@@ -85,8 +85,10 @@ describe('Truck orders', () => {
 
 describe('Safety forms and bonus', () => {
   it('fills a JSA and will not submit until required answers are in', async () => {
-    at('/safety/forms', '/safety/:tab?', <Safety />);
+    // Old /safety/forms links land on Inspections; "Start a form" opens the JSA.
+    at('/safety/forms', '/safety/*', <Safety />);
     fireEvent.click(await screen.findByRole('button', { name: 'Daily JSA' }));
+    await screen.findByRole('button', { name: 'Submit' });
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
     expect(await screen.findByText('Answer: PPE checked')).toBeTruthy();
     fireEvent.click(screen.getByLabelText('No'));
@@ -96,15 +98,15 @@ describe('Safety forms and bonus', () => {
     expect(payload('safety_form', 'insert')).toMatchObject({ template_id: 'f1', kind: 'jsa', status: 'submitted', answers: { ppe: 'no' } });
   });
 
-  it('hides the safety bonus from foremen and shows it to the office', async () => {
-    at('/safety/observations', '/safety/:tab?', <Safety />);
-    await screen.findByRole('tab', { name: 'Observations' });
-    expect(screen.queryByRole('tab', { name: 'Safety Bonus' })).toBeNull();
+  it('sends a foreman away from the safety bonus page', async () => {
+    at('/safety/bonus', '/safety/*', <Safety />);
+    expect(await screen.findByRole('heading', { name: 'Safety Dashboard' })).toBeTruthy();
+    expect(screen.queryByText('No recordables')).toBeNull();
   });
 
   it('shows bonus records to the office, read-only unless admin', async () => {
     session.isOffice = true;
-    at('/safety/bonus', '/safety/:tab?', <Safety />);
+    at('/safety/bonus', '/safety/*', <Safety />);
     expect(await screen.findByText('No recordables')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Add bonus record' })).toBeNull();
   });

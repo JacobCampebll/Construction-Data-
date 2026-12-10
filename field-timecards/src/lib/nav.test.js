@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildNav, locate, matchScore, mobileLinks } from './nav.js';
+import { buildNav, buildSafetyNav, locate, locateSafety, matchScore, mobileLinks, safetyMobileLinks } from './nav.js';
 import { REPORT_TREE, reportsFor, findReport, legacyReportPath } from './reportList.js';
 import { SETUP_TREE, setupPages, legacySetupPath, setupTitle, findSetup } from './setupList.js';
 
@@ -9,27 +9,26 @@ const node = (tree, label) => tree.find((n) => n.label === label);
 describe('buildNav', () => {
   it('lists the HeavyJob order for admins', () => {
     expect(labels(buildNav({ isOffice: true, isAdmin: true }))).toEqual([
-      'Dashboard', 'Project Controls', 'Daily Digest', 'Time Cards', 'Quantities', 'Safety', 'Tools', 'Reports', 'Setup',
+      'Dashboard', 'Project Controls', 'Daily Digest', 'Time Cards', 'Quantities', 'Tools', 'Reports', 'Setup',
     ]);
   });
 
   it('gives foremen only their pages', () => {
     const tree = buildNav({});
-    expect(labels(tree)).toEqual(['Time Cards', 'Safety', 'Tools', 'Reports']);
+    expect(labels(tree)).toEqual(['Time Cards', 'Tools', 'Reports']);
     // B9: one Time Cards entry with no children, as in HeavyJob.
     expect(tree[0].children).toBeUndefined();
     expect(tree[0].to).toBe('/mine');
-    expect(labels(tree[1].children)).toEqual(['Observations', 'Toolbox Talks', 'Incidents', 'Forms', 'Certifications', 'SDS Library']);
-    expect(labels(tree[2].children)).toEqual(['Photos & Docs', 'Allen Tools']);
-    const allen = node(tree[2].children, 'Allen Tools');
+    expect(labels(tree[1].children)).toEqual(['Photos & Docs', 'Allen Tools']);
+    const allen = node(tree[1].children, 'Allen Tools');
     expect(labels(allen.children)).toEqual(['Diary Notes', 'Live Allen Data', 'Repair Requests', 'Truck Orders', 'Field Links']);
     expect(labels(node(allen.children, 'Live Allen Data').children)).toEqual(['Live ILS', 'Live QC Data', 'Purchase Orders', 'Plant Weather']);
-    const keys = JSON.stringify(tree[3]);
+    const keys = JSON.stringify(tree[2]);
     expect(keys).not.toContain('r-schedule-vs-cards');
     expect(keys).not.toContain('r-costs-by-tag');
     expect(keys).not.toContain('r-job-cost');
     expect(keys).not.toContain('r-tm-report');
-    expect(labels(tree[3].children)).not.toContain('Cost');
+    expect(labels(tree[2].children)).not.toContain('Cost');
   });
 
   it('hides Setup from office users', () => {
@@ -178,5 +177,56 @@ describe('matchScore and mobileLinks', () => {
     const tree = buildNav({ isOffice: true, isAdmin: true });
     expect(locate(tree, '/schedule-jobs').openKeys).toEqual(['setup', 'sg-allen-admin']);
     expect(locate(tree, '/payroll').openKeys).toEqual(['tools', 'allen-tools']);
+  });
+});
+
+describe('Safety module menu (A1, A9, A10)', () => {
+  const admin = buildSafetyNav({ isOffice: true, isAdmin: true });
+
+  it('lists the HCSS Safety order, then the Allen pages', () => {
+    expect(labels(admin)).toEqual([
+      'Dashboard', 'Outstanding Items', 'Meetings', 'Inspections', 'Incidents', 'Observations', 'Observations Web Link',
+      'Schedule', 'Reports', 'Setup', 'Allen Tools',
+    ]);
+    expect(labels(node(admin, 'Reports').children)).toEqual(['Employee Metrics', 'Analytics', 'Meeting Details']);
+    expect(labels(node(admin, 'Setup').children)).toEqual(['Alerts', 'Inspection Forms']);
+    expect(labels(node(admin, 'Allen Tools').children)).toEqual(['Certifications', 'SDS Library', 'Safety Bonus']);
+    expect(admin.map((n) => n.icon)).toEqual(['gauge', 'bell', 'users', 'clipboard', 'cone', 'eye', 'scan', 'calendar', 'chart', 'setup', 'wrench']);
+    expect(node(admin, 'Meetings').to).toBe('/safety/meetings');
+  });
+
+  it('trims Setup and the bonus by role', () => {
+    const foreman = buildSafetyNav({});
+    expect(labels(foreman)).not.toContain('Setup');
+    expect(labels(node(foreman, 'Allen Tools').children)).toEqual(['Certifications', 'SDS Library']);
+    expect(labels(node(buildSafetyNav({ isSafety: true }), 'Setup').children)).toEqual(['Inspection Forms']);
+    expect(labels(node(buildSafetyNav({ isOffice: true }), 'Setup').children)).toEqual(['Inspection Forms']);
+  });
+
+  it('keeps Safety out of the Manager menu', () => {
+    expect(JSON.stringify(buildNav({ isOffice: true, isAdmin: true }))).not.toContain('/safety');
+  });
+
+  it('builds Safety breadcrumbs', () => {
+    expect(locateSafety(admin, '/safety/meetings').trail).toEqual(['Safety', 'Meetings']);
+    expect(locateSafety(admin, '/safety/reports/analytics').trail).toEqual(['Safety', 'Reports', 'Analytics']);
+    expect(locateSafety(admin, '/safety/setup/alerts').trail).toEqual(['Safety', 'Setup', 'Alerts']);
+    expect(locateSafety(admin, '/safety/certs').trail).toEqual(['Safety', 'Certifications']);
+    const detail = locateSafety(admin, '/safety/inspections/abc', '', 'Daily JSA');
+    expect(detail.trail).toEqual(['Safety', 'Inspections', 'Daily JSA']);
+    expect(detail.activeKey).toBe('sf-inspections');
+    expect(locateSafety(admin, '/safety/meetings/m1').activeKey).toBe('sf-meetings');
+    expect(locateSafety(admin, '/safety').trail).toEqual(['Safety', 'Dashboard']);
+  });
+
+  it('gives the phone strip every Safety page', () => {
+    const links = safetyMobileLinks(admin);
+    expect(links.map((l) => l.label)).toEqual([
+      'Dashboard', 'Outstanding Items', 'Meetings', 'Inspections', 'Incidents', 'Observations', 'Observations Web Link',
+      'Schedule', 'Reports', 'Setup', 'Certifications', 'SDS Library', 'Safety Bonus',
+    ]);
+    expect(links.find((l) => l.label === 'Reports').to).toBe('/safety/reports/employee-metrics');
+    expect(safetyMobileLinks(buildSafetyNav({})).map((l) => l.label)).not.toContain('Setup');
+    expect(mobileLinks(buildNav({})).some((l) => String(l.to).startsWith('/safety'))).toBe(false);
   });
 });

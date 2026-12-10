@@ -25,6 +25,11 @@ export function presetRange(preset, today = todayFn(), weekStart = 1) {
     case 'lastPayWeek': { const s = addDays(weekStartOf(today, weekStart), -7); return { from: s, to: addDays(s, 6) }; }
     case 'thisMonth': return { from: monthStart(today), to: monthEnd(today) };
     case 'lastMonth': { const prev = addDays(monthStart(today), -1); return { from: monthStart(prev), to: monthEnd(prev) }; }
+    case 'last60': return { from: addDays(today, -59), to: today };
+    case 'last90': return { from: addDays(today, -89), to: today };
+    case 'thisYear': return { from: `${today.slice(0, 4)}-01-01`, to: today };
+    // No limit: both ends blank.
+    case 'all': return { from: '', to: '' };
     default: return null;
   }
 }
@@ -51,17 +56,26 @@ export const RADIO_ACTIVE_TAGS_CUSTOM = [['active', 'Active'], ['tags', 'By Job 
  * canApply(draft): false disables Apply (e.g. a required job is missing).
  * inline: render in place (no handle, not fixed), e.g. inside the Time Cards side panel,
  *   whose own title bar stays on top. Only the `backLabel` link closes it (onClose).
+ * header: show a green title bar with a white × (HCSS Safety drawer).
+ * tabs: [[key, label]] under the header; tab + onTab pick one.
+ * live: every change applies at once (no Apply button), as on HCSS Outstanding Items.
+ * onClear: adds a Clear button at the bottom; it returns the cleared value.
  */
 export default function FilterPanel({
   sections = [], value = {}, onApply, open: openProp, onOpenChange, defaultOpen = false,
   title = 'Filters', variant = 'default', weekStart = 1, today, inline = false, onClose, backLabel, canApply,
+  header = false, tabs, tab, onTab, live = false, onClear,
 }) {
   const [openState, setOpenState] = useState(defaultOpen || inline);
   const open = openProp ?? openState;
   const setOpen = (v) => { if (openProp == null) setOpenState(v); onOpenChange?.(v); };
   const [draft, setDraft] = useState(value);
-  useEffect(() => { if (open) setDraft(value); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
-  const setField = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
+  useEffect(() => { if (open || live) setDraft(value); }, [open, live ? value : null]); // eslint-disable-line react-hooks/exhaustive-deps
+  const setField = (k, v) => {
+    const next = { ...draft, [k]: v };
+    setDraft(next);
+    if (live) onApply?.(next);
+  };
 
   const applyOk = canApply ? canApply(draft) : true;
   function apply() {
@@ -77,8 +91,20 @@ export default function FilterPanel({
         <button type="button" className="hj-link-btn hj-filter-back" onClick={close}><Icon name="back" size={12} />{backLabel}</button>
       )}
       {/* No title bar here: inline, the host panel's title bar ("Time Cards") stays on top. */}
-      {!inline && (
+      {!inline && header && (
+        <div className="hj-filter-head"><span>{title}</span>
+          <button type="button" className="hj-filter-close" aria-label="Close" onClick={close}><Icon name="close" size={13} /></button>
+        </div>
+      )}
+      {!inline && !header && (
         <button type="button" className="hj-filter-x" aria-label="Close" onClick={close}><Icon name="close" size={13} /></button>
+      )}
+      {tabs && (
+        <div className="hj-filter-tabs" role="group" aria-label={`${title} view`}>
+          {tabs.map(([k, l]) => (
+            <button key={k} type="button" aria-pressed={tab === k} className={tab === k ? 'on' : ''} onClick={() => onTab?.(k)}>{l}</button>
+          ))}
+        </div>
       )}
       <div className="hj-filter-body">
         {sections.map((s) => (
@@ -91,7 +117,10 @@ export default function FilterPanel({
         ))}
       </div>
       <div className="hj-filter-foot">
-        <button type="button" className="btn hj-btn run hj-apply" onClick={apply} disabled={!applyOk}><Icon name="check" size={13} /> Apply</button>
+        {onClear && (
+          <button type="button" className="btn hj-btn run" onClick={() => { const v = onClear(); if (v) setDraft(v); }}><Icon name="refresh" size={13} /> Clear</button>
+        )}
+        {!live && <button type="button" className="btn hj-btn run hj-apply" onClick={apply} disabled={!applyOk}><Icon name="check" size={13} /> Apply</button>}
       </div>
     </>
   );
@@ -109,7 +138,7 @@ export default function FilterPanel({
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        <Icon name="funnel" size={16} />
+        <Icon name={open && header ? 'minus' : 'funnel'} size={16} />
       </button>
       <aside className={`hj-filter-panel ${variant === 'report' ? 'report' : ''} ${open ? 'is-open' : ''}`} aria-label={title} aria-hidden={!open}>
         {body}

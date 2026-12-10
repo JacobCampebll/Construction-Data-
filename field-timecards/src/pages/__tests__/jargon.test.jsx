@@ -33,6 +33,8 @@ const { Jobs } = await import('../Admin.jsx');
 const { default: Dashboard } = await import('../Dashboard.jsx');
 const { describe: describeAudit, changes, tableLabel, humanize } = await import('../../lib/audit.js');
 const { actorName, personName } = await import('../../lib/people.js');
+const { default: Safety } = await import('../Safety.jsx');
+const { Routes, Route } = await import('react-router-dom');
 
 const JARGON = [/\b[a-z0-9]+_[a-z0-9_]+\b/, /public\./, /postgres/, /\benv\b/i, /\.md\b/, /fabric_job/];
 // Visible text only: option values and hidden attributes don't count, option labels do.
@@ -87,6 +89,27 @@ describe('plain words for people (P0-07)', () => {
     expect(panel.textContent).not.toContain('Test Foreman');
     await waitFor(() => expectClean(panel));
     expect(panel.textContent).not.toMatch(/@/);
+  });
+});
+
+describe('Safety pages say no table, column or setting names, and nothing about AI', () => {
+  it('Outstanding Items, Inspections, Dashboard, Meetings, Incidents, Observations', async () => {
+    data.safety_form_template = [{ id: 't1', kind: 'safety', name: 'Shop Inspection', active: true, version: 1, fields: [{ key: 'fire_ext', label: 'Fire extinguisher charged', type: 'yesno' }] }];
+    data.safety_form = [{
+      id: 'f1', template_id: 't1', kind: 'safety', status: 'submitted', work_date: '2026-12-09', submitted_by: 'sam@x.com', submitted_at: '2026-12-09T12:00:00Z',
+      answers: { fire_ext: 'no', _followups: { fire_ext: { status: 'In Progress', assignees: [{ name: 'Tom Reed' }], comments: [{ by: 'o@x.com', at: '2026-12-09T13:00:00Z', text: 'Ordered' }], updated_at: '2026-12-09T13:00:00Z' } } },
+    }];
+    data.pre_trip_inspection = [{ id: 'p1', equipment_id: 'q1', work_date: '2026-12-09', inspector: 'tom@x.com', items: { air_brakes: 'defect' }, defects_found: true }];
+    for (const path of ['/safety/outstanding', '/safety/inspections', '/safety/inspections/f1', '/safety/dashboard', '/safety/meetings', '/safety/incidents', '/safety/observations', '/safety/certs']) {
+      const { container, unmount } = render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/safety/*" element={<Safety />} /></Routes></MemoryRouter>);
+      await screen.findByRole('heading', { level: 1 });
+      await waitFor(() => expect(container.querySelector('.hj-spinner, .spinner')).toBeNull());
+      if (path === '/safety/outstanding') await screen.findByText('In Progress');
+      const text = visible(container);
+      for (const re of [...JARGON, /_followups/, /safety_form/, /\bsetting\b/]) expect(text).not.toMatch(re);
+      expect(text).not.toMatch(/\bAI\b/);
+      unmount();
+    }
   });
 });
 

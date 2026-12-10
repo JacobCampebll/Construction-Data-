@@ -70,4 +70,26 @@ describe('AppShell', () => {
     expect(tools.getAttribute('aria-expanded')).toBe('true');
     expect(sidebar.textContent).toContain('Photos & Docs');
   });
+
+  it('shows only the Safety menu in the Safety module, with a Safety breadcrumb (A1, A10)', () => {
+    shell('/safety/meetings');
+    const sidebar = document.querySelector('.hj-sidebar');
+    const top = [...sidebar.querySelectorAll('.depth-0 > li > .hj-nav-item')].map((n) => n.textContent);
+    expect(top).toEqual(['Dashboard', 'Outstanding Items', 'Meetings', 'Inspections', 'Incidents', 'Observations', 'Observations Web Link', 'Schedule', 'Reports', 'Setup', 'Allen Tools']);
+    expect(sidebar.textContent).not.toContain('Time Cards');
+    expect(sidebar.querySelector('.is-active').textContent).toBe('Meetings');
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).textContent).toBe('SafetyMeetings');
+    expect(document.querySelector('.hj-modules a.on').textContent).toBe('Safety');
+  });
+
+  it('drops Safety from the Manager menu', () => {
+    shell('/cards');
+    expect(document.querySelector('.hj-sidebar').textContent).not.toContain('Safety');
+  });
+
+  it('hides the side menu on the phone-first quick observation page', () => {
+    shell('/safety/observe');
+    expect(document.querySelector('.hj-sidebar')).toBeNull();
+  });
 });
+

@@ -401,3 +401,10 @@ tr.hj-grouped td:first-child { padding-left: 1.2rem; }
 .hj-pop-checks { border: 0; margin: 0; padding: .4rem .6rem; display: flex; flex-direction: column; gap: .2rem; min-width: 14rem; max-height: 18rem; overflow: auto; }
 .hj-pop-checks .check { display: flex; align-items: center; gap: .4rem; min-height: var(--tap); }
 .hj-grid-search { font: inherit; font-size: var(--fs-grid); padding: .25rem .5rem; border: 1px solid var(--line); border-radius: 3px; min-width: 14rem; }
+
+/* Active menu item: small orange notch on the menu's right edge (HCSS). */
+.hj-nav-item { position: relative; }
+.hj-nav-item.is-active::after {
+  content: ''; position: absolute; right: 0; top: 50%; transform: translateY(-50%);
+  border-style: solid; border-width: 6px 6px 6px 0; border-color: transparent var(--accent) transparent transparent;
+}

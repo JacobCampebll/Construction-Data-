@@ -13,6 +13,12 @@ import { useHideTestData, withoutTest } from '../../lib/testData.js';
  *   band    -> grouped header label; neighbours with the same band share one cell
  *   total   -> 'sum' or (rows) => value, shown when totals are on (fmt(total) formats it)
  * paging: false | { pageSize, sizes } adds DataTables-style length select, search and pager.
+ *   paging.always shows them on short lists too; paging.hcss uses HCSS Safety's words
+ *   ("Display [25] records", "Search:", « 1 »).
+ * selectable: a first checkbox column. selected (ids) + onSelect(ids) control it; the
+ *   header box selects only the rows on the visible page.
+ * groupBy: a column key; rows are grouped under "<value> (N)" header rows (no group bar).
+ * onShown(rows): called with the filtered, sorted rows whenever they change.
  */
 
 export const cellValue = (col, row) => (col.get ? col.get(row) : row?.[col.key]);
@@ -111,6 +117,7 @@ export default function DataGrid({
   totals = false, totalsToggle = false, exportName, exportLabel = 'Export to Excel',
   paging = false, emptyText = 'Nothing to display', toolbar, toolbarRight, hideToolbar = false,
   initialSort, className = '', chooserLabel = 'Show/Hide Columns', keepTest = false, toolbarEnd, hiddenKeys, onHiddenKeys, rightTools = false, rowGroups = false,
+  selectable = false, selected: selectedProp, onSelect, groupBy, onShown, isSelectable,
 }) {
   const [hideTest] = useHideTestData();
   const allRows = rows;
@@ -130,6 +137,9 @@ export default function DataGrid({
   const [chooser, setChooser] = useState(false);
   const [size, setSize] = useState(paging ? paging.pageSize || 10 : 0);
   const [page, setPage] = useState(1);
+  const [selState, setSelState] = useState([]);
+  const selected = selectedProp || selState;
+  const setSelected = (ids) => { if (!selectedProp) setSelState(ids); onSelect?.(ids); };
   const chooserRef = useRef();
 
   useEffect(() => {
@@ -149,7 +159,8 @@ export default function DataGrid({
   // only appear once a list reaches PAGING_MIN rows.
   const [groupKeys, setGroupKeys] = useState([]);
   const [dragOver, setDragOver] = useState(false);
-  const groups = rowGroups ? groupRows(shown, columns, groupKeys) : null;
+  const groups = groupBy ? groupRows(shown, columns, [groupBy]) : rowGroups ? groupRows(shown, columns, groupKeys) : null;
+  useEffect(() => { onShown?.(shown); }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
   const addGroup = (k) => k && setGroupKeys((g) => (g.includes(k) ? g : [...g, k]));
   // Grouped grids show every row, so groups are never split across pages.
   const usePaging = !groups && Boolean(paging) && (paging.always || rows.length >= PAGING_MIN);
@@ -159,7 +170,19 @@ export default function DataGrid({
   const bands = bandsOf(visible);
   const keyOf = (r, i) => (typeof rowKey === 'function' ? rowKey(r, i) : r?.[rowKey] ?? i);
   const anyFilter = Object.values(filters).some((v) => v && String(v).trim()) || search.trim();
-  const lead = onDetails ? 1 : 0;
+  const lead = (onDetails ? 1 : 0) + (selectable ? 1 : 0);
+  const canPick = (r) => !isSelectable || isSelectable(r);
+  const selSet = new Set(selected);
+  const pageIds = (groups ? shown : body).filter(canPick).map((r, i) => keyOf(r, i));
+  const allOn = pageIds.length > 0 && pageIds.every((id) => selSet.has(id));
+  const toggleAll = () => setSelected(allOn ? selected.filter((id) => !pageIds.includes(id)) : [...new Set([...selected, ...pageIds])]);
+  const toggleOne = (id) => setSelected(selSet.has(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+  const selCell = (r, i) => (selectable ? (
+    <td className="hj-select-col">
+      <input type="checkbox" aria-label="Select row" checked={selSet.has(keyOf(r, i))} disabled={!canPick(r)} onChange={() => toggleOne(keyOf(r, i))} />
+    </td>
+  ) : null);
+  const hc = paging?.hcss;
 
   function clickSort(col) {
     if (col.sortable === false) return;
@@ -245,13 +268,13 @@ export default function DataGrid({
 
       {usePaging && (
         <div className="hj-dt-top">
-          <label className="hj-dt-length">Show
+          <label className="hj-dt-length">{hc ? 'Display' : 'Show'}
             <select value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label="Rows per page">
               {(paging.sizes || [10, 25, 50, 100]).map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
-            entries
+            {hc ? 'records' : 'entries'}
           </label>
-          <label className="hj-dt-search">Search
+          <label className="hj-dt-search">{hc ? 'Search:' : 'Search'}
             <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search" />
           </label>
         </div>
@@ -264,12 +287,15 @@ export default function DataGrid({
           <thead>
             {bands && (
               <tr className="hj-band-row">
-                {lead > 0 && <th />}
+                {lead > 0 && <th colSpan={lead} />}
                 {bands.map((b, i) => <th key={i} colSpan={b.span} className={b.band ? 'hj-band' : ''}>{b.band}</th>)}
               </tr>
             )}
             <tr>
-              {lead > 0 && <th className="hj-details-col" aria-label={detailsLabel} />}
+              {selectable && (
+                <th className="hj-select-col"><input type="checkbox" aria-label="Select all rows on this page" checked={allOn} onChange={toggleAll} /></th>
+              )}
+              {onDetails && <th className="hj-details-col" aria-label={detailsLabel} />}
               {visible.map((c) => {
                 const dir = sort?.key === c.key ? sort.dir : null;
                 return (
@@ -296,7 +322,7 @@ export default function DataGrid({
             </tr>
             {filterRow && (
               <tr className="hj-filter-row">
-                {lead > 0 && <th />}
+                {lead > 0 && <th colSpan={lead} />}
                 {visible.map((c) => (
                   <th key={c.key}>
                     {c.filterable === false ? null : (
@@ -318,7 +344,7 @@ export default function DataGrid({
           <tbody>
             {!loading && groups && groups.map((g) => [
               <tr key={`g:${g.key}`} className="hj-group-row">
-                {lead > 0 && <td />}
+                {lead > 0 && <td colSpan={lead} />}
                 {visible.map((c, ci) => (
                   <td key={c.key} className={c.num ? 'num' : ''}>
                     {ci === 0 ? <b>{g.values.join(' › ') || '(blank)'} <span className="muted">({g.rows.length})</span></b>
@@ -328,14 +354,16 @@ export default function DataGrid({
               </tr>,
               ...g.rows.map((r, i) => (
                 <tr key={`${g.key}:${keyOf(r, i)}`} className={`hj-grouped ${rowClassName ? rowClassName(r) || '' : ''}`}>
-                  {lead > 0 && <td className="hj-details-col"><button type="button" className="hj-details-btn" title={detailsLabel} aria-label={detailsLabel} onClick={() => onDetails(r)}><Icon name="search" size={13} /></button></td>}
+                  {selCell(r, i)}
+                  {onDetails && <td className="hj-details-col"><button type="button" className="hj-details-btn" title={detailsLabel} aria-label={detailsLabel} onClick={() => onDetails(r)}><Icon name="search" size={13} /></button></td>}
                   {visible.map((c) => <td key={c.key} className={c.num ? 'num' : ''}>{c.render ? c.render(r) : text(cellValue(c, r))}</td>)}
                 </tr>
               )),
             ])}
             {!loading && !groups && body.map((r, i) => (
               <tr key={keyOf(r, i)} className={rowClassName ? rowClassName(r) || '' : ''}>
-                {lead > 0 && (
+                {selCell(r, i)}
+                {onDetails && (
                   <td className="hj-details-col">
                     <button type="button" className="hj-details-btn" title={detailsLabel} aria-label={detailsLabel} onClick={() => onDetails(r)}>
                       <Icon name="search" size={13} />
@@ -351,7 +379,7 @@ export default function DataGrid({
           {sums && !loading && shown.length > 0 && (
             <tfoot>
               <tr className="hj-totals">
-                {lead > 0 && <td />}
+                {lead > 0 && <td colSpan={lead} />}
                 {visible.map((c, i) => (
                   <td key={c.key} className={c.num ? 'num' : ''}>{c.key in sums ? (c.fmt ? c.fmt(sums[c.key]) : fmtTotal(sums[c.key])) : i === 0 ? 'Totals' : ''}</td>
                 ))}
@@ -370,11 +398,11 @@ export default function DataGrid({
             {shown.length !== rows.length ? ` (filtered from ${rows.length} total entries)` : ''}
           </span>
           <div className="hj-pager" role="navigation" aria-label="Pages">
-            <button type="button" disabled={pg.page <= 1} onClick={() => setPage(pg.page - 1)}>Previous</button>
+            <button type="button" disabled={pg.page <= 1} onClick={() => setPage(pg.page - 1)} aria-label={hc ? 'Previous' : undefined}>{hc ? '«' : 'Previous'}</button>
             {pageList(pg.page, pg.pages).map((n, i) => (n === '…'
               ? <span key={`e${i}`} className="hj-pager-gap">…</span>
               : <button key={n} type="button" className={n === pg.page ? 'on' : ''} aria-current={n === pg.page ? 'page' : undefined} onClick={() => setPage(n)}>{n}</button>))}
-            <button type="button" disabled={pg.page >= pg.pages} onClick={() => setPage(pg.page + 1)}>Next</button>
+            <button type="button" disabled={pg.page >= pg.pages} onClick={() => setPage(pg.page + 1)} aria-label={hc ? 'Next' : undefined}>{hc ? '»' : 'Next'}</button>
           </div>
         </div>
       )}
