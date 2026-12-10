@@ -27,6 +27,8 @@ describe('JobPicker', () => {
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['229900 KY 9 Widening']);
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ job_number: '229900' }));
+    fireEvent.change(box, { target: { value: '99' } });
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['229900 KY 9 Widening']);
     fireEvent.change(box, { target: { value: 'zzz' } });
     expect(screen.getByText(/No Monday Morning Report job matches/)).toBeTruthy();
   });
