@@ -108,7 +108,7 @@ describe('Live Allen data (read only)', () => {
   it('Plant Weather reports a refused table as no access', async () => {
     show('/live/weather', <LiveData />, '/live/:tab');
     const wx = await screen.findByRole('region', { name: 'Plant weather (daily)' });
-    expect((await within(wx).findByRole('note')).textContent).toMatch(/Not readable by TacCon users/);
+    expect((await within(wx).findByRole('note')).textContent).toMatch(/Not readable by TACCon users/);
   });
 });
 

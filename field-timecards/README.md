@@ -1,4 +1,4 @@
-# TacCon · The Allen Company Construction
+# TACCon · The Allen Company Construction
 
 Field time cards, daily reports and job data for The Allen Company. (The app folder and Netlify project are still named `field-timecards` / `tacfield`.)
 

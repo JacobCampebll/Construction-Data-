@@ -142,7 +142,7 @@ export function IntegrationsHub() {
   return (
     <section className="ig-hub">
       <p className="small muted">
-        Outside systems for job setup, payroll, safety and equipment. None is connected yet: there are no credentials in TacCon and nothing below shows made-up data.
+        Outside systems for job setup, payroll, safety and equipment. None is connected yet: there are no credentials in TACCon and nothing below shows made-up data.
         Credentials, when issued, go in Netlify environment variables for a server function, never in the browser. Details: <code>field-timecards/docs/integrations.md</code>.
       </p>
       <ErrorNote error={st.error} />

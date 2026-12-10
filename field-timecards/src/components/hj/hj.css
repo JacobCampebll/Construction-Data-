@@ -300,7 +300,7 @@ button.hj-strip-cell:hover { background: var(--grid-row-hover); }
 .hj-tristate-row { display: grid; grid-template-columns: minmax(90px, 1fr) repeat(3, auto); align-items: center; gap: .6rem; }
 .hj-tristate-label { font-size: var(--fs-grid); color: var(--ink); }
 
-/* Brand: TacCon · The Allen Company Construction */
+/* Brand: TACCon · The Allen Company Construction */
 .hj-brand-name { color: var(--ink); font-weight: 700; }
 .hj-brand-full { margin-left: .25rem; }
 .signin-sub { margin: -.4rem 0 1rem; color: var(--muted); }
