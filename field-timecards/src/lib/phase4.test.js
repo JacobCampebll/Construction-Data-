@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { coBucket, coTab, coStatusTotals, CO_LEGEND } from './changeOrders.js';
-import { quantitySeries, quantityDetails, dayRange, isWeekend, shiftRange } from './quantities.js';
+import { quantitySeries, quantityDetails, dayRange, isWeekend, shiftRange, rememberJob, lastJob } from './quantities.js';
 import { feedDays, dayBadge, stepJob, feedByDay, appendDiary, entryMeta } from './digest.js';
 import {
   groupColumns, addFields, addFixed, removeColumn, moveColumn, updateColumn, checkPayrollFormat, withColumns, describeColumn,
@@ -132,5 +132,17 @@ describe('digest entry meta (P0-08)', () => {
     expect(m.map((x) => x.text).join(' · ')).toBe("Crew 6 · 54 labor h · 22 equipment h · 1 'No' sign-off answer · 18 sign-offs missing");
     expect(entryMeta({ signoffs_missing: 1 }).at(-1).text).toBe('1 sign-off missing');
     expect(entryMeta({ photo_count: 2 }).find((x) => x.photos).text).toBe('2 photos');
+  });
+});
+
+describe('last job (P0-09)', () => {
+  it('remembers the last job in the given storage', () => {
+    const m = new Map();
+    const store = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) };
+    expect(lastJob(store)).toBe('');
+    rememberJob('226436', store);
+    expect(lastJob(store)).toBe('226436');
+    rememberJob('', store);
+    expect(lastJob(store)).toBe('226436');
   });
 });

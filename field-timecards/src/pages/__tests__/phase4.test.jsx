@@ -249,13 +249,13 @@ describe('Photos & Docs (E1–E5)', () => {
     expect(firstRow.textContent).toContain('Plans.pdf');
   });
 
-  it('FILE TYPE checkboxes in the filter panel narrow the grid; empty shows No data', async () => {
+  it('FILE TYPE checkboxes in the filter panel narrow the grid; empty says what to do', async () => {
     files.photos = photos; files.docs = docs;
     const { container } = show('/files', <Files />);
     await screen.findByText('Plans.pdf');
     fireEvent.click(screen.getByRole('button', { name: /Change filters/ }));
     const panel = container.querySelector('.hj-filter-panel');
-    expect(within(panel).getByText('Last 7 Days', { selector: 'option' })).toBeTruthy();
+    expect(within(panel).getByText('Last 30 Days', { selector: 'option' }).selected).toBe(true);
     expect(within(panel).getByText('All active jobs')).toBeTruthy();
     expect(within(panel).getByText('Foremen')).toBeTruthy();
     fireEvent.click(within(panel).getByRole('checkbox', { name: 'PDF', hidden: true }));
@@ -268,7 +268,7 @@ describe('Photos & Docs (E1–E5)', () => {
     fireEvent.click(within(panel).getByRole('checkbox', { name: 'Photos', hidden: true }));
     fireEvent.click(within(panel).getByRole('checkbox', { name: 'PDF', hidden: true }));
     fireEvent.click(within(panel).getByRole('button', { name: /Apply/, hidden: true }));
-    expect(await screen.findByText('No data')).toBeTruthy();
+    expect(await screen.findByText('No photos or PDFs in this range. Change filters.')).toBeTruthy();
   });
 });
 
@@ -346,6 +346,15 @@ describe('Quantities (G1–G4)', () => {
     expect(screen.getByRole('combobox', { name: 'Cost codes' }).textContent).toContain('All Cost Codes');
     expect(screen.getByRole('button', { name: 'Apply Filter' }).disabled).toBe(true);
     expect(screen.getByText(/Select a job and Apply Filter/)).toBeTruthy();
+  });
+
+  it('starts on the last job opened and applies it (P0-09)', async () => {
+    localStorage.setItem('hj:last-job', '226436');
+    try {
+      show('/quantities', <Quantities />);
+      await waitFor(() => expect(where()).toContain('job=226436'));
+      expect(screen.queryByText(/Select a job and Apply Filter/)).toBeNull();
+    } finally { localStorage.removeItem('hj:last-job'); }
   });
 
   it('draws one line per budgeted cost code with weekend shading and series toggles', async () => {

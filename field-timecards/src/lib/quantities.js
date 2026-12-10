@@ -133,3 +133,15 @@ export function groupPhases(rows = [], mode = 'none', { prefixLen = 1, tagsByCod
     };
   }).sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
 }
+
+// The last job the user opened (a card or Quantities), so Quantities can start on it.
+const LAST_JOB_KEY = 'hj:last-job';
+const local = () => (typeof localStorage === 'undefined' ? null : localStorage);
+export function rememberJob(jobNumber, storage = local()) {
+  if (!jobNumber || !storage) return;
+  try { storage.setItem(LAST_JOB_KEY, String(jobNumber)); } catch { /* private mode */ }
+}
+export function lastJob(storage = local()) {
+  if (!storage) return '';
+  try { return storage.getItem(LAST_JOB_KEY) || ''; } catch { return ''; }
+}

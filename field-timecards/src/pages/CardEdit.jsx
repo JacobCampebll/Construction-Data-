@@ -6,6 +6,7 @@ import { loadCard } from '../lib/cards.js';
 import { dailyReportPdf, showPdf } from '../lib/pdf.js';
 import { niceTime, addDays, longDateTime } from '../lib/dates.js';
 import { personName, actorName } from '../lib/people.js';
+import { rememberJob } from '../lib/quantities.js';
 import { Modal, ErrorNote, PdfReady } from '../components/ui.jsx';
 import HoursTab from './card/HoursTab.jsx';
 import ProductionTab from './card/ProductionTab.jsx';
@@ -99,7 +100,10 @@ export default function CardEdit() {
     if (full?.card) loadNames(full.card).then(setNames, () => setNames({}));
   }, [nameKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (full?.card.job_number) loadRefs(full.card.job_number).then(setRefs, (e) => setErr(friendly(e)));
+    if (full?.card.job_number) {
+      rememberJob(full.card.job_number);
+      loadRefs(full.card.job_number).then(setRefs, (e) => setErr(friendly(e)));
+    }
   }, [full?.card.job_number]);
 
   if (err && !full) return <div className="page"><ErrorNote error={err} /><Link to="/">Back</Link></div>;

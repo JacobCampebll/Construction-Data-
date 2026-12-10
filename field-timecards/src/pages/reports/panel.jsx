@@ -29,6 +29,22 @@ export function initialReportFilter(search = '', opts = {}, weekStart = 1, today
   };
 }
 
+/*
+ * HeavyJob opens a report's filter panel on the first visit, so the defaults are in view.
+ * firstVisitOpen: true until the report has been opened once in this browser session
+ * (read only, so it is safe in a render); markPanelSeen records the visit.
+ */
+const seenKey = (slug) => `hj:panel-seen:${slug}`;
+const session = () => (typeof sessionStorage === 'undefined' ? null : sessionStorage);
+export function firstVisitOpen(slug, storage = session()) {
+  if (!slug || !storage) return false;
+  try { return !storage.getItem(seenKey(slug)); } catch { return false; }
+}
+export function markPanelSeen(slug, storage = session()) {
+  if (!slug || !storage) return;
+  try { storage.setItem(seenKey(slug), '1'); } catch { /* private mode */ }
+}
+
 export function useReportFilter(opts = {}) {
   const { weekStart } = useSession();
   return useState(() => initialReportFilter(typeof window === 'undefined' ? '' : window.location.search, opts, weekStart ?? 1));
@@ -124,11 +140,12 @@ export function UnitWarning() {
  * sections / value / onApply go to the FilterPanel; children render inside the sheet.
  */
 export function ReportPage({
-  title, sections = [], value, onApply, canApply, defaultOpen = false, open: openProp, onOpenChange,
+  title, sections = [], value, onApply, canApply, defaultOpen = false, firstVisit = '', open: openProp, onOpenChange,
   strip, banner, toolbar, onPrint, children, summary = true, className = '',
 }) {
   const { weekStart } = useSession();
-  const [openState, setOpenState] = useState(defaultOpen);
+  const [openState, setOpenState] = useState(() => firstVisitOpen(firstVisit) || defaultOpen);
+  useEffect(() => { markPanelSeen(firstVisit); }, [firstVisit]);
   const open = openProp ?? openState;
   const setOpen = (v) => { if (openProp == null) setOpenState(v); onOpenChange?.(v); };
   const list = sections.filter(Boolean);

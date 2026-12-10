@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { phaseGroupsByCode } from '../lib/fieldOps.js';
 import { db, must } from '../lib/supabase.js';
@@ -9,7 +9,7 @@ import Icon from '../components/hj/Icon.jsx';
 import { NothingToDisplay, Spinner } from '../components/hj/Feedback.jsx';
 import { fetchAll, n2 } from './reports/kit.jsx';
 import { axisTicks } from './reports/production.jsx';
-import { quantitySeries, quantityDetails, dayRange, isWeekend, shiftRange, groupPhases } from '../lib/quantities.js';
+import { quantitySeries, quantityDetails, dayRange, isWeekend, shiftRange, groupPhases, rememberJob, lastJob } from '../lib/quantities.js';
 
 export const SHOW_OPTIONS = [['percent', 'Quantity Percent Complete'], ['quantity', 'Installed Quantity']];
 const COLORS = ['#1f6fb2', '#e07b00', '#3c9a4c', '#c0392b', '#8e44ad', '#16a085', '#d35400', '#2c3e50', '#b8860b', '#7f8c8d'];
@@ -160,6 +160,21 @@ export default function Quantities() {
   const [hidden, setHidden] = useState(() => new Set());
   const [groupBy, setGroupBy] = useState('none');
   const [prefixLen, setPrefixLen] = useState('1');
+
+  // No job in the link: start on the last job this user opened, or the newest job with cards, and apply it.
+  useEffect(() => {
+    if (jobNo) { rememberJob(jobNo); if (draftJob?.job_number !== jobNo) setDraftJob({ job_number: jobNo, job_name: '' }); return undefined; }
+    let live = true;
+    (async () => {
+      let pick = lastJob();
+      if (!pick) {
+        const { data } = await db.from('time_card').select('job_number').order('work_date', { ascending: false }).limit(1);
+        pick = data?.[0]?.job_number || '';
+      }
+      if (live && pick) setParams({ job: pick }, { replace: true });
+    })().catch(() => {});
+    return () => { live = false; };
+  }, [jobNo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const progress = useLoad(async () => (jobNo ? fetchAll(() => db.from('v_cost_code_progress').select('*').eq('job_number', jobNo).order('code')) : []), [jobNo]);
   const draftCodes = useLoad(async () => (draftJob ? must(await db.from('v_cost_code_progress').select('code,description').eq('job_number', draftJob.job_number).order('code')) : []), [draftJob?.job_number]);

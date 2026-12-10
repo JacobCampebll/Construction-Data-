@@ -61,7 +61,7 @@ export default function Files() {
   const [tick, setTick] = useState(0);
   const foremen = useForemen();
   const [v, setV] = useState(() => ({
-    date: { preset: 'last7', ...presetRange('last7', today(), weekStart ?? 1) },
+    date: { preset: 'last30', ...presetRange('last30', today(), weekStart ?? 1) },
     jobs: jobParam && jobParam !== 'all' ? 'custom' : 'all',
     job: jobParam && jobParam !== 'all' ? { job_number: jobParam, job_name: '' } : null,
     foremen: 'all', foreman: '', types: ['photos', 'pdf'],
@@ -168,7 +168,7 @@ function PhotoGrid({ v, setV, foremen, weekStart, tick }) {
       </p>
       <ErrorNote error={err} />
       <DataGrid
-        columns={columns} rows={rows} rowKey="id" loading={photos === null} emptyText="No data"
+        columns={columns} rows={rows} rowKey="id" loading={photos === null} emptyText="No photos or PDFs in this range. Change filters."
         initialSort={{ key: 'date', dir: 'desc' }} exportName={`photos_docs_${from}_${to}`}
         paging={rows.length > 50 ? { pageSize: 25, sizes: [25, 50, 100] } : false}
       />

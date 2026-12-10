@@ -14,6 +14,13 @@ const data = {
   ],
   v_foremen: [{ foreman_key: 'tom', foreman_name: 'Tom Reed' }],
   tag: [{ id: 'T1', name: 'Paving', applies_to: 'any' }],
+  v_tag_rollup: [
+    { tag_id: 'T1', tag: 'Paving', tagged_by: 'cost_code', card_id: 'C1', card_cost_code_id: 'K1', job_number: '226436', job_name: 'US 60 Resurfacing', work_date: '2026-12-07', code: '572100', description: 'Asphalt surface', unit: 'ton', quantity: 300, labor_hours: 40, equipment_hours: 20 },
+  ],
+  v_tag_cost: [],
+  v_card_summary: [],
+  // Only the "most recent day with cards" lookup finds a card; the report's own query finds none.
+  time_card: (ops) => (ops.some((o) => o[0] === 'select' && o[1] === 'work_date') ? [{ work_date: '2026-12-08' }] : []),
 };
 
 vi.mock('../../../lib/supabase.js', async () => {
@@ -25,7 +32,8 @@ vi.mock('../../../lib/pdf.js', () => ({ dailyReportPdf: vi.fn(), showPdf: vi.fn(
 
 const { default: Reports } = await import('../../Reports.jsx');
 const { VarianceChart, axisTicks, chartLayout } = await import('../production.jsx');
-const { initialReportFilter, summarize, matchesPeople, UnitWarning } = await import('../panel.jsx');
+const { initialReportFilter, summarize, matchesPeople, UnitWarning, firstVisitOpen, markPanelSeen } = await import('../panel.jsx');
+const { noCardsText } = await import('../daily.jsx');
 const { historyFilter } = await import('../history.jsx');
 const { approvedStatuses } = await import('../pages.jsx');
 
@@ -43,7 +51,49 @@ const open = (path) => render(
   </MemoryRouter>,
 );
 
-beforeEach(() => { session.isOffice = true; window.history.replaceState(null, '', '/'); });
+beforeEach(() => { session.isOffice = true; window.history.replaceState(null, '', '/'); sessionStorage.clear(); });
+
+describe('ready on first load (P0-09)', () => {
+  const panelOpen = (c) => c.querySelector('.hj-filter-panel').className.includes('is-open');
+
+  it('first visit per session opens the filter panel; the next visit does not', () => {
+    const m = new Map();
+    const store = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) };
+    expect(firstVisitOpen('daily-report', store)).toBe(true);
+    markPanelSeen('daily-report', store);
+    expect(firstVisitOpen('daily-report', store)).toBe(false);
+    expect(firstVisitOpen('', store)).toBe(false);
+  });
+
+  for (const slug of ['daily-report', 'time-card-status', 'costs-by-tag', 'quantities-by-tag', 'signatures', 'employee-detail', 'equipment-detail', 'materials-and-subs']) {
+    it(`${slug} opens its filter panel on the first visit`, () => {
+      const first = open(`/reports/${slug}`);
+      expect(panelOpen(first.container)).toBe(true);
+      first.unmount();
+      const again = open(`/reports/${slug}`);
+      expect(panelOpen(again.container)).toBe(false);
+    });
+  }
+
+  it('Daily Report with no cards names the day and offers the most recent day with cards', async () => {
+    expect(noCardsText('2026-12-09', '2026-12-09')).toBe('No time cards on Wed 12/9');
+    expect(noCardsText('2026-12-01', '2026-12-09')).toBe('No time cards for these filters');
+    window.history.replaceState(null, '', '/reports/daily-report?from=2026-12-09&to=2026-12-09');
+    open('/reports/daily-report?from=2026-12-09&to=2026-12-09');
+    expect(await screen.findByText('No time cards on Wed 12/9.')).toBeTruthy();
+    const link = await screen.findByRole('button', { name: 'Show most recent day with cards (Tue 12/8)' });
+    fireEvent.click(link);
+    await waitFor(() => expect(screen.queryByText('No time cards on Wed 12/9.')).toBeNull());
+  });
+
+  it('Quantities By Tag starts on All tags, grouped by tag then cost code', async () => {
+    const { container } = open('/reports/quantities-by-tag');
+    expect(screen.getByRole('combobox', { name: 'Tag', hidden: true }).value).toBe('');
+    expect(screen.getByText('All tags', { selector: 'option' })).toBeTruthy();
+    await waitFor(() => expect(container.textContent).toContain('Paving · 572100 Asphalt surface (ton)'));
+    expect(container.textContent).not.toMatch(/Choose a tag/);
+  });
+});
 
 describe('report filters', () => {
   it('starts from the preset and the URL', () => {
