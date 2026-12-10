@@ -74,12 +74,6 @@
 .hj-index-group a:hover { background: var(--grid-row-hover); }
 
 /* ---------- Setup ---------- */
-.hj-tabs { display: flex; flex-wrap: wrap; gap: 0; border-bottom: 2px solid var(--line); margin-bottom: .6rem; }
-.hj-tabs button {
-  border: 0; background: none; font: inherit; color: var(--muted); padding: 0 1rem; min-height: var(--tap);
-  border-bottom: 3px solid transparent; margin-bottom: -2px; cursor: pointer; font-weight: 600;
-}
-.hj-tabs button.on { color: var(--primary); border-bottom-color: var(--primary); }
 .hj-setup-strip { margin: .4rem 0 .6rem; }
 .hj-tag-groups { display: grid; gap: .5rem; }
 .hj-tag-group { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel-bg); }

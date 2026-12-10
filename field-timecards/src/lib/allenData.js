@@ -18,19 +18,19 @@ export const ACCESS_TEXT = {
 
 // schema 'field' sources are TACCon views over Allen tables; 'public' are Allen's own.
 export const ALLEN_SOURCES = {
-  plant_tickets: { schema: 'field', table: 'v_plant_tickets', access: 'open', label: 'ILS plant tickets (all Allen jobs)', jobCol: 'job_number' },
-  ils_recent: { schema: 'public', table: 'ils_app_recent_tickets', access: 'allen_staff', label: 'ILS tickets, today and yesterday (live feed)', jobCol: 'job_code' },
-  ils_mix_daily: { schema: 'public', table: 'ils_app_mix_daily', access: 'allen_staff', label: 'ILS tons by plant and mix per day' },
-  qc_volumetrics: { schema: 'public', table: 'v_volumetric_summary', access: 'open', label: 'QC volumetric tests', jobCol: 'allen_job_number' },
-  qc_tests_daily: { schema: 'public', table: 'v_qc_tests_daily', access: 'open', label: 'QC tests per plant per day' },
-  mix_designs: { schema: 'public', table: 'mix_designs', access: 'open', label: 'Mix designs (JMF)' },
-  cores: { schema: 'public', table: 'cores', access: 'open', label: 'Cores' },
-  po_orders: { schema: 'public', table: 'po_orders', access: 'blocked', label: 'Purchase orders (po_orders)' },
-  po_lines: { schema: 'public', table: 'po_lines', access: 'blocked', label: 'PO lines (po_lines)' },
-  qt_purchase_orders: { schema: 'public', table: 'qt_purchase_orders', access: 'allen_staff', label: 'Quote-tool purchase orders' },
-  plant_weather: { schema: 'public', table: 'plant_weather_daily', access: 'blocked', label: 'Plant weather (daily)' },
-  rainout: { schema: 'public', table: 'rainout', access: 'allen_staff', label: 'Rainouts', jobCol: 'job_number' },
-  tw_vehicles: { schema: 'public', table: 'tw_vehicles', access: 'open', label: 'Fleet vehicles with Motive IDs' },
+  plant_tickets: { schema: 'field', table: 'v_plant_tickets', access: 'open', label: 'ILS plant tickets (all Allen jobs)', human: "From Allen's ILS plant tickets", jobCol: 'job_number' },
+  ils_recent: { schema: 'public', table: 'ils_app_recent_tickets', access: 'allen_staff', label: 'ILS tickets, today and yesterday', human: "Live from Allen's ILS · updates every few minutes", jobCol: 'job_code' },
+  ils_mix_daily: { schema: 'public', table: 'ils_app_mix_daily', access: 'allen_staff', label: 'ILS tons by plant and mix per day', human: "From Allen's ILS" },
+  qc_volumetrics: { schema: 'public', table: 'v_volumetric_summary', access: 'open', label: 'QC volumetric tests', human: "From Allen's QC lab data", jobCol: 'allen_job_number' },
+  qc_tests_daily: { schema: 'public', table: 'v_qc_tests_daily', access: 'open', label: 'QC tests per plant per day', human: "From Allen's QC lab data" },
+  mix_designs: { schema: 'public', table: 'mix_designs', access: 'open', label: 'Mix designs (JMF)', human: "From Allen's QC lab data" },
+  cores: { schema: 'public', table: 'cores', access: 'open', label: 'Cores', human: "From Allen's QC lab data" },
+  po_orders: { schema: 'public', table: 'po_orders', access: 'blocked', label: 'Purchase orders', human: "From Allen's purchase orders" },
+  po_lines: { schema: 'public', table: 'po_lines', access: 'blocked', label: 'PO lines', human: "From Allen's purchase orders" },
+  qt_purchase_orders: { schema: 'public', table: 'qt_purchase_orders', access: 'allen_staff', label: 'Quote-tool purchase orders', human: "From Allen's quote tool" },
+  plant_weather: { schema: 'public', table: 'plant_weather_daily', access: 'blocked', label: 'Plant weather (daily)', human: 'Weather recorded at the plants' },
+  rainout: { schema: 'public', table: 'rainout', access: 'allen_staff', label: 'Rainouts', human: 'Rainouts logged by the crews', jobCol: 'job_number' },
+  tw_vehicles: { schema: 'public', table: 'tw_vehicles', access: 'open', label: 'Fleet vehicles with Motive IDs', human: "From Allen's fleet list" },
 };
 
 /*
@@ -70,8 +70,8 @@ export function sourceResult(src, { data, error } = {}) {
   if (error) {
     const msg = error.message || String(error);
     const why = /permission denied|42501/i.test(msg) ? ACCESS_TEXT.blocked
-      : /schema must be one of|invalid schema|PGRST106/i.test(msg) ? `The "${src.schema}" schema is not served to the app by the Data API.`
-        : msg;
+      : /schema must be one of|invalid schema|PGRST106/i.test(msg) ? 'This Allen data is not shared with TACCon yet. An admin can turn it on.'
+        : 'Could not read this data right now. Try again in a few minutes.';
     return { rows: [], state: 'blocked', note: why };
   }
   const rows = data || [];

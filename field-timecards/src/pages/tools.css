@@ -139,7 +139,6 @@
 .live-note.blocked { background: #fde8e8; }
 .live-stats { margin: .4rem 0 .6rem; }
 .live-days { columns: 2 14rem; margin: 0 0 .6rem; padding-left: 1rem; font-size: var(--fs-grid); }
-.hj-tabs a { text-decoration: none; }
 
 /* ---------- Safety / Job Setup ---------- */
 .sf-form h2 { margin: 0; }

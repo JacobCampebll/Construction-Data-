@@ -112,6 +112,20 @@ describe('Live Allen data (read only)', () => {
   });
 });
 
+describe('Live Allen data shows no database names (P0-06)', () => {
+  const RAW = /public\.|ils_app|qt_|\bv_[a-z_]+/;
+  for (const tab of ['ils', 'qc', 'po', 'weather']) {
+    it(`${tab} tab`, async () => {
+      const { container } = show(`/live/${tab}?job=226436`, <LiveData />, '/live/:tab');
+      await waitFor(() => expect(container.querySelector('.hj-spinner')).toBeNull());
+      expect(container.textContent).not.toMatch(RAW);
+      const tabs = screen.getAllByRole('tab');
+      expect(tabs.map((t) => t.textContent)).toEqual(['Live ILS', 'Live QC Data', 'Purchase Orders', 'Plant Weather']);
+      expect(tabs.filter((t) => t.getAttribute('aria-selected') === 'true')).toHaveLength(1);
+    });
+  }
+});
+
 describe('General Diary Notes', () => {
   it('opens the Dashboard with the newest diary notes', async () => {
     show('/', <Dashboard />);
