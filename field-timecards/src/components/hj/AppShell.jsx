@@ -40,13 +40,25 @@ export const KEY_TIPS = [
   ['Esc', 'Close a menu or panel'],
 ];
 
+// Manager | Safety switch. Top bar tabs on desktop; a row of its own under the top bar on phones.
+export function ModuleTabs({ className, label = 'Modules' }) {
+  const loc = useLocation();
+  const mod = moduleOf(loc.pathname);
+  return (
+    <nav className={className} aria-label={label}>
+      {MODULES.map((m) => (
+        <Link key={m.key} to={m.to} className={mod === m.key ? 'on' : ''} aria-current={mod === m.key ? 'page' : undefined}>{m.label}</Link>
+      ))}
+    </nav>
+  );
+}
+
 export function TopBar({ profile, onSignOut }) {
   const help = usePopover();
   const user = usePopover();
   const tools = usePopover();
   const loc = useLocation();
   const [hideTest, setHideTest] = useHideTestData();
-  const mod = moduleOf(loc.pathname);
   useEffect(() => { help.setOpen(false); user.setOpen(false); tools.setOpen(false); }, [loc.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <header className="hj-topbar">
@@ -54,11 +66,7 @@ export function TopBar({ profile, onSignOut }) {
         <AllenLogo className="allen-logo hj-logo" />
         <span className="hj-brand-text"><b className="hj-brand-name">{HEADER_WORD}</b></span>
       </Link>
-      <nav className="hj-modules" aria-label="Modules">
-        {MODULES.map((m) => (
-          <Link key={m.key} to={m.to} className={mod === m.key ? 'on' : ''} aria-current={mod === m.key ? 'page' : undefined}>{m.label}</Link>
-        ))}
-      </nav>
+      <ModuleTabs className="hj-modules" />
       <div className="hj-topbar-right">
         <div className="hj-pop" ref={tools.ref}>
           <button type="button" className="hj-help" aria-label="Tools" aria-haspopup="menu" aria-expanded={tools.open} onClick={() => tools.setOpen(!tools.open)}>
@@ -243,6 +251,7 @@ export default function AppShell({ profile, isOffice, isAdmin, isSafety = false,
       <div className={`hj-app ${collapsed ? 'nav-collapsed' : ''}${bare ? ' hj-bare' : ''}${safety ? ' hj-safety' : ''}`}>
         <div className="hj-chrome">
           <TopBar profile={profile} onSignOut={onSignOut} />
+          {!bare && <ModuleTabs className="hj-modules-phone" label="Switch module" />}
           {!bare && <MobileNav tree={tree} where={where} links={links} />}
         </div>
         {!bare && <Sidebar key={safety ? 'safety' : 'manager'} tree={tree} where={where} collapsed={collapsed} onToggleCollapsed={setColl} />}
