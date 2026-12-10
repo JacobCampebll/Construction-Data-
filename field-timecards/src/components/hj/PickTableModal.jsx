@@ -12,6 +12,7 @@ import { Spinner } from './Feedback.jsx';
  *   toolbar: node at the top-left (radios)   footLeft: node at the footer's left
  *   columnFilters: a "Filter..." input under each header (filters combine with AND)
  *   pager 'numbers': « 1 2 3 … N » instead of the page box
+ *   multi: a checkbox per row; clicks toggle rows and OK returns the list (values: keys ticked at the start)
  */
 
 // Numbered pager pages: the first 3, an ellipsis and the last; around the current page further in.
@@ -24,7 +25,10 @@ export function numberPages(cur, pages) {
 export default function PickTableModal({
   title, columns, rows, rowKey, loading = false, error = '', value = null, onOk, onCancel,
   toolbar = null, footLeft = null, pageSize = 10, initialSort, className = '', columnFilters = false, pager = 'input',
+  multi = false, values = [],
 }) {
+  const [many, setMany] = useState(() => new Set(values));
+  const toggle = (k) => setMany((m) => { const n = new Set(m); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const [colQ, setColQ] = useState({});
   const [q, setQ] = useState('');
   const [sort, setSort] = useState(initialSort || { key: columns[0].key, dir: 'asc' });
@@ -48,7 +52,7 @@ export default function PickTableModal({
   useEffect(() => { setPage(1); }, [q, colQ, rows]);
   useEffect(() => { setPageText(String(cur)); }, [cur]);
   const slice = shown.slice((cur - 1) * pageSize, cur * pageSize);
-  const picked = (rows || []).find((r) => rowKey(r) === sel);
+  const picked = multi ? (many.size ? (rows || []).filter((r) => many.has(rowKey(r))) : null) : (rows || []).find((r) => rowKey(r) === sel);
   const go = (n) => setPage(Math.max(1, Math.min(pages, n)));
   const sortBy = (key) => setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
   const first = shown.length ? (cur - 1) * pageSize + 1 : 0;
@@ -62,7 +66,7 @@ export default function PickTableModal({
       </div>
       <table className="hj-pick-table">
         <thead>
-          <tr>{columns.map((c) => {
+          <tr>{multi && <th className="hj-pick-check"><span className="sr-only">Pick</span></th>}{columns.map((c) => {
             const on = sort.key === c.key;
             return (
               <th key={c.key} aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={on ? 'on' : ''}>
@@ -71,27 +75,29 @@ export default function PickTableModal({
             );
           })}</tr>
           {columnFilters && (
-            <tr className="hj-pick-filters">{columns.map((c) => (
+            <tr className="hj-pick-filters">{multi && <th />}{columns.map((c) => (
               <th key={c.key}><input aria-label={`Filter ${c.label}`} placeholder="Filter..." value={colQ[c.key] || ''} onChange={(e) => setColQ((x) => ({ ...x, [c.key]: e.target.value }))} /></th>
             ))}</tr>
           )}
         </thead>
         <tbody>
-          {loading && <tr><td colSpan={columns.length} className="hj-pick-loading"><Spinner label="Loading" /></td></tr>}
-          {!loading && error && <tr><td colSpan={columns.length} className="error">{error}</td></tr>}
+          {loading && <tr><td colSpan={columns.length + (multi ? 1 : 0)} className="hj-pick-loading"><Spinner label="Loading" /></td></tr>}
+          {!loading && error && <tr><td colSpan={columns.length + (multi ? 1 : 0)} className="error">{error}</td></tr>}
           {!loading && !error && slice.map((r) => {
             const k = rowKey(r);
+            const on = multi ? many.has(k) : k === sel;
             return (
-              <tr key={k} className={k === sel ? 'sel' : ''} aria-selected={k === sel} onClick={() => setSel(k)} onDoubleClick={() => onOk(r)}>
+              <tr key={k} className={on ? 'sel' : ''} aria-selected={on} onClick={() => (multi ? toggle(k) : setSel(k))} onDoubleClick={() => !multi && onOk(r)}>
+                {multi && <td className="hj-pick-check"><input type="checkbox" aria-label={`Pick ${textOf(columns[0], r)}`} checked={on} onChange={() => toggle(k)} onClick={(e) => e.stopPropagation()} /></td>}
                 {columns.map((c) => <td key={c.key}>{c.render ? c.render(r) : r[c.key]}</td>)}
               </tr>
             );
           })}
-          {!loading && !error && !slice.length && <tr><td colSpan={columns.length} className="muted">No matching entries found</td></tr>}
+          {!loading && !error && !slice.length && <tr><td colSpan={columns.length + (multi ? 1 : 0)} className="muted">No matching entries found</td></tr>}
         </tbody>
       </table>
       <div className="hj-pick-info">
-        <span className="small">Showing {first} to {last} of {shown.length} entries</span>
+        <span className="small">Showing {first} to {last} of {shown.length} entries{multi && many.size ? ` · ${many.size} picked` : ''}</span>
         {pager === 'numbers' ? (
           <span className="hj-pager hj-pager-nums" role="navigation" aria-label="Pages">
             <button type="button" aria-label="Previous page" disabled={cur <= 1} onClick={() => go(cur - 1)}>«</button>

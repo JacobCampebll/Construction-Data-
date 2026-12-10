@@ -233,3 +233,85 @@ tr.selected td { background: var(--primary-tint); }
 /* A13: group header label reads as text, not a button. */
 .hj-grid-report .hj-group-fold { border: 0; background: none; padding: 0; font: inherit; color: var(--ink); cursor: pointer; text-align: left; white-space: nowrap; }
 .hj-grid-report .hj-group-fold:hover b { color: var(--primary); }
+
+/* ---- Pass 2: Job, Cost Code & Time Card reports (palette tokens and grays only) ---- */
+/* B1/B5: Production Analysis grid toolbar. */
+.hj-pa-tools { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.hj-switch { display: inline-flex; flex-direction: row; align-items: center; gap: .4rem; font-size: var(--fs-grid); color: var(--ink); cursor: pointer; margin: 0; }
+.hj-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.hj-switch-track { position: relative; width: 30px; height: 16px; border-radius: var(--radius-pill); background: var(--line); transition: background .15s; flex: none; }
+.hj-switch-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .15s; }
+.hj-switch input:checked + .hj-switch-track { background: var(--action); }
+.hj-switch input:checked + .hj-switch-track::after { left: 16px; }
+.hj-switch input:focus-visible + .hj-switch-track { outline: 2px solid var(--primary); outline-offset: 2px; }
+.hj-download { color: var(--action); font-weight: 700; letter-spacing: .03em; }
+.hj-strip-placeholder { color: var(--muted); font-weight: 400; }
+.hj-measure-note { margin: .3rem 0; }
+.hj-report-foot { margin-top: .6rem; }
+
+/* C6: notes shown outside the report card. */
+.hj-report-banner { margin: .4rem 0; padding: .5rem .75rem; border-left: 3px solid var(--accent); background: var(--panel-bg); font-size: var(--fs-small); }
+
+/* B8/B10: filter sections that wait on another choice. */
+.hj-filter-section.is-disabled { opacity: .55; }
+.hj-filter-section.is-disabled .hj-filter-fields { pointer-events: none; }
+.hj-eoj-job { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.hj-eoj-pick-first { display: block; padding: .3rem 0; }
+
+/* B7: Job Summary drill-down. */
+.hj-back-link { display: inline-block; margin: 0 0 .5rem; color: var(--primary); font-weight: 600; text-decoration: none; }
+.hj-back-link:hover { text-decoration: underline; }
+
+/* B9-B16: End of Job. */
+.hj-eoj-title { font-size: 20px; color: var(--ink-strong); margin: .2rem 0 .8rem; }
+.hj-card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: .75rem 1rem; margin: 0 0 .8rem; }
+.hj-card h3 { margin-top: 0; }
+.hj-eoj-estimates tr.on td { background: var(--primary-tint); font-weight: 600; }
+.hj-eoj-bar { display: flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--primary-tint); margin: 0 0 .8rem; }
+.hj-eoj-bar > div { flex: 1 1 10rem; display: flex; flex-direction: column; gap: .15rem; padding: .55rem .9rem; border-right: 1px solid var(--line); }
+.hj-eoj-bar > div:last-child { border-right: 0; }
+.hj-eoj-bar span { font-size: var(--fs-label); color: var(--muted); letter-spacing: .04em; }
+.hj-eoj-bar b { font-size: 1.1rem; color: var(--primary-dark); }
+.hj-bar.est { fill: var(--action); }
+.hj-bar.act { fill: #0f3f22; }
+.hj-legend { display: flex; gap: 1rem; justify-content: center; font-size: var(--fs-small); color: var(--ink); padding: .3rem 0; }
+.hj-legend span { display: inline-flex; align-items: center; gap: .35rem; }
+.hj-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; }
+.hj-swatch.est { background: var(--action); }
+.hj-swatch.act { background: #0f3f22; }
+.hj-eoj-h { margin: 1.1rem 0 .4rem; }
+.hj-eoj-totals .hj-total-row td, .hj-total-row td { font-weight: 700; background: var(--grid-band); }
+
+/* C4: who charged it, inside a row. */
+.hj-row-detail-body { padding: .4rem .6rem; }
+.hj-who-table { max-width: 32rem; }
+
+/* PickTableModal multi-select. */
+.hj-pick-check { width: 2rem; text-align: center; }
+.hj-pick-check input { width: auto; }
+.hj-pick-toolbar { display: flex; align-items: center; gap: .5rem; margin: 0 0 .4rem; }
+
+/* F5: Time Card History of Changes form. */
+.hj-card-title { font-size: 1rem; margin: 0 0 .6rem; color: var(--ink-strong); }
+.hj-history-form { max-width: 46rem; }
+.hj-history-form fieldset { border: 0; padding: 0; margin: 0 0 .8rem; min-width: 0; }
+.hj-history-form legend { font-size: var(--fs-label); font-weight: 700; color: var(--muted); letter-spacing: .04em; margin-bottom: .3rem; }
+.hj-seg button .hj-icon { margin-right: .3rem; vertical-align: -2px; }
+.hj-float-pair { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: .5rem; }
+.hj-float { position: relative; display: block; flex: 1 1 11rem; margin: 0; }
+.hj-float input { padding: 1.1rem .6rem .35rem; }
+.hj-float > span { position: absolute; left: .6rem; top: .3rem; font-size: 10px; font-weight: 700; letter-spacing: .05em; color: var(--muted); pointer-events: none; }
+.hj-float > .hj-icon { position: absolute; right: .6rem; top: 50%; transform: translateY(-50%); color: var(--primary); pointer-events: none; }
+.hj-filter-custom { margin: .3rem 0 0 1.4rem; }
+.hj-card-foot { display: flex; justify-content: flex-end; gap: .5rem; border-top: 1px solid var(--line-soft); padding-top: .7rem; margin-top: .4rem; }
+.hj-card-foot .hj-create { background: var(--action); border-color: var(--action); color: #fff; }
+.hj-card-foot .hj-create:hover { background: var(--action-dark); border-color: var(--action-dark); }
+
+@media (max-width: 767.98px) {
+  .hj-eoj-bar > div { border-right: 0; border-bottom: 1px solid var(--line); }
+  .hj-eoj-bar > div:last-child { border-bottom: 0; }
+  .hj-card-foot .hj-create { width: 100%; }
+}
+@media print {
+  .hj-pa-tools, .hj-back-link, .hj-history-form { display: none !important; }
+}

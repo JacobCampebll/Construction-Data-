@@ -5,13 +5,29 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 const session = { weekStart: 1, isOffice: true, isAdmin: true, reload() {} };
 const data = {
   v_production: [
-    { id: 'p1', card_id: 'C1', job_number: '226436', job_name: 'US 60 Resurfacing', work_date: '2026-12-07', foreman_name: 'Tom Reed', status: 'approved', code: '572100', description: 'Asphalt surface', unit: 'ton', quantity: 300, labor_hours: 40, equipment_hours: 20 },
+    { id: 'p1', card_id: 'C1', job_number: '226436', job_name: 'US 60 Resurfacing', work_date: '2026-12-07', foreman_name: 'Tom Reed', status: 'approved', code: '572100', cost_code_id: 'CC1', description: 'Asphalt surface', unit: 'ton', quantity: 300, labor_hours: 40, equipment_hours: 20, internal_note: 'Lane 1', inspector_note: 'Passed density' },
     { id: 'p2', card_id: 'C2', job_number: '230001', job_name: 'KY 9 Milling', work_date: '2026-12-08', foreman_name: 'Ana Lopez', status: 'submitted', code: '1001', description: 'Milling', unit: 'sy', quantity: 1000, labor_hours: 20, equipment_hours: 10 },
   ],
   v_cost_code_progress: [
-    { job_number: '226436', code: '572100', budget_qty: 1000, budget_hours: 100 },
-    { job_number: '230001', code: '1001', budget_qty: 4000, budget_hours: 100 },
+    { job_number: '226436', code: '572100', description: 'Asphalt surface', unit: 'ton', budget_qty: 1000, budget_hours: 100, qty_to_date: 300, hours_to_date: 40, pct_complete: 30, has_budget: true },
+    { job_number: '230001', code: '1001', description: 'Milling', unit: 'sy', budget_qty: 4000, budget_hours: 100, qty_to_date: 1000, hours_to_date: 20, pct_complete: 25, has_budget: true },
   ],
+  // Office cost lines (the fake database answers every query with all of them).
+  v_cost_detail: [
+    { card_id: 'C1', card_cost_code_id: 'p1', job_number: '226436', cost_code: '572100', line_type: 'labor', cost: 2000, hours: 40, status: 'approved' },
+    { card_id: 'C1', card_cost_code_id: 'p1', job_number: '226436', cost_code: '572100', line_type: 'equipment', cost: 1000, hours: 20, status: 'approved' },
+    { card_id: 'C1', card_cost_code_id: 'p1', job_number: '226436', cost_code: '572100', line_type: 'material', cost: 500, source_id: 'm1', status: 'approved' },
+    { card_id: 'C2', card_cost_code_id: 'p2', job_number: '230001', cost_code: '1001', line_type: 'labor', cost: 800, hours: 20, status: 'submitted' },
+  ],
+  v_material_detail: [{ id: 'm1', cost_type: 'Supplies' }],
+  v_jobs: [
+    { job_number: '226436', job_name: 'US 60 Resurfacing', completion_date: null },
+    { job_number: '230001', job_name: 'KY 9 Milling', completion_date: null },
+    { job_number: '240000', job_name: 'BOONESBORO QUARRY', completion_date: null },
+  ],
+  v_phase_budget: [{ job_number: '226436', phase: '999000 Traffic control', unit: '$', budget: 5000, used: 1200, remain: 3800, report_date: '2026-12-07' }],
+  v_mmr_jobs: [{ job_number: '226436', job_name: 'US 60 Resurfacing', customer: 'KYTC', superintendent: 'Sam Hill', report_date: '2026-12-07' }],
+  cost_code_tag: [{ cost_code_id: 'CC1', tag_id: 'T1' }],
   v_foremen: [{ foreman_key: 'tom', foreman_name: 'Tom Reed' }],
   tag: [{ id: 'T1', name: 'Paving', applies_to: 'any' }],
   v_tag_rollup: [
@@ -40,7 +56,10 @@ const { default: Reports } = await import('../../Reports.jsx');
 const { VarianceChart, axisTicks, chartLayout } = await import('../production.jsx');
 const { initialReportFilter, summarize, matchesPeople, UnitWarning, firstVisitOpen, markPanelSeen } = await import('../panel.jsx');
 const { noCardsText } = await import('../daily.jsx');
-const { historyFilter } = await import('../history.jsx');
+const { historyFilter, historyRows, statusRows, mdy, HISTORY_OPTIONS } = await import('../history.jsx');
+const { jobSummaryRows } = await import('../job.jsx');
+const { costCodeSummaryRows } = await import('../pages.jsx');
+const { default: PickTableModal } = await import('../../../components/hj/PickTableModal.jsx');
 const { approvedStatuses } = await import('../pages.jsx');
 const { tmReportRows } = await import('../tm.jsx');
 const { loadTemplates, saveTemplate, deleteTemplate, templateValue, defaultTemplate, setDefaultTemplate, renameTemplate } = await import('../../../lib/templates.js');
@@ -104,16 +123,20 @@ describe('ready on first load (P0-09)', () => {
     await waitFor(() => expect(screen.queryByText('No time cards on Wed 12/9.')).toBeNull());
   });
 
-  it('Quantities By Tag starts on All tags, grouped by tag then cost code', async () => {
+  it('C8: Quantities By Tag lists every card × cost code row with its Setup Tags', async () => {
     const { container } = open('/reports/quantities-by-tag');
-    expect(screen.getByRole('combobox', { name: 'Tag', hidden: true }).value).toBe('');
-    expect(screen.getByText('All tags', { selector: 'option' })).toBeTruthy();
-    // Nested row groups, HeavyJob style: "Column: value (N)".
-    await waitFor(() => expect(container.textContent).toContain('Tag: Paving (1)'));
-    expect(container.textContent).toContain('Cost code: 572100 Asphalt surface (ton) (1)');
-    const chips = [...container.querySelectorAll('.hj-report-grid .hj-group-chip')].map((c) => c.textContent.replace('×', ''));
-    expect(chips).toEqual(['Tag', 'Cost code']);
-    expect(container.textContent).not.toMatch(/Choose a tag/);
+    expect(screen.queryByRole('combobox', { name: 'Tag', hidden: true })).toBeNull();
+    expect([...container.querySelectorAll('.hj-filter-panel .hj-section-bar')].map((b) => b.textContent)).toEqual(['Date', 'Jobs', 'Foremen', 'Cost Codes']);
+    const grid = await waitFor(() => { const g = container.querySelector('.hj-report-grid'); if (!g?.querySelector('tbody td a')) throw new Error('no rows'); return g; });
+    const heads = [...grid.querySelectorAll('thead tr:nth-child(2) th')].map((t) => t.textContent.replace(/[↑↓]\d/g, ''));
+    expect(heads).toEqual(['Date', 'Job Code', 'Foreman Code', 'Cost Code & Description', 'Quantity', 'Unit', 'Setup Tags', 'Transaction Tags', 'Internal Notes', 'Public Notes']);
+    expect([...grid.querySelectorAll('.hj-band-row th')].map((t) => t.textContent).filter(Boolean)).toEqual(['Job', 'Foreman', 'Cost Code', 'Notes']);
+    expect(within(grid).getByText('Paving')).toBeTruthy();
+    expect(within(grid).getByText('572100: Asphalt surface')).toBeTruthy();
+    expect(within(grid).getByText('Passed density')).toBeTruthy();
+    // No Show Totals: quantities mix units (HeavyJob has none here).
+    expect(within(grid).queryByRole('button', { name: /Show Totals/ })).toBeNull();
+    expect(container.textContent).not.toMatch(/All tags/);
   });
 });
 
@@ -162,9 +185,10 @@ describe('report filters', () => {
     expect(approvedStatuses('yes')).toEqual(['approved', 'sent_to_payroll']);
     expect(approvedStatuses('no')).toEqual(['draft', 'submitted']);
     expect(approvedStatuses('both')).toBeNull();
-    const f = historyFilter({ from: 'a', to: 'b', jobMode: 'pick', jobs: [{ job_number: '1' }], foremanMode: 'pick', foremen: ['F'], options: ['rejected'] });
-    expect(f).toMatchObject({ from: 'a', to: 'b', jobs: ['1'], foremen: ['F'], statuses: ['submitted', 'approved', 'sent_to_payroll', 'rejected'] });
-    expect(historyFilter({ from: 'a', to: 'b', jobMode: 'tag', jobs: [], foremanMode: 'all', foremen: [], options: ['drafts'] }, ['9']).jobs).toEqual(['9']);
+    // F4: rejected and draft cards are always in Time Card History (no options for them).
+    const f = historyFilter({ from: 'a', to: 'b', jobMode: 'pick', jobs: [{ job_number: '1' }], foremanMode: 'pick', foremen: ['F'], options: [] });
+    expect(f).toMatchObject({ from: 'a', to: 'b', jobs: ['1'], foremen: ['F'], statuses: ['draft', 'submitted', 'approved', 'sent_to_payroll', 'rejected'] });
+    expect(historyFilter({ from: 'a', to: 'b', jobMode: 'tag', jobs: [], foremanMode: 'all', foremen: [], options: ['revisions'] }, ['9']).jobs).toEqual(['9']);
   });
 
   it('shows the unit of measure warning', () => {
@@ -198,9 +222,10 @@ describe('variance chart', () => {
     const [, , vbW] = svg.getAttribute('viewBox').split(' ').map(Number);
     const cx = Number(bar.getAttribute('x')) + Number(bar.getAttribute('width')) / 2;
     expect(Math.abs(cx - (78 + (vbW - 78 - 16) / 2))).toBeLessThan(1);
-    expect(screen.getByText('Variance (Expected − Actual hours)')).toBeTruthy();
+    // B4: "Variance (Expected - Actual)" with the unit; job labels at −45°.
+    expect(screen.getByText('Variance (Expected - Actual) (hours)')).toBeTruthy();
     expect(screen.getByText('Jobs')).toBeTruthy();
-    expect(container.querySelector('.hj-bar-label').getAttribute('transform')).toBeNull();
+    expect(container.querySelector('.hj-bar-label').getAttribute('transform')).toMatch(/^rotate\(-45 /);
   });
 
   it('draws a bar per job with rotated labels when crowded', () => {
@@ -228,31 +253,66 @@ describe('variance chart', () => {
 });
 
 describe('report routes', () => {
-  it('Production Analysis: title, filter strip, chart above a banded grid', async () => {
+  it('Production Analysis: title, Analyzing select, filter strip, chart above a banded grid', async () => {
     const { container } = open('/reports/production-analysis');
     expect(screen.getByRole('heading', { name: 'Production Analysis Report' })).toBeTruthy();
     const strip = container.querySelector('.hj-report-strip');
     expect([...strip.querySelectorAll('.hj-strip-label')].map((l) => l.textContent)).toEqual(['SEARCH', 'DATE RANGE', 'JOB(S)', 'MORE FILTERS']);
-    // P1-10: title above the strip; Analyzing is a static label (only labor hours are computed).
+    // B4: M/D/YYYY - M/D/YYYY, capitalised jobs and the MORE FILTERS placeholder.
+    expect(strip.textContent).toMatch(/\d{1,2}\/\d{1,2}\/\d{4} - \d{1,2}\/\d{1,2}\/\d{4}/);
+    expect(strip.textContent).toContain('Active Jobs');
+    expect(strip.textContent).toContain('Foreman, cost type, cost code…');
     const titleRow = container.querySelector('.hj-page-title-row');
     expect(titleRow.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(titleRow.querySelector('.hj-analyzing').textContent).toContain('Analyzing: Labor Hours');
-    expect(screen.queryByRole('combobox', { name: 'Analyzing' })).toBeNull();
+    // B1: office starts on Total Cost and can pick every measure.
+    const sel = screen.getByRole('combobox', { name: 'Analyzing' });
+    expect(sel.value).toBe('total_cost');
+    expect([...sel.options].map((o) => o.textContent)).toEqual(['Labor Hours', 'Total Cost', 'Labor Cost', 'Equipment Cost', 'Labor & Equipment Cost', 'Equipment Hours']);
     await waitFor(() => expect(container.querySelectorAll('rect.hj-bar')).toHaveLength(2));
+    expect(screen.getByText('Variance (Expected - Actual) ($)')).toBeTruthy();
     const grid = container.querySelector('.hj-report-grid');
     expect([...grid.querySelectorAll('.hj-band-row th')].map((t) => t.textContent).filter(Boolean)).toEqual(['Job', 'Cost Code']);
     const heads = [...grid.querySelectorAll('thead tr:nth-child(2) th')].map((t) => t.textContent.replace(/[↑↓]\d/g, ''));
-    expect(heads).toEqual(['Code', 'Description', 'Code', 'Description', 'Unit', 'Budgeted Quantity', 'Actual Quantity', 'Completion', 'Performance Factor', 'Expected', 'Actual']);
-    // A16: HeavyJob's default sort, with order numbers in the headers.
-    expect(grid.querySelector('thead tr:nth-child(2) th').textContent).toBe('Code↑1');
-    expect(within(grid).getByText('572100')).toBeTruthy();
-    expect(within(grid).getByText('30%')).toBeTruthy();
-    expect(within(grid).getByRole('button', { name: 'Export' })).toBeTruthy();
-    fireEvent.click(within(grid).getByRole('button', { name: /Show Totals/ }));
-    expect(grid.querySelector('.hj-totals').textContent).toBe('Totals5560');
+    expect(heads).toEqual(['Code', 'Description', 'Code', 'Description', 'Unit', 'Budgeted Quantity', 'Actual Quantity', 'Completion', 'Performance Factor', 'Expected', 'Actual', 'Variance']);
+    // B2: worst first (Variance ascending); the cost code links to Cost Code Detail.
+    expect(grid.querySelector('thead tr:nth-child(2) th:last-child').textContent).toBe('Variance↑1');
+    const first = grid.querySelector('tbody tr');
+    expect(first.textContent).toContain('572100');
+    expect(first.textContent).toContain('$2,625.00');
+    expect(first.textContent).toContain('$3,500.00');
+    expect(first.querySelector('.neg').textContent).toBe('-$875.00');
+    expect(within(first).getByRole('link', { name: '572100' }).getAttribute('href')).toContain('/reports/cost-code-detail?job=226436&code=572100');
+    // B2 toolbar: columns, Show totals switch, DOWNLOAD and the ⋮ menu.
+    expect(within(grid).getByRole('button', { name: 'Show/Hide Columns' })).toBeTruthy();
+    expect(within(grid).getByRole('button', { name: /DOWNLOAD/ })).toBeTruthy();
+    fireEvent.click(within(grid).getByRole('button', { name: 'More grid actions' }));
+    expect(within(grid).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Show/Hide Columns', 'Export to PDF']);
+    fireEvent.click(within(grid).getByRole('switch'));
+    expect(grid.querySelector('.hj-totals').textContent).toContain('$3,625.00');
+    expect(grid.querySelector('.hj-totals').textContent).toContain('$4,300.00');
     // Chart bars follow the search box.
     fireEvent.change(container.querySelector('.hj-strip-input'), { target: { value: 'KY 9' } });
     expect(container.querySelectorAll('rect.hj-bar')).toHaveLength(1);
+  });
+
+  it('B1: the measure changes the chart, the columns and ?measure=; foremen see hours only', async () => {
+    window.history.replaceState(null, '', '/reports/production-analysis');
+    const { container, unmount } = open('/reports/production-analysis');
+    await waitFor(() => expect(container.querySelectorAll('rect.hj-bar')).toHaveLength(2));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Analyzing' }), { target: { value: 'labor_hours' } });
+    expect(window.location.search).toBe('?measure=labor_hours');
+    await waitFor(() => expect(screen.getByText('Variance (Expected - Actual) (hours)')).toBeTruthy());
+    const grid = container.querySelector('.hj-report-grid');
+    expect(grid.querySelector('tbody tr').textContent).toContain('-10.00');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Analyzing' }), { target: { value: 'equipment_hours' } });
+    expect(await screen.findByText('Expected equipment hours use job-to-date rates.')).toBeTruthy();
+    unmount();
+    window.history.replaceState(null, '', '/reports/production-analysis');
+    session.isOffice = false;
+    open('/reports/production-analysis');
+    const sel = screen.getByRole('combobox', { name: 'Analyzing' });
+    expect(sel.value).toBe('labor_hours');
+    expect([...sel.options].map((o) => o.textContent)).toEqual(['Labor Hours', 'Equipment Hours']);
   });
 
   it('Production Analysis grid groups rows from the row-group bar (P2-05)', async () => {
@@ -297,14 +357,51 @@ describe('report routes', () => {
     expect(screen.getByRole('link', { name: 'Quantities By Tag' })).toBeTruthy();
   });
 
-  it('End-Of-Job Review needs a job before Apply', () => {
+  it('B9: End-Of-Job Review needs a job; Cost Codes and Estimates wait for one', () => {
     const { container } = open('/reports/end-of-job-review');
     const panel = container.querySelector('.hj-filter-panel');
     expect(panel.className).toContain('is-open');
+    expect(panel.querySelector('.hj-filter-head').textContent).toBe('Filters');
     expect(within(panel).getByText('No Job Selected')).toBeTruthy();
     expect(within(panel).getByText('Job is required').tagName).toBe('EM');
     expect(within(panel).getByRole('button', { name: /Apply/ }).disabled).toBe(true);
-    expect([...panel.querySelectorAll('.hj-section-bar')].map((b) => b.textContent)).toEqual(['Job', 'Cost Codes']);
+    expect([...panel.querySelectorAll('.hj-section-bar')].map((b) => b.textContent)).toEqual(['Job', 'Cost Codes', 'Estimates']);
+    const codes = [...panel.querySelectorAll('.hj-filter-section')][1];
+    expect(codes.className).toContain('is-disabled');
+    expect(codes.querySelector('fieldset').disabled).toBe(true);
+    expect(within(codes).getByRole('radiogroup', { hidden: true }).textContent).toBe('AllBy Cost Code TagsCustom');
+    expect(within(panel).getByText('Please select a job first.')).toBeTruthy();
+    // Change job opens the Select Job list; picking a job unlocks the rest.
+    fireEvent.click(within(panel).getByRole('button', { name: 'Change job ▾' }));
+    expect(screen.getByRole('dialog', { name: 'Select Job' })).toBeTruthy();
+  });
+
+  it('B10–B16: End-Of-Job Review for a job: title, estimates, summary, chart, totals, by code, unmatched', async () => {
+    window.history.replaceState(null, '', '/reports/end-of-job-review?job=226436');
+    const { container } = open('/reports/end-of-job-review?job=226436');
+    expect(await screen.findByRole('heading', { name: '226436: US 60 RESURFACING' })).toBeTruthy();
+    const est = screen.getByRole('region', { name: 'Estimates' });
+    expect(est.textContent).toContain('Setup cost-code budgets (2 codes)');
+    expect(est.textContent).toContain('Monday Morning Report of');
+    expect(est.textContent).not.toMatch(/HeavyBid/);
+    const bar = screen.getByRole('group', { name: 'Summary' });
+    expect([...bar.querySelectorAll('span')].map((x) => x.textContent).filter((t) => /^[A-Z ]+$/.test(t))).toEqual(['ESTIMATED COST', 'ACTUAL COST', 'VARIANCE']);
+    expect(bar.textContent).toContain('$ 4,300.00');
+    // B12: Estimated and Actual bars per cost type, a legend and the chart menu.
+    expect(container.querySelectorAll('.hj-eoj-chart rect.hj-bar')).toHaveLength(12);
+    expect(screen.getByLabelText('Legend').textContent).toBe('EstimatedActual');
+    fireEvent.click(screen.getByRole('button', { name: 'Chart menu' }));
+    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Download PNG', 'Download CSV', 'Print chart']);
+    // B13: six cost types and a Total.
+    const totals = container.querySelector('.hj-eoj-totals');
+    expect([...totals.querySelectorAll('tbody tr')].map((r) => r.querySelector('td').textContent)).toEqual(['Labor', 'Equipment', 'Material', 'Supplies', 'Subcontracts', 'Misc/Custom', 'Total']);
+    expect([...totals.querySelectorAll('tbody tr')][3].textContent).toContain('$500.00');
+    // B14 / B15 / B16.
+    expect(screen.getByRole('heading', { name: 'By Cost Code' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Activities Without Matching Cost Codes' })).toBeTruthy();
+    expect(container.textContent).toContain('999000 Traffic control');
+    expect(container.querySelector('details.hj-report-more summary').textContent).toBe('Hours, sign-offs & MMR phases');
+    expect(container.textContent).not.toMatch(/problem getting estimate/i);
   });
 
   it('Cost Code Detail and Materials and Subs carry the unit warning', () => {
@@ -543,10 +640,15 @@ describe('Section A: shared report shell', () => {
     expect(container.querySelector('.hj-report-filters').textContent).toContain('Active jobs');
   });
 
-  it('A13: Time Card Status starts grouped by date; no Group by selects remain', async () => {
+  it('F1: Time Card Status is flat with HeavyJob\'s columns; no Group by selects remain', async () => {
     const { container } = open('/reports/time-card-status');
     expect(screen.queryByRole('combobox', { name: 'Group by' })).toBeNull();
-    await waitFor(() => expect(container.querySelector('.hj-report-grid .hj-group-chip')?.textContent).toBe('Date×'));
+    const grid = await waitFor(() => { const g = container.querySelector('.hj-report-grid'); if (!g) throw new Error('no grid'); return g; });
+    expect(grid.querySelector('.hj-group-chip')).toBeNull();
+    expect([...grid.querySelectorAll('.hj-band-row th')].map((t) => t.textContent).filter(Boolean)).toEqual(['Job', 'Foreman', 'Payroll Sent', 'Last Changed', 'Approved', 'Rejected']);
+    const heads = [...grid.querySelectorAll('thead tr:nth-child(2) th')].map((t) => t.textContent.replace(/[↑↓]\d/g, ''));
+    expect(heads).toEqual(['Code', 'Description', 'Name', 'Date', 'Revision', 'Date', 'User', 'Date', 'User', 'Date', 'User', 'Date']);
+    expect(within(grid).queryByRole('button', { name: /Show Totals/ })).toBeNull();
   });
 });
 
@@ -600,5 +702,188 @@ describe('B3 guard: no assistant features on Production Analysis', () => {
     expect(text).not.toMatch(/Root Cause/i);
     expect(text).not.toMatch(/AI Settings/i);
     expect(container.querySelector('[title*="AI"], [aria-label*="AI"]')).toBeNull();
+  });
+
+  it('B3: with sample rows, in every measure: no Root Cause banner, no settings button, no ✦ marks', async () => {
+    const { container } = open('/reports/production-analysis');
+    await waitFor(() => expect(container.querySelectorAll('.hj-report-grid tbody tr').length).toBeGreaterThan(0));
+    for (const m of ['total_cost', 'labor_hours', 'labor_cost', 'equipment_cost', 'labor_equipment_cost', 'equipment_hours']) {
+      fireEvent.change(screen.getByRole('combobox', { name: 'Analyzing' }), { target: { value: m } });
+      // eslint-disable-next-line no-await-in-loop
+      await waitFor(() => expect(container.querySelectorAll('.hj-report-grid tbody tr').length).toBeGreaterThan(0));
+      const text = document.body.textContent;
+      expect(text).not.toMatch(/root cause/i);
+      expect(text).not.toMatch(/\bAI\b/);
+      expect(text).not.toMatch(/ai settings/i);
+      expect(text).not.toMatch(/[✦✧✨]/);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Reports Pass 2: Job, Cost Code and Time Card reports (Sections B, C, F)
+// ---------------------------------------------------------------------------
+describe('Section B: Job Reports', () => {
+  it('B5/B6: Job Summary is one row per job, every Active job included at $0', async () => {
+    const { container } = open('/reports/job-summary');
+    const grid = await waitFor(() => { const g = container.querySelector('.hj-report-grid'); if ((g?.querySelectorAll('tbody tr').length || 0) < 3) throw new Error('rows'); return g; });
+    expect([...grid.querySelectorAll('.hj-band-row th')].map((t) => t.textContent).filter(Boolean)).toEqual(['Total All Cost']);
+    const heads = [...grid.querySelectorAll('thead tr:nth-child(2) th')].map((t) => t.textContent.replace(/[↑↓]\d/g, ''));
+    expect(heads).toEqual(['Job Code', 'Job Description', 'Budgeted', 'Expected', 'Actual', 'Variance', 'Total Complete Cost']);
+    expect(grid.querySelector('thead tr:nth-child(2) th').textContent).toBe('Job Code↑1');
+    const rows = [...grid.querySelectorAll('tbody tr')].map((r) => [...r.querySelectorAll('td')].map((td) => td.textContent));
+    // 226436: budget 100 h × $87.50 = $8,750; expected 30 h × $87.50 = $2,625; actual $3,500.
+    expect(rows[0]).toEqual(['226436', 'US 60 Resurfacing', '$8,750.00', '$2,625.00', '$3,500.00', '-$875.00', '30.00%']);
+    expect(rows[2]).toEqual(['240000', 'BOONESBORO QUARRY', '$0.00', '$0.00', '$0.00', '$0.00', '0.00%']);
+    // B7: the job code opens TACCon's per-job detail.
+    expect(within(grid).getByRole('link', { name: '226436' }).getAttribute('href')).toMatch(/^\/reports\/job-summary\?job=226436&view=detail/);
+  });
+
+  it('B5: foremen see the band in labor hours', () => {
+    const rows = jobSummaryRows({ prod: data.v_production, progress: data.v_cost_code_progress, jobs: ['226436', '230001', '240000'], names: new Map([['240000', 'BOONESBORO QUARRY']]), money: false });
+    expect(rows.find((r) => r.job_number === '226436')).toMatchObject({ budgeted: 100, expected: 30, actual: 40, variance: -10, complete: 30 });
+    expect(rows.find((r) => r.job_number === '240000')).toMatchObject({ job_name: 'BOONESBORO QUARRY', budgeted: 0, actual: 0, complete: 0 });
+  });
+
+  it('B7: the drill-down shows the per-job detail with a way back', async () => {
+    window.history.replaceState(null, '', '/reports/job-summary?job=226436&view=detail&from=2026-12-01&to=2026-12-07');
+    open('/reports/job-summary?job=226436&view=detail&from=2026-12-01&to=2026-12-07');
+    expect(screen.getByRole('link', { name: '‹ Back to Job Summary' }).getAttribute('href')).toBe('/reports/job-summary?from=2026-12-01&to=2026-12-07');
+    expect(await screen.findByRole('heading', { name: 'Production by cost code' })).toBeTruthy();
+  });
+
+  it('B8: Job Summary filters are Date and Jobs', () => {
+    const { container } = open('/reports/job-summary');
+    expect([...container.querySelectorAll('.hj-filter-panel .hj-section-bar')].map((b) => b.textContent)).toEqual(['Date', 'Jobs']);
+  });
+});
+
+describe('Section C: Cost Code Reports', () => {
+  // The header row: the first thead row that is not the band row and has text.
+  const heads = (grid) => {
+    const row = [...grid.querySelectorAll('thead tr')].find((r) => !r.classList.contains('hj-band-row') && r.textContent.trim());
+    return [...row.querySelectorAll('th')].map((t) => t.textContent.replace(/[↑↓]\d/g, ''));
+  };
+  const gridWithRows = (container) => waitFor(() => { const g = container.querySelector('.hj-report-grid'); if (!g?.querySelector('tbody td a')) throw new Error('rows'); return g; });
+
+  it('C1/C2/C3: Cost Code Summary has HeavyJob\'s columns; the hour columns are in the chooser', async () => {
+    const { container } = open('/reports/cost-code-summary');
+    expect([...container.querySelectorAll('.hj-filter-panel .hj-section-bar')].map((b) => b.textContent)).toEqual(['Date', 'Jobs', 'Cost Codes']);
+    expect(screen.getByLabelText('Include all active cost codes')).toBeTruthy();
+    const grid = await gridWithRows(container);
+    expect(heads(grid)).toEqual(['Job Code', 'Job Description', 'Cost Code', 'Description', 'Unit', 'Budgeted Quantity', 'Actual Quantity', 'Percent Complete',
+      'Budgeted All Cost', 'Expected All Cost', 'Actual All Cost', 'All Cost Variance']);
+    const first = [...grid.querySelector('tbody tr').querySelectorAll('td')].map((td) => td.textContent);
+    expect(first).toEqual(['226436', 'US 60 Resurfacing', '572100', 'Asphalt surface', 'ton', '1,000.000', '300.000', '30.00%', '$8,750.00', '$2,625.00', '$3,500.00', '-$875.00']);
+    fireEvent.click(within(grid).getByRole('button', { name: 'Export' }));
+    fireEvent.click(within(grid).getByRole('menuitem', { name: /Show\/Hide Columns/ }));
+    expect(screen.getByLabelText('Hrs To Date').checked).toBe(false);
+    expect(screen.getByLabelText('Hrs / Unit')).toBeTruthy();
+  });
+
+  it('C1: foremen see Budgeted / Expected / Actual Hours', () => {
+    const rows = costCodeSummaryRows({ rows: [{ job_number: '1', code: 'A', budget_qty: 1000, budget_hours: 100, period_qty: 300, period_hours: 40, hours_to_date: 40 }], money: false });
+    expect(rows[0]).toMatchObject({ budgeted: 100, expected: 30, actual: 40, variance: -10 });
+  });
+
+  it('C4/C5/C6: Cost Code Detail rows with Foreman band, dollars and who charged it; warning outside the card', async () => {
+    const { container } = open('/reports/cost-code-detail');
+    const note = screen.getByRole('note');
+    expect(note.closest('.hj-sheet, .hj-report-sheet')).toBeNull();
+    const grid = await gridWithRows(container);
+    expect(heads(grid)).toEqual(['', 'Date', 'Cost Code', 'Cost Code Description', 'Code', 'Name', 'Unit', 'Actual Quantity', 'Expected Labor Hours', 'Actual Labor Hours',
+      'Expected Labor & Equipment Cost', 'Actual Labor & Equipment Cost', 'Expected All Cost', 'Actual All Cost', 'All Cost Variance']);
+    expect([...grid.querySelectorAll('.hj-band-row th')].map((t) => t.textContent).filter(Boolean)).toEqual(['Foreman']);
+    expect([...grid.querySelectorAll('thead th')].find((t) => t.textContent.startsWith('Date')).textContent).toBe('Date↓1');
+  });
+
+  it('C4: foremen see hours and Actual Equipment Hours, no dollars', async () => {
+    session.isOffice = false;
+    const { container } = open('/reports/cost-code-detail');
+    const grid = await gridWithRows(container);
+    const h = heads(grid);
+    expect(h).toContain('Actual Equipment Hours');
+    expect(h.filter((x) => /Cost$/.test(x))).toEqual([]);
+  });
+
+  it('C7/C9/C10: Costs By Tag has the cost columns and tag columns; ?tag= starts the Setup Tags filter', async () => {
+    window.history.replaceState(null, '', '/reports/costs-by-tag?tag=T1');
+    const { container } = open('/reports/costs-by-tag?tag=T1');
+    expect(screen.getByRole('heading', { name: 'Costs By Tag Report' })).toBeTruthy();
+    expect([...container.querySelectorAll('.hj-filter-panel .hj-section-bar')].map((b) => b.textContent)).toEqual(['Date', 'Jobs', 'Foremen', 'Cost Codes']);
+    const grid = await gridWithRows(container);
+    expect(heads(grid)).toEqual(['Date', 'Job Code', 'Cost Code', 'Actual Quantity', 'Unit', 'Foreman Code', 'Labor Actual Hours', 'Labor Actual Cost',
+      'Equipment Actual Hours', 'Equipment Actual Cost', 'All Actual Cost', 'Setup Tags', 'Transaction Tags', 'Internal Notes', 'Public Notes']);
+    expect(grid.querySelector('input[aria-label="Filter Setup Tags"]').value).toBe('Paving');
+    expect(grid.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(grid.querySelector('tbody tr').textContent).toContain('$3,500.00');
+    expect(grid.querySelector('th[title="Transaction tags are not stored yet"]')).toBeTruthy();
+    expect(container.textContent).not.toMatch(/Tags are set up in Setup/);
+  });
+});
+
+describe('Section F: Time Card Reports', () => {
+  const cards = [
+    { id: 'C1', job_number: '226436', job_name: 'US 60', work_date: '2026-12-07', foreman_name: 'Tom Reed', status: 'sent_to_payroll', sent_to_payroll_at: '2026-12-08T08:00:00Z', updated_at: '2026-12-08T09:00:00Z', created_at: '2026-12-07T07:00:00Z', submitted_by: 'tom@x' },
+    { id: 'C2', job_number: '230001', job_name: 'KY 9', work_date: '2026-12-08', foreman_name: 'Ana Lopez', status: 'draft', updated_at: '2026-12-08T10:00:00Z', created_at: '2026-12-08T07:00:00Z', submitted_by: null },
+  ];
+  const log = [
+    { id: 1, card_id: 'C1', at: '2026-12-07T15:00:00Z', actor: 'tom@x', table_name: 'time_card', action: 'update', before: { status: 'draft' }, after: { status: 'submitted' } },
+    { id: 2, card_id: 'C1', at: '2026-12-08T09:00:00Z', actor: 'pat.lee@x', table_name: 'time_card', action: 'update', before: { status: 'sent_to_payroll' }, after: { status: 'draft' } },
+    { id: 3, card_id: 'C1', at: '2026-12-08T09:05:00Z', actor: 'pat.lee@x', table_name: 'card_hours', row_id: 'h1', action: 'update', before: { hours: 8 }, after: { hours: 10 } },
+    { id: 4, card_id: 'C2', at: '2026-12-08T10:00:00Z', actor: 'ana@x', table_name: 'card_cost_code', action: 'insert', after: { code: '1001' } },
+  ];
+
+  it('F2: revision and last change per card, falling back to updated_at', () => {
+    const [a, b] = statusRows(cards, log);
+    expect(a).toMatchObject({ revision: 1, last_at: '2026-12-08T09:05:00Z', last_by: 'pat.lee@x', revised_after_payroll: true });
+    expect(b).toMatchObject({ revision: 0, last_by: 'ana@x' });
+    expect(statusRows([cards[1]], [])[0]).toMatchObject({ revision: 0, last_at: '2026-12-08T10:00:00Z', last_by: null });
+    expect(mdy('2026-12-07')).toBe('12/7/2026');
+  });
+
+  it('F4/F6: one row per change with the revision number; the two options narrow the cards', () => {
+    const all = historyRows(cards, log, { h1: 'for Cole, Cal on 572100' });
+    expect(all.map((r) => [r.card_id, r.revision, r.change])).toEqual([
+      ['C1', 0, 'Status: draft → submitted'],
+      ['C1', 1, 'Status: sent_to_payroll → draft'],
+      ['C1', 1, 'Hours 8 → 10 for Cole, Cal on 572100'],
+      ['C2', 0, 'Added cost code: 1001'],
+    ]);
+    expect(new Set(historyRows(cards, log, {}, { revisions: true }).map((r) => r.card_id))).toEqual(new Set(['C1']));
+    expect(new Set(historyRows(cards, log, {}, { payroll: true }).map((r) => r.card_id))).toEqual(new Set(['C1']));
+    expect(HISTORY_OPTIONS.map(([, l]) => l)).toEqual([
+      'Only show time card history for time cards with revisions',
+      'Only show time cards that have a revision after the time card was sent to payroll',
+    ]);
+  });
+
+  it('F5: the History form card: Filters title, Last Pay Week ✓ by default, floating dates, CREATE REPORT in the footer', () => {
+    open('/reports/time-card-history');
+    const form = screen.getByRole('form', { name: 'Time Card History of Changes' });
+    expect(form.className).toContain('hj-card');
+    expect(within(form).getByRole('heading', { name: 'Filters' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Time Card History of Changes', level: 1 })).toBeTruthy();
+    const last = within(form).getByRole('button', { name: 'Last Pay Week' });
+    expect(last.getAttribute('aria-pressed')).toBe('true');
+    expect(last.querySelector('svg')).toBeTruthy();
+    expect(within(form).getByLabelText('FROM').closest('label').className).toContain('hj-float');
+    expect([...form.querySelectorAll('.hj-check-group label')].map((l) => l.textContent)).toEqual(HISTORY_OPTIONS.map(([, l]) => l));
+    expect(within(form).queryByLabelText('Include rejected time cards')).toBeNull();
+    expect(form.querySelector('.hj-card-foot').contains(within(form).getByRole('button', { name: 'CREATE REPORT' }))).toBe(true);
+    // Select individual jobs opens the Select Job list (several at once).
+    fireEvent.click(within(form).getByLabelText('Select individual jobs'));
+    expect(screen.getByRole('dialog', { name: 'Select Job' })).toBeTruthy();
+  });
+
+  it('F5: the pick list takes several rows at once', () => {
+    const onOk = vi.fn();
+    render(<PickTableModal title="Select Job" multi columns={[{ key: 'job_number', label: 'Code' }]} rows={[{ job_number: '1' }, { job_number: '2' }, { job_number: '3' }]}
+      rowKey={(r) => r.job_number} onOk={onOk} onCancel={() => {}} />);
+    fireEvent.click(screen.getByLabelText('Pick 1'));
+    fireEvent.click(screen.getByText('3'));
+    expect(screen.getByText(/2 picked/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /OK/ }));
+    expect(onOk).toHaveBeenCalledWith([{ job_number: '1' }, { job_number: '3' }]);
   });
 });

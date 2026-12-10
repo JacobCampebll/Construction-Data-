@@ -206,7 +206,7 @@ export default function DataGrid({
   paging = false, emptyText = 'Nothing to display', toolbar, toolbarRight, hideToolbar = false,
   initialSort, className = '', chooserLabel = 'Show/Hide Columns', keepTest = false, toolbarEnd, hiddenKeys, onHiddenKeys, rightTools = false, rowGroups = false,
   selectable = false, selected: selectedProp, onSelect, groupBy, onShown, isSelectable, onRowClick, groupHint = 'Drag here to set row groups',
-  chooserModal = false, exportFile, variant, initialGroups, rowDetail, pdfTitle, pdfSubtitle,
+  chooserModal = false, exportFile, variant, initialGroups, rowDetail, pdfTitle, pdfSubtitle, initialFilters, toolMode,
 }) {
   // variant="hjReport": HeavyJob's report grid (A12–A17): a right-aligned toolbar
   // (Show Totals · Expand All · Collapse All · export menu · copy · Search), header funnels,
@@ -217,7 +217,7 @@ export default function DataGrid({
   // "Hide test data" (user menu) leaves sample rows out of every grid.
   rows = useMemo(() => (keepTest ? allRows : withoutTest(allRows, hideTest)), [allRows, keepTest, hideTest]);
   const [sort, setSort] = useState(() => sortList(initialSort));
-  const [filters, setFilters] = useState({});
+  const [filters, setFilters] = useState(() => ({ ...(initialFilters || {}) }));
   const [ops, setOps] = useState({});
   const [opMenu, setOpMenu] = useState('');
   const [search, setSearch] = useState('');
@@ -355,7 +355,40 @@ export default function DataGrid({
 
   const showToolbar = !hideToolbar && (hj || clearFilters || columnChooser || totalsToggle || exportName || toolbar || toolbarRight || toolbarEnd);
 
-  const hjToolbar = (
+  // toolMode="pa": Production Analysis's toolbar (B2): ▦ columns, a Show totals switch,
+  // ⬇ DOWNLOAD (Excel .csv) and a ⋮ menu (Show/Hide Columns, Export to PDF).
+  const paToolbar = (
+    <div className="hj-grid-toolbar hj-report-tools hj-pa-tools">
+      {toolbar}
+      <span className="hj-grow" />
+      {toolbarRight}
+      <button type="button" className="hj-tool-btn icon" aria-label={chooserLabel} title={chooserLabel} onClick={() => setChooser(true)}>
+        <Icon name="columns" size={13} />
+      </button>
+      {totalsToggle && hasTotals && (
+        <label className="hj-switch">
+          <input type="checkbox" role="switch" aria-checked={showTotals} checked={showTotals} onChange={() => setShowTotals((x) => !x)} />
+          <span className="hj-switch-track" aria-hidden="true" />Show totals
+        </label>
+      )}
+      <button type="button" className="hj-tool-btn hj-download" onClick={exportCsv} disabled={!shown.length}><Icon name="download" size={12} />DOWNLOAD</button>
+      <span className="hj-menu-wrap" ref={exportRef}>
+        <button type="button" className="hj-tool-btn icon" aria-label="More grid actions" aria-haspopup="menu" aria-expanded={exportMenu} onClick={() => setExportMenu((x) => !x)}>
+          <span aria-hidden="true">⋮</span>
+        </button>
+        {exportMenu && (
+          <span className="hj-menu right" role="menu">
+            {columnChooser && <button type="button" role="menuitem" onClick={() => { setExportMenu(false); setChooser(true); }}>{chooserLabel}</button>}
+            <button type="button" role="menuitem" disabled={!shown.length} onClick={exportPdf}>Export to PDF</button>
+          </span>
+        )}
+      </span>
+      {toolbarEnd}
+      {chooserModalEl}
+    </div>
+  );
+
+  const hjToolbar = toolMode === 'pa' ? paToolbar : (
     <div className="hj-grid-toolbar hj-report-tools">
       {toolbar}
       {clearFilters && anyFilter && (

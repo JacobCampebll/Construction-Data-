@@ -462,6 +462,8 @@ export function ReportPage({
       )}
       {titleRow}
       {strip}
+      {/* C6: HeavyJob shows the unit warning between the Template row and the grid card, outside it. */}
+      {banner && <div className="hj-report-banner">{banner}</div>}
       <ReportSheet title={titleRow ? null : title} onPrint={onPrint} toolbar={toolbar}>
         {summary && value && (
           // A18: one quiet line saying what the report shows, with a link back to the filters.
@@ -472,7 +474,6 @@ export function ReportPage({
             )}
           </div>
         )}
-        {banner}
         {children}
       </ReportSheet>
     </div>

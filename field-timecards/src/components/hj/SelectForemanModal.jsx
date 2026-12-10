@@ -28,7 +28,8 @@ export function foremanRows(employees = [], scheduleNames = []) {
  * "Select Foreman" modal: ◉ Active ○ All Foreman, Search:, Code ▲ | First Name | Last Name | Active.
  * onPick(row) with row.name = "First Last". scheduleNames: v_foremen names to merge in.
  */
-export default function SelectForemanModal({ onPick, onClose, scheduleNames = [] }) {
+// multi: tick several foremen; onPick gets the list (each with .name).
+export default function SelectForemanModal({ onPick, onClose, scheduleNames = [], multi = false, values = [] }) {
   const [emps, setEmps] = useState(null);
   const [err, setErr] = useState('');
   const [scope, setScope] = useState('active');
@@ -56,7 +57,8 @@ export default function SelectForemanModal({ onPick, onClose, scheduleNames = []
         { key: 'active', label: 'Active', text: (r) => (r.active ? 'yes' : 'no'), render: (r) => <input type="checkbox" checked={r.active} readOnly disabled aria-label="Active" /> },
       ]}
       rows={rows} loading={!emps && !err} error={err} rowKey={(r) => r.key}
-      onCancel={onClose} onOk={(r) => onPick({ ...r, name: foremanName(r) })}
+      multi={multi} values={values}
+      onCancel={onClose} onOk={(r) => onPick(multi ? r.map((x) => ({ ...x, name: foremanName(x) })) : { ...r, name: foremanName(r) })}
     />
   );
 }
