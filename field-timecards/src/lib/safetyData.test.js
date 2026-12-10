@@ -103,7 +103,7 @@ describe('inspection counts (D5)', () => {
   it('counts yes/no answers; N/A is not inspected', () => {
     const fields = Array.from({ length: 99 }, (_, i) => ({ key: `q${i}`, type: 'yesno' }));
     const answers = Object.fromEntries(fields.map((f, i) => [f.key, i < 97 ? 'yes' : i === 97 ? 'no' : 'na']));
-    expect(inspectionCounts(fields, answers)).toEqual({ inspected: 98, passed: 97, failed: 1, na: 1, passPct: 99, failPct: 1 });
+    expect(inspectionCounts(fields, answers)).toEqual({ total: 99, inspected: 98, passed: 97, failed: 1, na: 1, passPct: 99, failPct: 1 });
     expect(inspectionCounts([], {})).toMatchObject({ inspected: 0, passPct: 0 });
     expect(preTripCounts({ lights: 'ok', brakes: 'defect', horn: 'na' })).toMatchObject({ inspected: 2, failed: 1, passPct: 50 });
     expect(sumCounts([{ inspected: 2, passed: 1, failed: 1, na: 0 }, { inspected: 2, passed: 2, failed: 0, na: 0 }])).toMatchObject({ inspected: 4, passPct: 75 });

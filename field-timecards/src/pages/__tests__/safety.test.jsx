@@ -8,7 +8,7 @@ const data = {
   safety_observation: [{ id: 'o1', job_number: '226436', kind: 'hazard', body: 'Open trench, no barricade', created_by: 'tom@x.com', observed_at: '2026-12-09T14:00:00Z' }],
   safety_observation_comment: [{ id: 'c1', observation_id: 'o1', body: 'Barricaded at 3 pm', created_by: 'sam@x.com', created_at: '2026-12-09T15:00:00Z' }],
   safety_meeting: [{ id: 'm1', meeting_date: '2026-12-08', topic: 'Trench safety', job_number: '226436', leader: 'Bob Lee', created_by: 'me@x.com' }],
-  safety_meeting_attendee: [{ id: 'a1', meeting_id: 'm1', name: 'Reed, Tom', signed_at: '2026-12-08T12:00:00Z' }],
+  safety_meeting_attendee: [{ id: 'a1', meeting_id: 'm1', employee_id: 'e1', name: 'Reed, Tom', signed_at: '2026-12-08T12:00:00Z' }],
   safety_incident: [{ id: 'i1', occurred_at: '2026-12-07T13:00:00Z', incident_type: 'near_miss', severity: 'minor', job_number: '226436', status: 'locked', description: 'Backhoe swung near a laborer', created_by: 'tom@x.com' }],
   safety_incident_collaborator: [],
   employee_cert: [
@@ -78,15 +78,38 @@ describe('Safety', () => {
     expect(row).toEqual({ kind: 'observation', body: 'Good flagging at the gate', job_number: '226436' });
   });
 
-  it('lists Meeting History and opens a meeting and its sign-in list', async () => {
+  it('lists Meeting History with attendance and opens a meeting laid out like its report', async () => {
     at('/safety/meetings', <Safety />);
     expect(await screen.findByRole('heading', { name: 'Meeting History' })).toBeTruthy();
     expect(screen.queryByRole('tablist')).toBeNull();
     expect(screen.getByRole('button', { name: 'New Meeting' })).toBeTruthy();
-    fireEvent.click(await screen.findByRole('link', { name: 'Trench safety' }));
-    expect(await screen.findByText('Attendees (1)')).toBeTruthy();
-    expect(screen.getByText(/Signed/)).toBeTruthy();
+    expect(await screen.findByText('Attendance: 100%')).toBeTruthy();
+    expect(screen.getByText('1 of 1 employees')).toBeTruthy();
+    expect(screen.getByText('0 of 0 visitors')).toBeTruthy();
+    const heads = [...document.querySelectorAll('.sf-history-grid thead th')].map((th) => th.textContent.replace(/[⇅▲▼]/g, ''));
+    expect(heads).toEqual(['', 'Meeting Date', 'Job', 'Recorder', 'Duration (Minutes)', 'Attendance', 'Meeting Details', '']);
+    // An older meeting has no type: its link reads "Meeting", with the subject under it.
+    expect(screen.getByRole('button', { name: 'Meeting' })).toBeTruthy();
+    fireEvent.click(screen.getByText('Trench safety'));
+    expect(await screen.findByRole('heading', { name: 'ATTENDANCE' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Download PDF' })).toBeTruthy();
+    expect(screen.getByText(/Employees: 100% \(1 on site, 1 attended\)/)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'DOCUMENTS' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'SIGNATURES' })).toBeTruthy();
+    expect(await screen.findByText('101')).toBeTruthy();
     expect(screen.getByRole('form', { name: 'Add attendee' })).toBeTruthy();
+    expect(within(screen.getByRole('form', { name: 'Add attendee' })).getByRole('checkbox', { name: 'Attended' }).checked).toBe(true);
+  });
+
+  it('saves a new meeting topic as "<Type> — <Subject>"', async () => {
+    at('/safety/meetings', <Safety />);
+    fireEvent.click(await screen.findByRole('button', { name: 'New Meeting' }));
+    fireEvent.change(screen.getByLabelText('Meeting Type'), { target: { value: 'MSHA 2022+' } });
+    fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'Lockout/Tagout' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save and add attendees' }));
+    await waitFor(() => expect(writes('safety_meeting', 'insert')).toHaveLength(1));
+    const row = writes('safety_meeting', 'insert')[0].ops.find((o) => o[0] === 'insert')[1];
+    expect(row.topic).toBe('MSHA 2022+ — Lockout/Tagout');
   });
 
   it('keeps a locked incident read-only for a foreman, and offers unlock and close to safety', async () => {
@@ -155,11 +178,45 @@ describe('Safety pages (HCSS chrome)', () => {
     expect(screen.getByLabelText('From').disabled).toBe(false);
   });
 
-  it('opens a filled inspection at its failed item and shows the follow-up', async () => {
+  it('opens a filled inspection read-only with its summary, details, location and follow-ups', async () => {
     at('/safety/inspections/sf1', <Safety />);
     expect(await screen.findByRole('heading', { name: 'Shop Inspection' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /DOWNLOAD PDF/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /2 Failed Items/ })).toBeTruthy();
+    expect(screen.getByText(/1\/3 items passed/)).toBeTruthy();
+    expect(screen.getByText(/0 N\/A items/)).toBeTruthy();
+    expect(screen.getByText('FACILITY')).toBeTruthy();
+    expect(screen.getByText('INSPECTION NOTES')).toBeTruthy();
+    expect(screen.getByText('Shop floor')).toBeTruthy();
     expect(document.getElementById('item-clearance')).toBeTruthy();
-    expect(screen.getAllByText(/Follow-up:/).length).toBe(2);
+    expect(screen.getAllByText('FOLLOW UP').length).toBe(2);
+    // A foreman reads it; office or safety may edit the answers.
+    expect(screen.queryByRole('button', { name: 'Edit answers' })).toBeNull();
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    const map = await screen.findByTitle('Job location map');
+    expect(map.getAttribute('src')).toBe('https://maps.google.com/maps?q=38.1,-84.5&z=15&output=embed');
+    expect(screen.getByRole('button', { name: 'View created location' }).disabled).toBe(true);
+  });
+
+  it('lets safety edit the answers of a filled inspection', async () => {
+    data.app_user_capability = [{ capability: 'safety' }];
+    at('/safety/inspections/sf1', <Safety />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit answers' }));
+    expect(await screen.findByRole('button', { name: 'Save changes' })).toBeTruthy();
+    expect(screen.getAllByLabelText('Pass').length).toBe(3);
+  });
+
+  it('lists inspection results and narrows to Equipment', async () => {
+    at('/safety/inspections', <Safety />);
+    expect(await screen.findByText('Inspected Items: 3')).toBeTruthy();
+    expect(screen.getByText('Inspected Items: 2')).toBeTruthy();
+    const heads = [...document.querySelectorAll('.sf-history-grid thead th')].map((th) => th.textContent.replace(/[⇅▲▼]/g, ''));
+    expect(heads).toEqual(['', 'Inspection Date', 'Job', 'Recorder', 'Type', 'Equipment', 'Form', 'Results', '']);
+    fireEvent.click(screen.getByRole('button', { name: 'Show Advanced Filters' }));
+    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'Equipment' } });
+    fireEvent.click(screen.getByRole('button', { name: /Apply/ }));
+    await waitFor(() => expect(screen.queryByText('Inspected Items: 3')).toBeNull());
+    expect(screen.getByRole('link', { name: 'Pre-Trip Inspection' })).toBeTruthy();
   });
 
   it('builds a dashboard from existing records', async () => {

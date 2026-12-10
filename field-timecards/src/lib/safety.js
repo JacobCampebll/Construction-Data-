@@ -154,3 +154,28 @@ export function locationRow(f, job) {
 }
 
 export const empName = (e) => (e ? `${e.last_name || ''}, ${e.first_name || ''}`.replace(/^, |, $/g, '').trim() || e.employee_no || '' : '');
+
+// Safety meeting types. A meeting's topic is stored as "<Type> — <Subject>".
+export const MEETING_TYPES = ['Allen Co Safety', 'MSHA 2022+', 'Toolbox Talk', 'Other'];
+export const TOPIC_SEP = ' — ';
+
+// "MSHA 2022+ — Lockout/Tagout" → { type: 'MSHA 2022+', subject: 'Lockout/Tagout' }.
+// A topic with no separator (older meetings) has no type.
+export function parseTopic(topic) {
+  const t = String(topic || '');
+  const i = t.indexOf(TOPIC_SEP);
+  if (i < 0) return { type: '', subject: t };
+  return { type: t.slice(0, i).trim(), subject: t.slice(i + TOPIC_SEP.length).trim() };
+}
+export const joinTopic = (type, subject) => [String(type || '').trim(), String(subject || '').trim()].filter(Boolean).join(TOPIC_SEP);
+
+// The standard types plus any other type already used on a meeting.
+export function meetingTypes(meetings = []) {
+  const seen = new Set(MEETING_TYPES);
+  const more = [];
+  for (const m of meetings) {
+    const { type } = parseTopic(m.topic);
+    if (type && !seen.has(type)) { seen.add(type); more.push(type); }
+  }
+  return [...MEETING_TYPES, ...more.sort()];
+}

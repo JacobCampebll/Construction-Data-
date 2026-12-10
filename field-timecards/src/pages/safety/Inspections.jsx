@@ -1,48 +1,60 @@
-import { useMemo } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { db, must } from '../../lib/supabase.js';
-import { niceDate } from '../../lib/dates.js';
-import { useLoad, ErrorNote } from '../../components/ui.jsx';
+import { useLoad, ErrorNote, Modal } from '../../components/ui.jsx';
 import { Spinner } from '../../components/hj/Feedback.jsx';
 import Icon from '../../components/hj/Icon.jsx';
 import HistoryFilters, { useHistoryFilters, HISTORY_PRESETS } from '../../components/hj/HistoryFilters.jsx';
 import HistoryTable from '../../components/hj/HistoryTable.jsx';
-import { useCrumbTail } from '../../components/hj/Breadcrumb.jsx';
 import { FORM_KINDS } from '../../lib/fieldOps.js';
 import { label } from '../../lib/safety.js';
 import {
-  inspectionCounts, preTripCounts, filterHistory, recorderName, shortDate, shortTime, titleCase, INSPECTION_TYPES, PRE_TRIP_FAIL,
+  inspectionCounts, preTripCounts, filterHistory, recorderName, shortDate, shortTime,
 } from '../../lib/safetyData.js';
-import { SafetyPage, useRecorders, useJobs, FORM_STATUS, filterLine } from './common.jsx';
-import { FormFill } from './forms.jsx';
+import { SafetyPage, useRecorders, useJobs, useEmployees, employeeOptions, sameEmail, filterLine } from './common.jsx';
+import { loadPreTrips } from './preTrips.js';
+import { formPhotos, formNotes, equipmentText, formReport, tripReport, jobLocations } from './InspectionDetail.jsx';
 
-// Pre-trip inspections are read here as the Equipment inspections. A database without
-// that table (or without access to it) simply shows none.
-async function loadPreTrips(from, to) {
-  let q = db.from('pre_trip_inspection').select('*').order('work_date', { ascending: false }).limit(2000);
-  if (from) q = q.gte('work_date', from);
-  if (to) q = q.lte('work_date', to);
-  const { data, error } = await q;
-  if (error) return { trips: [], equipment: [] };
-  const trips = data || [];
-  const ids = [...new Set(trips.map((p) => p.equipment_id).filter(Boolean))];
-  const eq = ids.length ? await db.from('equipment').select('id,equipment_no,description').in('id', ids) : { data: [] };
-  return { trips, equipment: eq.data || [] };
-}
+export { InspectionDetail } from './InspectionDetail.jsx';
+
 export { loadPreTrips };
 
-const ADVANCED = (forms) => [
-  { key: 'forms', label: 'Forms', options: forms },
-  { key: 'types', label: 'Types', options: INSPECTION_TYPES },
-  { key: 'status', label: 'Status', type: 'select', options: Object.entries(FORM_STATUS) },
+export const INSPECTION_STATUS = [
+  ['failed', 'Has failed items'], ['passed', 'All passed'], ['draft', 'Draft'], ['submitted', 'Submitted'], ['locked', 'Locked'],
 ];
+const RESULT = ['failed', 'passed'];
 
-// /safety/inspections: Inspection History, with TACCon's "Start a form".
+// Status filter: result choices (failed / passed) and form statuses each narrow the list.
+export function matchesStatus(row, picked = []) {
+  const res = picked.filter((s) => RESULT.includes(s));
+  const st = picked.filter((s) => !RESULT.includes(s));
+  if (res.length && !res.includes(row.counts.failed ? 'failed' : 'passed')) return false;
+  if (st.length && !st.includes(row.status)) return false;
+  return true;
+}
+
+// /safety/inspections: Inspection History, with TACCon's "New Inspection".
 export default function Inspections({ me }) {
   const nav = useNavigate();
+  const [choosing, setChoosing] = useState(false);
   const templates = useLoad(async () => must(await db.from('safety_form_template').select('*').order('kind').order('name')), []);
+  const equipment = useLoad(async () => {
+    const { data, error } = await db.from('equipment').select('id,equipment_no,description,default_operator_id').order('equipment_no').limit(5000);
+    return error ? [] : data || [];
+  }, []);
+  const users = useLoad(async () => {
+    const { data, error } = await db.from('app_user').select('email,employee_id').limit(2000);
+    return error ? [] : data || [];
+  }, []);
+  const emps = useEmployees();
   const formOpts = useMemo(() => [...(templates.data || []).map((t) => [t.id, t.name]), ['pretrip', 'Pre-Trip Inspection']], [templates.data]);
-  const advanced = useMemo(() => ADVANCED(formOpts), [formOpts]);
+  const advanced = useMemo(() => [
+    { key: 'operators', label: 'Operators', options: employeeOptions(emps.data || []) },
+    { key: 'equipment', label: 'Equipment', options: (equipment.data || []).map((e) => [e.id, equipmentText(e)]) },
+    { key: 'type', label: 'Type', type: 'select', allLabel: 'All Types', options: [['Facility', 'Facility'], ['Equipment', 'Equipment']] },
+    { key: 'forms', label: 'Forms', options: formOpts },
+    { key: 'status', label: 'Status', options: INSPECTION_STATUS },
+  ], [formOpts, emps.data, equipment.data]);
   const f = useHistoryFilters({ defaultPreset: 'last7', advanced });
   const v = f.value;
   const forms = useLoad(async () => {
@@ -54,122 +66,131 @@ export default function Inspections({ me }) {
   const trips = useLoad(() => loadPreTrips(v.from, v.to), [v.from, v.to]);
   const rec = useRecorders();
   const tById = Object.fromEntries((templates.data || []).map((t) => [t.id, t]));
-  const eqById = Object.fromEntries((trips.data?.equipment || []).map((e) => [e.id, e]));
+  const eqById = Object.fromEntries([...(equipment.data || []), ...(trips.data?.equipment || [])].map((e) => [e.id, e]));
+  const empOf = Object.fromEntries((users.data || []).filter((u) => u.employee_id).map((u) => [String(u.email).toLowerCase(), u.employee_id]));
+  const canManage = me.isOffice || me.isSafety;
   const all = [
-    ...(forms.data || []).map((r) => {
-      const t = tById[r.template_id];
-      return {
-        id: r.id, date: r.submitted_at || r.work_date, work_date: r.work_date, job_number: r.job_number || '', formId: r.template_id,
-        form: t?.name || label(FORM_KINDS, r.kind), type: 'Facility', status: r.status, recorder: r.submitted_by,
-        counts: inspectionCounts(t?.fields, r.answers),
-      };
-    }),
+    ...(forms.data || [])
+      // Drafts show only to their author and the office.
+      .filter((r) => r.status !== 'draft' || me.isOffice || sameEmail(r.submitted_by, me.email))
+      .map((r) => {
+        const t = tById[r.template_id];
+        const ph = formPhotos(r);
+        return {
+          id: r.id, source: 'form', form: r, template: t, date: r.submitted_at || r.created_at, work_date: r.work_date, job_number: r.job_number || '',
+          formId: r.template_id, formName: t?.name || label(FORM_KINDS, r.kind), version: t?.version || 1, type: 'Facility', equipment: '',
+          status: r.status, recorder: r.submitted_by, counts: inspectionCounts(t?.fields, r.answers), operators: [], equipmentId: '',
+          photos: ph.all.length, notes: formNotes(r),
+        };
+      }),
     ...(trips.data?.trips || []).map((p) => {
       const e = eqById[p.equipment_id];
       return {
-        id: `pt-${p.id}`, date: p.created_at || p.work_date, work_date: p.work_date, job_number: p.job_number || '', formId: 'pretrip',
-        form: `Pre-Trip Inspection${e ? ` · ${e.equipment_no}` : ''}`, type: 'Equipment', status: 'submitted', recorder: p.inspector,
-        counts: preTripCounts(p.items),
+        id: `pt-${p.id}`, source: 'trip', trip: p, equipmentRow: e, date: p.created_at, work_date: p.work_date, job_number: p.job_number || '',
+        formId: 'pretrip', formName: 'Pre-Trip Inspection', version: 1, type: 'Equipment', equipment: equipmentText(e),
+        status: 'submitted', recorder: p.inspector, counts: preTripCounts(p.items), equipmentId: p.equipment_id,
+        operators: [e?.default_operator_id, empOf[String(p.inspector || '').toLowerCase()]].filter(Boolean),
+        photos: 0, notes: String(p.notes || '').trim(),
       };
     }),
   ];
   const jobs = useJobs(all.map((r) => r.job_number));
   const rows = filterHistory(all, v, { date: (r) => r.work_date, job: (r) => r.job_number, recorder: (r) => r.recorder })
-    .filter((r) => (!v.forms.length || v.forms.includes(r.formId)) && (!v.types.length || v.types.includes(r.type)) && (!v.status || v.status === r.status));
+    .filter((r) => (!v.forms.length || v.forms.includes(r.formId))
+      && (!v.type || v.type === r.type)
+      && (!v.equipment.length || v.equipment.includes(r.equipmentId))
+      && (!v.operators.length || r.operators.some((o) => v.operators.includes(o)))
+      && matchesStatus(r, v.status));
   const active = (templates.data || []).filter((t) => t.active);
-  const canManage = me.isOffice || me.isSafety;
   const jobQ = v.jobs.length === 1 ? `&job=${encodeURIComponent(v.jobs[0])}` : '';
+  const formText = (r) => `${r.formName}${r.version > 1 ? ` (${r.version})` : ''}`;
+
+  async function makePdf(picked, opts) {
+    const { inspectionPdf } = await import('../../lib/pdf.js');
+    const locs = await jobLocations(picked.map((r) => r.job_number));
+    const reports = picked.map((r) => {
+      const base = { job: jobs.text(r.job_number), location: locs[r.job_number], names: rec.names };
+      return r.source === 'trip'
+        ? tripReport({ ...base, trip: r.trip, equipment: r.equipmentRow })
+        : formReport({ ...base, form: r.form, template: r.template });
+    });
+    return inspectionPdf(reports, opts);
+  }
 
   const cols = [
-    { key: 'date', label: 'Date', render: (r) => <span className="sf-dt">{shortDate(r.date)}<small>{shortTime(r.date)}</small></span>, csv: (r) => `${shortDate(r.date)} ${shortTime(r.date)}`.trim() },
+    {
+      key: 'date', label: 'Inspection Date', get: (r) => `${r.work_date} ${r.date || ''}`,
+      render: (r) => <span className="sf-dt">{shortDate(r.work_date)}<small>{shortTime(r.date)}</small></span>,
+      csv: (r) => shortDate(r.work_date),
+    },
     { key: 'job', label: 'Job', get: (r) => jobs.text(r.job_number) },
-    { key: 'form', label: 'Form', render: (r) => <Link to={`/safety/inspections/${r.id}`}>{r.form}</Link>, get: (r) => r.form },
+    { key: 'recorder', label: 'Recorder', get: (r) => recorderName(r.recorder, rec.names), render: (r) => <span className="sf-upper">{recorderName(r.recorder, rec.names)}</span> },
     { key: 'type', label: 'Type' },
-    { key: 'inspected', label: 'Inspected Items', num: true, get: (r) => r.counts.inspected, render: (r) => <span className="sf-pill">Inspected Items: {r.counts.inspected}</span> },
-    { key: 'failed', label: 'Failed', num: true, get: (r) => r.counts.failed, render: (r) => (r.counts.failed ? <b className="sf-red">{r.counts.failed}</b> : '0') },
-    { key: 'status', label: 'Status', get: (r) => FORM_STATUS[r.status] || r.status },
-    { key: 'recorder', label: 'Recorder', get: (r) => recorderName(r.recorder, rec.names) },
+    { key: 'equipment', label: 'Equipment' },
+    { key: 'form', label: 'Form', get: formText, render: (r) => <Link to={`/safety/inspections/${r.id}`}>{formText(r)}</Link> },
+    {
+      key: 'results', label: 'Results', get: (r) => r.counts.failed * 100000 + r.counts.inspected,
+      csv: (r) => `Inspected Items: ${r.counts.inspected}; Passed ${r.counts.passed}; Failed ${r.counts.failed}`,
+      render: (r) => (
+        <span className="sf-results">
+          <span className="sf-pill">Inspected Items: {r.counts.inspected}</span>
+          <span className="sf-ok"><Icon name="check" size={11} /> {r.counts.passed} ({r.counts.passPct}%)</span>
+          <span className={r.counts.failed ? 'sf-red' : 'muted'}><b>!</b> {r.counts.failed} ({r.counts.failPct}%)</span>
+          {r.status === 'draft' && <span className="tag sf-draft">Draft</span>}
+        </span>
+      ),
+    },
+    {
+      key: 'icons', label: '', sortable: false, get: () => '',
+      render: (r) => (
+        <span className="sf-icons">
+          {r.photos > 0 && <span title={`${r.photos} photo${r.photos === 1 ? '' : 's'}`} aria-label="Has photos"><Icon name="paperclip" size={13} /></span>}
+          {r.notes && <span title="Has notes" aria-label="Has notes"><Icon name="file" size={13} /></span>}
+        </span>
+      ),
+    },
+  ];
+  const csvColumns = [
+    { label: 'Date', get: (r) => shortDate(r.work_date) },
+    { label: 'Job', get: (r) => jobs.text(r.job_number) },
+    { label: 'Recorder', get: (r) => recorderName(r.recorder, rec.names) },
+    { label: 'Type', get: (r) => r.type },
+    { label: 'Equipment', get: (r) => r.equipment },
+    { label: 'Form', get: formText },
+    { label: 'Inspected', get: (r) => r.counts.inspected },
+    { label: 'Passed', get: (r) => r.counts.passed },
+    { label: 'Failed', get: (r) => r.counts.failed },
   ];
 
   return (
     <SafetyPage title="Inspection History">
       <HistoryFilters dateLabel="Inspection Date Range" value={v} defaults={f.defaults} onApply={f.apply} advanced={advanced}
         basic={[{ key: 'jobs', label: 'Jobs', options: jobs.options }, { key: 'recorders', label: 'Recorders', options: rec.options }]} />
-      <section className="panel sf-start" aria-label="Start a form">
-        <b>Start a form</b>
-        {templates.loading ? <Spinner /> : !active.length ? (
-          <span className="small muted"> No forms set up yet.{canManage ? ' Build them under Setup › Inspection Forms.' : ' Office or safety sets them up.'}</span>
-        ) : active.map((t) => (
-          <button key={t.id} type="button" className="btn hj-btn outline" onClick={() => nav(`/safety/inspections/new?template=${t.id}${jobQ}`)}>{t.name}</button>
-        ))}
-        {canManage && <Link className="hj-link-btn" to="/safety/setup/forms">Set up forms</Link>}
-      </section>
       <ErrorNote error={templates.error || forms.error} />
       <HistoryTable
-        title="Inspection History" fileName="inspections" subtitle={filterLine(v, HISTORY_PRESETS)}
+        title="Inspection History" fileName="Inspections" subtitle={filterLine(v, HISTORY_PRESETS)}
         columns={cols} rows={rows} loading={forms.loading || trips.loading} initialSort={{ key: 'date', dir: 'desc' }}
+        makePdf={makePdf} csvColumns={csvColumns}
+        pdfOptions={[{ key: 'passed', label: 'Passed items' }, { key: 'photos', label: 'Photos' }]}
+        onRowClick={(r) => nav(`/safety/inspections/${r.id}`)}
+        toolbar={<button type="button" className="btn hj-btn run" onClick={() => setChoosing(true)}>New Inspection</button>}
       />
+      {choosing && (
+        <Modal title="Start a form" onClose={() => setChoosing(false)} className="sf-modal">
+          {templates.loading ? <Spinner /> : !active.length ? (
+            <p className="small muted">No forms set up yet.{canManage ? ' Build them under Setup › Inspection Forms.' : ' Office or safety sets them up.'}</p>
+          ) : (
+            <ul className="sf-pick-list sf-start-list">
+              {active.map((t) => (
+                <li key={t.id}>
+                  <button type="button" className="btn hj-btn outline" onClick={() => nav(`/safety/inspections/new?template=${t.id}${jobQ}`)}>{t.name}</button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {canManage && <Link className="hj-link-btn" to="/safety/setup/forms">Set up forms</Link>}
+        </Modal>
+      )}
     </SafetyPage>
-  );
-}
-
-// /safety/inspections/:id: a filled form (id), a new one (new?template=), or a pre-trip (pt-<id>).
-export function InspectionDetail({ me }) {
-  const { id } = useParams();
-  const [params] = useSearchParams();
-  const nav = useNavigate();
-  const back = () => nav('/safety/inspections');
-  const isNew = id === 'new';
-  const isTrip = id.startsWith('pt-');
-  const data = useLoad(async () => {
-    if (isTrip) {
-      const p = must(await db.from('pre_trip_inspection').select('*').eq('id', id.slice(3)).maybeSingle());
-      const e = p?.equipment_id ? (await db.from('equipment').select('id,equipment_no,description').eq('id', p.equipment_id).maybeSingle()).data : null;
-      return { trip: p, equipment: e };
-    }
-    const form = isNew ? null : must(await db.from('safety_form').select('*').eq('id', id).maybeSingle());
-    const tid = isNew ? params.get('template') : form?.template_id;
-    const template = tid ? must(await db.from('safety_form_template').select('*').eq('id', tid).maybeSingle()) : null;
-    return { form, template };
-  }, [id, params.get('template')]);
-  const name = isTrip ? 'Pre-Trip Inspection' : data.data?.template?.name;
-  useCrumbTail(name);
-  if (data.loading) return <Spinner />;
-  if (data.error) return <SafetyPage title="Inspection History"><ErrorNote error={data.error} /></SafetyPage>;
-  if (isTrip) return <SafetyPage title="Inspection History"><PreTripView trip={data.data.trip} equipment={data.data.equipment} onBack={back} /></SafetyPage>;
-  if (!isNew && !data.data.form) {
-    return <SafetyPage title="Inspection History"><p className="error">This inspection was not found.</p><Link to="/safety/inspections">← All inspections</Link></SafetyPage>;
-  }
-  const job = params.get('job') ? { job_number: params.get('job') } : null;
-  return (
-    <SafetyPage title="Inspection History">
-      <FormFill template={data.data.template} form={data.data.form} job={job} me={me} onBack={back} />
-    </SafetyPage>
-  );
-}
-
-function PreTripView({ trip, equipment, onBack }) {
-  if (!trip) return <><p className="error">This inspection was not found.</p><button type="button" className="hj-link-btn" onClick={onBack}>← All inspections</button></>;
-  const items = Object.entries(trip.items || {});
-  return (
-    <section className="panel stack" aria-label="Pre-Trip Inspection">
-      <button type="button" className="hj-link-btn" onClick={onBack}>← All inspections</button>
-      <h2>Pre-Trip Inspection{equipment ? ` · ${equipment.equipment_no} ${equipment.description || ''}` : ''}</h2>
-      <p className="small muted">{niceDate(trip.work_date)}{trip.job_number ? ` · Job ${trip.job_number}` : ''} · By {trip.inspector}{trip.meter_reading != null ? ` · Meter ${trip.meter_reading}` : ''}</p>
-      <ul className="sf-trip-items">
-        {items.map(([k, val]) => {
-          const bad = PRE_TRIP_FAIL.includes(String(val).toLowerCase());
-          return (
-            <li key={k} id={`item-${k}`} className={bad ? 'sf-q-failed' : ''}>
-              <span className={`sf-mark ${bad ? 'bad' : 'ok'}`} aria-label={bad ? 'Failed' : 'Passed'}>{bad ? '!' : <Icon name="check" size={11} />}</span>
-              {titleCase(k)} <span className="muted small">({String(val)})</span>
-            </li>
-          );
-        })}
-        {!items.length && <li className="muted">No items recorded.</li>}
-      </ul>
-      {trip.notes && <p className="sf-body">{trip.notes}</p>}
-      {trip.repair_request_id && <p className="small">A repair request was opened: <Link to="/requests/repairs">Repair Requests</Link>.</p>}
-    </section>
   );
 }

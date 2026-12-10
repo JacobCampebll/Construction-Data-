@@ -50,8 +50,8 @@ export function useHistoryFilters({ defaultPreset = 'last7', advanced = [] } = {
   const [params, setParams] = useSearchParams();
   const shape = useMemo(() => ({
     defaultPreset,
-    multi: advanced.filter((f) => f.type !== 'select').map((f) => f.key),
-    single: advanced.filter((f) => f.type === 'select').map((f) => f.key),
+    multi: advanced.filter((f) => !f.type).map((f) => f.key),
+    single: advanced.flatMap((f) => (f.type === 'select' ? [f.key] : f.type === 'custom' ? f.keys || [] : [])),
   }), [defaultPreset, advanced.map((f) => f.key).join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
   const key = params.toString();
   const value = useMemo(() => readFilters(params, shape), [key, shape]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -113,19 +113,21 @@ export function PickModal({ title, options, value, onClose, onSave }) {
  *   Row 2: Jobs / Recorders links · Show Advanced Filters
  *   Advanced: a 3-column grid of "Label: Click to select" links or selects.
  * value/defaults/onApply come from useHistoryFilters. basic and advanced:
- *   [{ key, label, options: [[v, l]], type?: 'select' }]
+ *   [{ key, label, options: [[v, l]], type?: 'select', allLabel? }]
+ *   or { key, type: 'custom', keys: [URL keys], render(draft, set) } for anything else.
  */
 export default function HistoryFilters({ dateLabel, presets = HISTORY_PRESETS, value, defaults, onApply, basic = [], advanced = [] }) {
   const [draft, setDraft] = useState(value);
-  const [adv, setAdv] = useState(() => advanced.some((f) => (f.type === 'select' ? value[f.key] : value[f.key]?.length)));
+  const [adv, setAdv] = useState(() => advanced.some((f) => (f.type === 'custom' ? (f.keys || []).some((k) => value[k])
+    : f.type === 'select' ? value[f.key] : value[f.key]?.length)));
   useEffect(() => { setDraft(value); }, [value]);
   const set = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
   const pickPreset = (preset) => setDraft((d) => ({ ...d, preset, ...(presetRange(preset) || { from: d.from, to: d.to }) }));
   const custom = draft.preset === 'custom';
-  const field = (f) => (f.type === 'select' ? (
+  const field = (f) => (f.type === 'custom' ? <div key={f.key} className="sf-adv-custom">{f.render(draft, set)}</div> : f.type === 'select' ? (
     <label key={f.key} className="sf-inline-select"><b>{f.label}:</b>
       <select aria-label={f.label} value={draft[f.key] || ''} onChange={(e) => set(f.key, e.target.value)}>
-        <option value="">All</option>
+        <option value="">{f.allLabel || 'All'}</option>
         {f.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>
     </label>

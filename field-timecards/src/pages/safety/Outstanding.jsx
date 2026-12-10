@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { db, must, friendly } from '../../lib/supabase.js';
 import { today as todayFn } from '../../lib/dates.js';
@@ -7,6 +7,7 @@ import DataGrid, { filterRows, cellValue } from '../../components/hj/DataGrid.js
 import FilterPanel, { presetRange } from '../../components/hj/FilterPanel.jsx';
 import Icon from '../../components/hj/Icon.jsx';
 import { PickLink } from '../../components/hj/HistoryFilters.jsx';
+import ColumnChooser from '../../components/hj/ColumnChooser.jsx';
 import { toCsv, download } from '../../lib/csv.js';
 import { empName } from '../../lib/safety.js';
 import {
@@ -14,7 +15,7 @@ import {
   FOLLOWUP_STATUSES, DEFAULT_THRESHOLD, shortDate, shortTime,
 } from '../../lib/safetyData.js';
 import { SafetyPage, useEmployees, useRecorders, useJobs } from './common.jsx';
-import { loadPreTrips } from './Inspections.jsx';
+import { loadPreTrips } from './preTrips.js';
 
 export const OUTSTANDING_PRESETS = [
   ['all', 'All'], ['last7', 'Last 7 days'], ['last30', 'Last 30 days'], ['last60', 'Last 60 days'],
@@ -161,33 +162,6 @@ export default function Outstanding({ me }) {
           onSaved={() => { setEditing(null); setSelected([]); data.reload(); }} />
       )}
     </SafetyPage>
-  );
-}
-
-function ColumnChooser({ columns, hidden, setHidden, open, setOpen }) {
-  const ref = useRef();
-  useEffect(() => {
-    if (!open) return undefined;
-    const close = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [open, setOpen]);
-  return (
-    <div className="hj-chooser" ref={ref}>
-      <button type="button" className="btn hj-btn outline sf-eye" aria-label="Show or hide columns" title="Show or hide columns" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Icon name="eye" size={13} />
-      </button>
-      {open && (
-        <div className="hj-chooser-menu right" role="menu">
-          {columns.map((c) => (
-            <label key={c.key} className="hj-radio">
-              <input type="checkbox" checked={!hidden.has(c.key)}
-                onChange={() => setHidden((h) => { const n = new Set(h); n.has(c.key) ? n.delete(c.key) : n.add(c.key); return n; })} />{c.label}
-            </label>
-          ))}
-        </div>
-      )}
-    </div>
   );
 }
 

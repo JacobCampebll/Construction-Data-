@@ -85,7 +85,7 @@ export function inspectionCounts(fields = [], answers = {}) {
   }
   const inspected = passed + failed;
   const pct = (n) => (inspected ? Math.round((n / inspected) * 100) : 0);
-  return { inspected, passed, failed, na, passPct: pct(passed), failPct: pct(failed) };
+  return { total: inspected + na, inspected, passed, failed, na, passPct: pct(passed), failPct: pct(failed) };
 }
 
 // Same counts for a pre-trip: items {"lights":"ok","brakes":"defect"}.
@@ -100,7 +100,7 @@ export function preTripCounts(items = {}) {
   }
   const inspected = passed + failed;
   const pct = (n) => (inspected ? Math.round((n / inspected) * 100) : 0);
-  return { inspected, passed, failed, na, passPct: pct(passed), failPct: pct(failed) };
+  return { total: inspected + na, inspected, passed, failed, na, passPct: pct(passed), failPct: pct(failed) };
 }
 
 // Add counts together (dashboard "overall pass %").
@@ -108,8 +108,47 @@ export function sumCounts(list) {
   const t = list.reduce((a, c) => ({ inspected: a.inspected + c.inspected, passed: a.passed + c.passed, failed: a.failed + c.failed, na: a.na + c.na }),
     { inspected: 0, passed: 0, failed: 0, na: 0 });
   const pct = (n) => (t.inspected ? Math.round((n / t.inspected) * 100) : 0);
-  return { ...t, passPct: pct(t.passed), failPct: pct(t.failed) };
+  return { ...t, total: t.inspected + t.na, passPct: pct(t.passed), failPct: pct(t.failed) };
 }
+
+// Answer of one pre-trip item: 'yes' (pass), 'no' (fail), 'na' or ''.
+export function preTripAnswer(v) {
+  const s = lower(v);
+  if (PRE_TRIP_FAIL.includes(s)) return 'no';
+  if (s === 'na' || s === 'n/a') return 'na';
+  return s ? 'yes' : '';
+}
+
+// Questions grouped by their optional section, in template order ("General" when none).
+export const DEFAULT_SECTION = 'General';
+export function groupBySection(fields = []) {
+  const out = [];
+  const at = {};
+  for (const f of fields || []) {
+    if (isReservedKey(f.key)) continue;
+    const name = String(f.section || '').trim() || DEFAULT_SECTION;
+    if (!(name in at)) { at[name] = out.length; out.push({ section: name, fields: [] }); }
+    out[at[name]].fields.push(f);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Meetings
+// ---------------------------------------------------------------------------
+// Attendance on one meeting. Employees = attendees with an employee_id, visitors = the rest.
+// Attended = signed. pct = signed employees / employees, rounded; null with no employees.
+export function meetingAttendance(attendees = []) {
+  const emp = (attendees || []).filter((a) => a.employee_id);
+  const vis = (attendees || []).filter((a) => !a.employee_id);
+  const signed = (l) => l.filter((a) => a.signed_at).length;
+  const e = signed(emp);
+  return {
+    employees: emp.length, employeesSigned: e, visitors: vis.length, visitorsSigned: signed(vis),
+    pct: emp.length ? Math.round((e / emp.length) * 100) : null,
+  };
+}
+export const attendanceText = (a) => `Attendance: ${a.pct == null ? '—' : `${a.pct}%`}`;
 
 // ---------------------------------------------------------------------------
 // Outstanding items and their follow-ups
@@ -272,4 +311,42 @@ export function pickedText(labels = [], max = 40) {
   if (!labels.length) return 'Click to select';
   const s = labels.join(', ');
   return s.length > max ? `${labels.length} selected` : s;
+}
+
+// Meeting documents are job_doc rows (category "Safety Meeting") whose note starts "meeting:<id>".
+export const MEETING_DOC_CATEGORY = 'Safety Meeting';
+export const meetingDocNote = (id) => `meeting:${id}`;
+export function docMeetingId(note) {
+  const m = /^meeting:([^\s]+)/.exec(String(note || ''));
+  return m ? m[1] : '';
+}
+// { meetingId: [docs] } from job_doc rows.
+export function docsByMeeting(docs = []) {
+  const out = {};
+  for (const d of docs || []) {
+    if (d.category && d.category !== MEETING_DOC_CATEGORY) continue;
+    const id = docMeetingId(d.note);
+    if (id) (out[id] ||= []).push(d);
+  }
+  return out;
+}
+
+// Meetings that match the Topics / Subjects / Type / Employees / View filters.
+//   attendees: safety_meeting_attendee rows; v: { topics, subjects, type, employees, onsite, attended }
+export function filterMeetings(meetings = [], attendees = [], v = {}, parse) {
+  const byMeeting = {};
+  for (const a of attendees || []) (byMeeting[a.meeting_id] ||= []).push(a);
+  const emps = v.employees || [];
+  return (meetings || []).filter((m) => {
+    const { type, subject } = parse(m.topic);
+    if (v.topics?.length && !v.topics.includes(m.topic)) return false;
+    if (v.subjects?.length && !v.subjects.includes(subject)) return false;
+    if (v.type && type !== v.type) return false;
+    if (emps.length) {
+      const mine = (byMeeting[m.id] || []).filter((a) => a.employee_id && emps.includes(a.employee_id));
+      if (!mine.length) return false;
+      if (v.attended && !mine.some((a) => a.signed_at)) return false;
+    }
+    return true;
+  });
 }

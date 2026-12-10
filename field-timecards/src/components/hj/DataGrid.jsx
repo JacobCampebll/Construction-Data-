@@ -117,7 +117,7 @@ export default function DataGrid({
   totals = false, totalsToggle = false, exportName, exportLabel = 'Export to Excel',
   paging = false, emptyText = 'Nothing to display', toolbar, toolbarRight, hideToolbar = false,
   initialSort, className = '', chooserLabel = 'Show/Hide Columns', keepTest = false, toolbarEnd, hiddenKeys, onHiddenKeys, rightTools = false, rowGroups = false,
-  selectable = false, selected: selectedProp, onSelect, groupBy, onShown, isSelectable,
+  selectable = false, selected: selectedProp, onSelect, groupBy, onShown, isSelectable, onRowClick,
 }) {
   const [hideTest] = useHideTestData();
   const allRows = rows;
@@ -361,7 +361,8 @@ export default function DataGrid({
               )),
             ])}
             {!loading && !groups && body.map((r, i) => (
-              <tr key={keyOf(r, i)} className={rowClassName ? rowClassName(r) || '' : ''}>
+              <tr key={keyOf(r, i)} className={`${rowClassName ? rowClassName(r) || '' : ''}${onRowClick ? ' hj-row-link' : ''}`.trim()}
+                onClick={onRowClick ? (e) => { if (!e.target.closest('a,button,input,select,label,textarea')) onRowClick(r); } : undefined}>
                 {selCell(r, i)}
                 {onDetails && (
                   <td className="hj-details-col">
