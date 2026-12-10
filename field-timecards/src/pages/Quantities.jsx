@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { phaseGroupsByCode } from '../lib/fieldOps.js';
 import { db, must } from '../lib/supabase.js';
 import { today, addDays, niceDate } from '../lib/dates.js';
 import { useLoad, ErrorNote, JobPicker } from '../components/ui.jsx';
@@ -100,7 +101,7 @@ export const DETAIL_COLUMNS = [
   { key: 'pct', label: '% Complete', num: true, render: (r) => pct(r.pct) },
 ];
 
-export const GROUP_OPTIONS = [['none', 'No grouping'], ['prefix', 'Cost code prefix'], ['unit', 'Unit (category)'], ['tag', 'Transaction tag']];
+export const GROUP_OPTIONS = [['none', 'No grouping'], ['prefix', 'Cost code prefix'], ['unit', 'Unit (category)'], ['tag', 'Transaction tag'], ['phase_group', 'Phase group (Setup)']];
 export const PREFIX_OPTIONS = [['1', 'First 1 character'], ['2', 'First 2 characters'], ['3', 'First 3 characters'], ['4', 'First 4 characters'], ['segment', 'Up to the first . or -']];
 const hpct = (v) => (v == null ? '' : `${n2(v)}%`);
 export const GROUP_COLUMNS = [
@@ -115,6 +116,15 @@ export const GROUP_COLUMNS = [
   { key: 'hours_to_date', label: 'To-Date Hours', num: true, render: (r) => n2(r.hours_to_date) },
   { key: 'hours_pct', label: '% Hours Used', num: true, render: (r) => hpct(r.hours_pct) },
 ];
+
+// Phase group names per cost code on one job (Setup → Phase Groups).
+async function loadPhaseGroups(jobNo, codes) {
+  const [groups, pats] = await Promise.all([
+    db.from('phase_group').select('id,name,job_number,sort').then(must),
+    db.from('phase_group_code').select('group_id,code_pattern').then(must),
+  ]);
+  return phaseGroupsByCode(codes, groups || [], pats || [], jobNo);
+}
 
 // Tag names per cost code on one job (cost_code → cost_code_tag → tag).
 async function loadCodeTags(jobNo) {
@@ -161,7 +171,12 @@ export default function Quantities() {
   const series = useMemo(() => quantitySeries(prod.data || [], progress.data || [], { from: range.from, to: range.to, show, cumulative, codes }), [prod.data, progress.data, range, show, cumulative, code]); // eslint-disable-line react-hooks/exhaustive-deps
   const visible = series.filter((x) => !hidden.has(x.code));
   const details = useMemo(() => quantityDetails(progress.data || [], codes), [progress.data, code]); // eslint-disable-line react-hooks/exhaustive-deps
-  const codeTags = useLoad(async () => (jobNo && groupBy === 'tag' ? loadCodeTags(jobNo) : {}), [jobNo, groupBy]);
+  const codeTags = useLoad(async () => {
+    if (!jobNo) return {};
+    if (groupBy === 'tag') return loadCodeTags(jobNo);
+    if (groupBy === 'phase_group') return loadPhaseGroups(jobNo, details.map((d) => d.code));
+    return {};
+  }, [jobNo, groupBy, details.length]);
   const groups = useMemo(() => groupPhases(details, groupBy, { prefixLen, tagsByCode: codeTags.data || {} }), [details, groupBy, prefixLen, codeTags.data]);
 
   const apply = () => {

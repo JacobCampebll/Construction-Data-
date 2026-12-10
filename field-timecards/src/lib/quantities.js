@@ -111,9 +111,9 @@ export function groupPhases(rows = [], mode = 'none', { prefixLen = 1, tagsByCod
   for (const r of rows) {
     if (mode === 'prefix') { const k = phaseGroupKey(r.code, prefixLen); add(k, `${k}…`, r); }
     else if (mode === 'unit') { const u = r.unit || ''; add(u || '—', u || 'No unit', r); }
-    else if (mode === 'tag') {
+    else if (mode === 'tag' || mode === 'phase_group') {
       const tags = tagsByCode[r.code] || [];
-      if (!tags.length) add('￿', 'Untagged', r);
+      if (!tags.length) add('￿', mode === 'tag' ? 'Untagged' : 'Not in a phase group', r);
       for (const t of tags) add(t, t, r);
     }
   }

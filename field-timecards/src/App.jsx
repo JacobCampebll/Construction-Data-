@@ -24,6 +24,8 @@ import DiaryNotes from './pages/DiaryNotes.jsx';
 import { FieldLinks } from './pages/Integrations.jsx';
 import Safety from './pages/Safety.jsx';
 import JobSetup from './pages/JobSetup.jsx';
+import Requests from './pages/Requests.jsx';
+import Alerts from './pages/Alerts.jsx';
 import { APP_NAME } from './lib/brand.js';
 
 export default function App() {
@@ -70,6 +72,8 @@ function Shell() {
         <Route path="/field-links" element={<FieldLinks />} />
         <Route path="/safety/:tab?" element={<Safety />} />
         <Route path="/job-setup" element={<JobSetup />} />
+        <Route path="/requests/:tab?" element={<Requests />} />
+        <Route path="/alerts" element={isOffice ? <Alerts /> : <Navigate to="/" />} />
         <Route path="/quantities" element={isOffice ? <Quantities /> : <Navigate to="/" />} />
         <Route path="/schedule-jobs" element={isOffice ? <div className="page"><div className="page-head"><h1>Schedule Jobs</h1></div><ScheduleJobs /></div> : <Navigate to="/" />} />
         <Route path="/change-orders/:id?" element={isOffice ? <ChangeOrders /> : <Navigate to="/" />} />

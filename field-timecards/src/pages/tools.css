@@ -175,6 +175,29 @@
 .cap-cell { text-align: center; }
 .cap-table input[type=checkbox] { width: 1.2rem; height: 1.2rem; }
 
+.sf-questions { padding-left: 1.2rem; display: grid; gap: .6rem; margin: .4rem 0; }
+.sf-questions li > input:not([type=checkbox]), .sf-questions li > textarea { width: 100%; }
+.sf-q-label { font-weight: 600; margin-bottom: .2rem; }
+.sf-req { color: var(--bad); }
+.sf-yesno { display: flex; flex-wrap: wrap; gap: .4rem 1rem; }
+.sf-yesno label { min-height: var(--tap); display: inline-flex; align-items: center; gap: .3rem; }
+.sf-yn-no input:checked + * , .sf-yn-no:has(input:checked) { color: var(--bad); font-weight: 700; }
+.sf-fs-draft { background: #fff4e0; color: var(--warn); }
+.sf-fs-submitted { background: var(--primary-tint); color: var(--primary-dark); }
+.sf-fs-locked { background: #e9ecef; color: var(--ink-strong); }
+.rq-down { border-left: 4px solid var(--bad); }
+.rq-high { border-left: 4px solid var(--warn); }
+.rq-p-down, .rq-s-open { background: #fde8e8; color: var(--bad); }
+.rq-p-high, .rq-s-acknowledged, .rq-s-in_progress, .rq-t-requested { background: #fff4e0; color: var(--warn); }
+.rq-s-done, .rq-t-filled, .rq-t-confirmed { background: #e6f4ea; color: var(--good); }
+.rq-page textarea { width: 100%; }
+.pg-swatch { display: inline-block; width: .8rem; height: .8rem; border-radius: 3px; margin-right: .35rem; vertical-align: middle; }
+.tc-ground, .tc-stages { padding: .5rem .8rem; margin: .5rem 0; }
+.tc-ground label { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; font-weight: 600; }
+.tc-ground select.needs { border-color: var(--warn); background: #fff8e5; }
+.tc-stages ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem 1.4rem; }
+.tc-stages li { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+
 /* ---------- Field Links / Integrations ---------- */
 .fl-grid, .ig-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: .8rem; }
 .fl-card h2, .ig-card h3 { margin: 0 0 .3rem; }

@@ -19,6 +19,8 @@ import MenuButton from '../components/hj/MenuButton.jsx';
 import { RejectButton, ReviseButton } from '../components/hj/Buttons.jsx';
 import { Spinner } from '../components/hj/Feedback.jsx';
 import { JobNotesBanner } from './JobSetup.jsx';
+import { useMyCapabilities } from '../lib/capabilities.js';
+import { stageView, GROUND_CONDITIONS, needsGround } from '../lib/fieldOps.js';
 import { cardTitleDate, headerStatusLines, productionLink, STATUS_LINE } from '../lib/timecards.js';
 
 async function loadRefs(job) {
@@ -49,6 +51,7 @@ export default function CardEdit() {
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState(null);
   const [pdfOut, setPdfOut] = useState(null);
+  const me = useMyCapabilities();
 
   const reload = useCallback(async () => {
     try {
@@ -142,7 +145,7 @@ export default function CardEdit() {
           </ul>
         </div>
         <div className="tc-head-actions">
-          {canSubmit && <button className="btn primary" disabled={busy} onClick={() => act(() => rpc('submit_card', { p_card: card.id }))}>Submit</button>}
+          {canSubmit && <button className="btn primary" disabled={busy} onClick={() => (needsGround(card) ? setErr('Pick the ground conditions before submitting.') : act(() => rpc('submit_card', { p_card: card.id })))}>Submit</button>}
           {canApprove && <button className="btn primary" disabled={busy} onClick={() => act(() => rpc('approve_card', { p_card: card.id }))}>Approve</button>}
           <MenuButton label="More Actions" items={moreItems} />
           {isOffice && (
@@ -164,6 +167,8 @@ export default function CardEdit() {
       {isOffice && !canReject && rejectWhy && <p className="muted small">Reject: {rejectWhy}</p>}
       <ErrorNote error={err} />
       <PdfReady pdf={pdfOut} onClose={() => setPdfOut(null)} />
+      <GroundConditions card={card} editable={editable} onSaved={reloadHeader} setErr={setErr} />
+      <ApprovalStages card={card} me={me} busy={busy} act={act} reload={reloadHeader} />
 
       <Section title="Hours & Production" icon="timecard" className="tc-grid-panel">
         <HoursTab {...ctx} />
@@ -190,6 +195,52 @@ export default function CardEdit() {
         </Modal>
       )}
     </div>
+  );
+}
+
+// Ground conditions for the day; Submit asks for it.
+export function GroundConditions({ card, editable, onSaved, setErr }) {
+  if (!('ground_conditions' in card)) return null;
+  const v = card.ground_conditions || '';
+  const opts = GROUND_CONDITIONS.includes(v) || !v ? GROUND_CONDITIONS : [v, ...GROUND_CONDITIONS];
+  async function save(next) {
+    const { error } = await db.from('time_card').update({ ground_conditions: next || null }).eq('id', card.id);
+    if (error) setErr(friendly(error)); else { setErr(''); onSaved(); }
+  }
+  return (
+    <section className="tc-panel tc-ground" aria-label="Ground conditions">
+      <label>Ground conditions
+        {editable ? (
+          <select value={v} onChange={(e) => save(e.target.value)} className={v ? '' : 'needs'}>
+            <option value="">Pick…</option>
+            {opts.map((o) => <option key={o} value={o}>{o}</option>)}
+          </select>
+        ) : <b>{v || 'Not recorded'}</b>}
+      </label>
+    </section>
+  );
+}
+
+// Superintendent / PM / Accounting sign-off stages on a submitted or approved card.
+export function ApprovalStages({ card, me, busy, act, reload }) {
+  const stages = stageView(card, me);
+  if (!['submitted', 'approved', 'sent_to_payroll'].includes(card.status)) return null;
+  if (!stages.some((s) => s.done || s.canSet)) return null;
+  const set = (s, on) => act(async () => must(await db.from('time_card')
+    .update({ [s.by]: on ? me.email : null, [s.at]: on ? new Date().toISOString() : null }).eq('id', card.id)), reload);
+  return (
+    <section className="tc-panel tc-stages" aria-label="Approval stages">
+      <ul>
+        {stages.map((s) => (
+          <li key={s.key}>
+            <b>{s.label}:</b>{' '}
+            {s.done ? <span>{s.who} <span className="muted">{niceTime(s.when)}</span></span> : <span className="muted">not yet</span>}
+            {s.canSet && <button className="btn small" disabled={busy} onClick={() => set(s, true)}>{s.verb}</button>}
+            {s.canClear && <button type="button" className="hj-link-btn" disabled={busy} onClick={() => set(s, false)}>Clear</button>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

@@ -4,6 +4,7 @@ export const SETUP_TREE = [
   { group: 'Jobs', icon: 'jobs', items: [
     ['jobs', 'Job List'],
     ['tags', 'Transaction Tags'],
+    ['phase-groups', 'Phase Groups'],
   ] },
   { group: 'Employees', icon: 'users', items: [
     ['employees', 'Employee List'],
@@ -12,6 +13,7 @@ export const SETUP_TREE = [
     ['pay-classes', 'Pay Classes'],
     ['cost-adjustments', 'Cost Adjustments'],
     ['workers-comp', "Workers' Comp"],
+    ['rate-sets', 'Rate Sets'],
     ['departments', 'Departments'],
   ] },
   { group: 'Equipment', icon: 'equipment', items: [

@@ -185,7 +185,7 @@ describe('Integrations hub', () => {
     expect(safeUrl(' https://moves.example/x ')).toBe('https://moves.example/x');
     expect(unitLink('https://moves.example/u/{unit}', 'EX 12')).toBe('https://moves.example/u/EX%2012');
     expect(unitLink('https://moves.example/', 'EX')).toBe('https://moves.example/');
-    expect(FIELD_LINKS.map((l) => l.name)).toEqual(['Quick Find Equipment Moves', 'Plans & Specs', 'BuildWitt', 'Motive']);
+    expect(FIELD_LINKS.map((l) => l.name)).toEqual(['Quick Find Equipment Moves', 'Plans & Specs', 'BuildWitt', 'Motive', 'Pre-Trip Inspections']);
   });
 });
 

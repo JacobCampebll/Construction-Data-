@@ -8,6 +8,9 @@ import DataGrid from '../components/hj/DataGrid.jsx';
 import { Spinner } from '../components/hj/Feedback.jsx';
 import { safeUrl } from '../lib/integrations.js';
 import {
+  FORM_KINDS, FIELD_TYPES, fieldKey, validateTemplate, missingAnswers, flaggedAnswers,
+} from '../lib/fieldOps.js';
+import {
   OBSERVATION_KINDS, INCIDENT_TYPES, SEVERITIES, INCIDENT_STATUS, CERT_KINDS, CERT_STATE_TEXT,
   label, incidentActions, canEditIncident, validateIncident, certState, empName,
 } from '../lib/safety.js';
@@ -16,9 +19,12 @@ export const SAFETY_TABS = [
   ['observations', 'Observations'],
   ['meetings', 'Toolbox Talks'],
   ['incidents', 'Incidents'],
+  ['forms', 'Forms'],
   ['certs', 'Certifications'],
   ['sds', 'SDS Library'],
+  ['bonus', 'Safety Bonus'],
 ];
+const OFFICE_TABS = ['bonus'];
 
 const sameEmail = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
 const blank = (v) => (String(v ?? '').trim() || null);
@@ -574,8 +580,298 @@ function SdsForm({ onDone }) {
   );
 }
 
-const TAB_BODY = { observations: ObservationsTab, meetings: MeetingsTab, incidents: IncidentsTab, certs: CertsTab, sds: SdsTab };
-const JOB_TABS = ['observations', 'meetings', 'incidents'];
+// ---------------------------------------------------------------------------
+// Safety forms: templates (office or safety build them) and filled forms.
+// ---------------------------------------------------------------------------
+const FORM_STATUS = { draft: 'Draft', submitted: 'Submitted', locked: 'Locked' };
+
+function FormsTab({ job, me }) {
+  const [view, setView] = useState(null); // {mode:'fill', template} | {mode:'open', form} | {mode:'templates'}
+  const canManage = me.isOffice || me.isSafety;
+  const templates = useLoad(async () => must(await db.from('safety_form_template').select('*').order('kind').order('name')), []);
+  const forms = useLoad(async () => {
+    let q = db.from('safety_form').select('*').order('work_date', { ascending: false }).limit(300);
+    if (job) q = q.eq('job_number', job.job_number);
+    return must(await q);
+  }, [job?.job_number]);
+  const tById = Object.fromEntries((templates.data || []).map((t) => [t.id, t]));
+  const active = (templates.data || []).filter((t) => t.active);
+  const done = () => { setView(null); forms.reload(); templates.reload(); };
+
+  if (view?.mode === 'templates') return <TemplateAdmin templates={templates.data || []} onBack={done} />;
+  if (view?.mode === 'fill' || view?.mode === 'open') {
+    const form = view.form || null;
+    const tpl = view.template || tById[form?.template_id];
+    return <FormFill template={tpl} form={form} job={job} me={me} onBack={done} />;
+  }
+  const cols = [
+    { key: 'work_date', label: 'Date', render: (r) => niceDate(r.work_date) },
+    { key: 'form', label: 'Form', render: (r) => <button type="button" className="hj-link-btn" onClick={() => setView({ mode: 'open', form: r })}>{tById[r.template_id]?.name || label(FORM_KINDS, r.kind)}</button>, get: (r) => tById[r.template_id]?.name || r.kind },
+    { key: 'job_number', label: 'Job' },
+    { key: 'flags', label: 'Items marked No', num: true, get: (r) => flaggedAnswers(tById[r.template_id]?.fields, r.answers).length },
+    { key: 'status', label: 'Status', render: (r) => <span className={`tag sf-fs-${r.status}`}>{FORM_STATUS[r.status]}</span>, get: (r) => FORM_STATUS[r.status] },
+    { key: 'submitted_by', label: 'By' },
+  ];
+  return (
+    <>
+      <section className="panel" aria-label="Start a form">
+        <h2>Start a form{job ? ` · ${job.job_number}` : ''}</h2>
+        {templates.loading ? <Spinner /> : !active.length ? (
+          <p className="small muted">No forms set up yet.{canManage ? ' Use "Set up forms" to build the JSA, traffic control and other checklists.' : ' Office or safety sets them up.'}</p>
+        ) : (
+          <div className="actions">{active.map((t) => <button key={t.id} className="btn" onClick={() => setView({ mode: 'fill', template: t })}>{t.name}</button>)}</div>
+        )}
+        {canManage && <p><button type="button" className="hj-link-btn" onClick={() => setView({ mode: 'templates' })}>Set up forms</button></p>}
+      </section>
+      <ErrorNote error={templates.error || forms.error} />
+      {forms.loading ? <Spinner /> : <DataGrid columns={cols} rows={forms.data || []} rowKey="id" exportName="safety_forms" emptyText="No forms filled in yet" />}
+      <p className="small muted">Pre-trip inspections are done on Allen's pre-trip site: see <Link to="/field-links">Tools → Field Links</Link>.</p>
+    </>
+  );
+}
+
+function AnswerInput({ f, value, onChange, disabled }) {
+  const id = `q-${f.key}`;
+  if (f.type === 'yesno') {
+    return (
+      <div className="sf-yesno" role="radiogroup" aria-label={f.label}>
+        {[['yes', 'Yes'], ['no', 'No'], ['na', 'N/A']].map(([k, l]) => (
+          <label key={k} className={`check sf-yn-${k}`}><input type="radio" name={id} checked={value === k} disabled={disabled} onChange={() => onChange(k)} /> {l}</label>
+        ))}
+      </div>
+    );
+  }
+  if (f.type === 'check') return <input type="checkbox" aria-label={f.label} checked={value === true} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />;
+  if (f.type === 'textarea') return <textarea aria-label={f.label} rows={3} value={value || ''} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
+  return <input aria-label={f.label} type={f.type === 'number' ? 'number' : 'text'} value={value ?? ''} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
+}
+
+function FormFill({ template, form, job, me, onBack }) {
+  const [answers, setAnswers] = useState(form?.answers || {});
+  const [date, setDate] = useState(form?.work_date || today());
+  const [pick, setPick] = useState(form?.job_number ? { job_number: form.job_number } : job);
+  const [err, setErr] = useState('');
+  const [ok, setOk] = useState('');
+  if (!template) return <section className="panel"><p className="error">This form's template is missing.</p><button className="btn" onClick={onBack}>Back</button></section>;
+  const fields = template.fields || [];
+  const status = form?.status || 'draft';
+  const canManage = me.isOffice || me.isSafety;
+  const mine = !form || sameEmail(form.submitted_by, me.email);
+  const editable = status === 'draft' ? (mine || canManage) : status === 'submitted' && canManage;
+
+  async function save(nextStatus) {
+    setErr(''); setOk('');
+    if (nextStatus === 'submitted') {
+      const miss = missingAnswers(fields, answers);
+      if (miss.length) { setErr(`Answer: ${miss.join('; ')}`); return; }
+    }
+    const row = { answers, work_date: date, job_number: pick?.job_number || null, status: nextStatus,
+      ...(nextStatus === 'submitted' && status !== 'submitted' ? { submitted_at: new Date().toISOString() } : {}) };
+    const res = form
+      ? await db.from('safety_form').update(row).eq('id', form.id)
+      : await db.from('safety_form').insert({ ...row, template_id: template.id, kind: template.kind });
+    if (res.error) setErr(friendly(res.error));
+    else if (nextStatus === 'draft') setOk('Saved as a draft.');
+    else onBack();
+  }
+  async function setStatus(next) {
+    setErr('');
+    const extra = next === 'locked' ? { locked_by: me.email, locked_at: new Date().toISOString() } : { locked_by: null, locked_at: null };
+    const { error } = await db.from('safety_form').update({ status: next, ...extra }).eq('id', form.id);
+    if (error) setErr(friendly(error)); else onBack();
+  }
+  async function remove() {
+    if (!window.confirm('Delete this draft form?')) return;
+    const { error } = await db.from('safety_form').delete().eq('id', form.id);
+    if (error) setErr(friendly(error)); else onBack();
+  }
+  const flags = flaggedAnswers(fields, answers);
+  return (
+    <section className="panel stack sf-form" aria-label={template.name}>
+      <button type="button" className="hj-link-btn" onClick={onBack}>← All forms</button>
+      <div className="sf-item-head"><h2>{template.name}</h2><span className={`tag sf-fs-${status}`}>{FORM_STATUS[status]}</span></div>
+      {form && <p className="small muted">By {form.submitted_by}{form.submitted_at ? ` · submitted ${niceTime(form.submitted_at)}` : ''}{form.locked_by ? ` · locked by ${form.locked_by}` : ''}</p>}
+      <div className="sf-row">
+        <label>Date <input type="date" value={date} disabled={!editable} onChange={(e) => setDate(e.target.value)} /></label>
+        <label className="grow">Job {editable ? <JobPicker value={pick} onChange={setPick} placeholder="Job" /> : <b>{pick?.job_number || '—'}</b>}</label>
+      </div>
+      <ol className="sf-questions">
+        {fields.map((f) => (
+          <li key={f.key}>
+            <div className="sf-q-label">{f.label}{f.required && <span className="sf-req" title="Required"> *</span>}</div>
+            <AnswerInput f={f} value={answers[f.key]} disabled={!editable} onChange={(v) => setAnswers({ ...answers, [f.key]: v })} />
+          </li>
+        ))}
+      </ol>
+      {flags.length > 0 && <div className="banner bad" role="note">Marked No: {flags.join('; ')}</div>}
+      <ErrorNote error={err} />
+      {ok && <p className="ok">{ok}</p>}
+      <div className="actions">
+        {editable && status === 'draft' && <button className="btn primary" onClick={() => save('submitted')}>Submit</button>}
+        {editable && status === 'draft' && <button className="btn" onClick={() => save('draft')}>Save draft</button>}
+        {editable && status === 'submitted' && <button className="btn primary" onClick={() => save('submitted')}>Save changes</button>}
+        {canManage && status === 'submitted' && <button className="btn" onClick={() => setStatus('locked')}>Lock</button>}
+        {canManage && status === 'locked' && <button className="btn" onClick={() => setStatus('submitted')}>Unlock</button>}
+        {form && status === 'draft' && (mine || me.isOffice) && <button className="btn danger" onClick={remove}>Delete draft</button>}
+      </div>
+    </section>
+  );
+}
+
+const STARTERS = {
+  jsa: ['Hazards for today\'s work reviewed with the crew', 'PPE checked (hard hat, vest, glasses, boots)', 'Utilities located / 811 ticket current', 'Overhead lines identified and spotter assigned', 'Emergency plan and nearest hospital reviewed'],
+  traffic_control: ['Signs set per the traffic control plan', 'Flaggers certified and in position', 'Cones / drums spaced correctly', 'Arrow board working', 'Work zone speed limit posted'],
+};
+
+function TemplateAdmin({ templates, onBack }) {
+  const [edit, setEdit] = useState(null);
+  const [err, setErr] = useState('');
+  const start = (kind) => setEdit({ kind, name: label(FORM_KINDS, kind), active: true, fields: (STARTERS[kind] || []).map((l, i, a) => ({ key: fieldKey(l, a.slice(0, i).map((x) => fieldKey(x))), label: l, type: 'yesno', required: true })) });
+  async function save() {
+    setErr('');
+    const errs = validateTemplate(edit);
+    if (errs.length) { setErr(errs.join(' ')); return; }
+    const row = { kind: edit.kind, name: edit.name.trim(), active: edit.active !== false, fields: edit.fields };
+    // Changing questions on a template that has been used bumps its version.
+    const res = edit.id
+      ? await db.from('safety_form_template').update({ ...row, version: (edit.version || 1) + 1 }).eq('id', edit.id)
+      : await db.from('safety_form_template').insert(row);
+    if (res.error) setErr(friendly(res.error)); else onBack();
+  }
+  const setField = (i, patch) => setEdit({ ...edit, fields: edit.fields.map((f, j) => (j === i ? { ...f, ...patch } : f)) });
+  const move = (i, d) => {
+    const f = [...edit.fields]; const j = i + d;
+    if (j < 0 || j >= f.length) return;
+    [f[i], f[j]] = [f[j], f[i]]; setEdit({ ...edit, fields: f });
+  };
+  if (edit) {
+    return (
+      <section className="panel stack sf-form" aria-label="Edit form">
+        <h2>{edit.id ? 'Edit form' : 'New form'}</h2>
+        <div className="sf-row">
+          <label>Kind <Select value={edit.kind} onChange={(v) => setEdit({ ...edit, kind: v })} options={FORM_KINDS} aria-label="Kind" /></label>
+          <label className="grow">Name <input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
+          <label className="check"><input type="checkbox" checked={edit.active !== false} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> In use</label>
+        </div>
+        <h3>Questions</h3>
+        <ol className="sf-questions">
+          {edit.fields.map((f, i) => (
+            <li key={f.key} className="sf-row">
+              <input className="grow" aria-label={`Question ${i + 1}`} value={f.label} onChange={(e) => setField(i, { label: e.target.value })} />
+              <Select value={f.type} onChange={(v) => setField(i, { type: v })} options={FIELD_TYPES} aria-label={`Answer type ${i + 1}`} />
+              <label className="check"><input type="checkbox" checked={!!f.required} onChange={(e) => setField(i, { required: e.target.checked })} /> Required</label>
+              <button type="button" className="hj-link-btn" onClick={() => move(i, -1)} aria-label="Move up">↑</button>
+              <button type="button" className="hj-link-btn" onClick={() => move(i, 1)} aria-label="Move down">↓</button>
+              <button type="button" className="hj-link-btn" onClick={() => setEdit({ ...edit, fields: edit.fields.filter((_, j) => j !== i) })}>Remove</button>
+            </li>
+          ))}
+        </ol>
+        <div className="actions">
+          <button type="button" className="btn" onClick={() => setEdit({ ...edit, fields: [...edit.fields, { key: fieldKey('question', edit.fields.map((f) => f.key)), label: '', type: 'yesno', required: false }] })}>Add question</button>
+        </div>
+        <ErrorNote error={err} />
+        <div className="actions"><button className="btn primary" onClick={save}>Save form</button><button className="btn" onClick={() => { setEdit(null); setErr(''); }}>Cancel</button></div>
+      </section>
+    );
+  }
+  return (
+    <section className="panel" aria-label="Set up forms">
+      <button type="button" className="hj-link-btn" onClick={onBack}>← Back to forms</button>
+      <h2>Set up forms</h2>
+      {!templates.length ? <p className="muted">No forms yet.</p> : (
+        <ul className="sf-attendees">
+          {templates.map((t) => (
+            <li key={t.id}><b>{t.name}</b> <span className="tag">{label(FORM_KINDS, t.kind)}</span> <span className="small muted">{(t.fields || []).length} questions · v{t.version}{t.active ? '' : ' · not in use'}</span>
+              <button type="button" className="hj-link-btn" onClick={() => setEdit({ ...t, fields: [...(t.fields || [])] })}>Edit</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <h3>New form</h3>
+      <div className="actions">{FORM_KINDS.map(([k, l]) => <button key={k} className="btn" onClick={() => start(k)}>{l}</button>)}</div>
+      <p className="small muted">JSA and traffic control start with a few common questions you can change.</p>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Safety bonus: office reads, admin enters (dollars).
+// ---------------------------------------------------------------------------
+const BONUS_STATUS = [['pending', 'Pending'], ['approved', 'Approved'], ['paid', 'Paid'], ['forfeited', 'Forfeited']];
+
+function BonusTab({ me }) {
+  const emps = useEmployees();
+  const [adding, setAdding] = useState(false);
+  const [err, setErr] = useState('');
+  const list = useLoad(async () => must(await db.from('safety_bonus_record').select('*').order('period_end', { ascending: false }).limit(5000)), []);
+  const byId = useMemo(() => Object.fromEntries((emps.data || []).map((e) => [e.id, e])), [emps.data]);
+  const rows = (list.data || []).map((r) => ({ ...r, employee: empName(byId[r.employee_id]) || '(inactive employee)' }));
+  const setStatus = async (r, status) => {
+    const { error } = await db.from('safety_bonus_record').update({ status }).eq('id', r.id);
+    if (error) setErr(friendly(error)); else list.reload();
+  };
+  const cols = [
+    { key: 'employee', label: 'Employee' },
+    { key: 'period', label: 'Period', get: (r) => `${niceDate(r.period_start)} to ${niceDate(r.period_end)}` },
+    { key: 'rule', label: 'Rule' },
+    { key: 'amount', label: 'Amount', num: true, total: 'sum', render: (r) => (r.amount == null ? '' : `$${Number(r.amount).toFixed(2)}`) },
+    { key: 'status', label: 'Status', render: (r) => (me.isAdmin
+      ? <Select value={r.status} onChange={(v) => setStatus(r, v)} options={BONUS_STATUS} aria-label={`Status for ${r.employee}`} />
+      : label(BONUS_STATUS, r.status)), get: (r) => label(BONUS_STATUS, r.status) },
+    { key: 'notes', label: 'Notes' },
+  ];
+  return (
+    <>
+      <div className="actions compact">{me.isAdmin && !adding && <button className="btn primary" onClick={() => setAdding(true)}>Add bonus record</button>}</div>
+      {adding && <BonusForm emps={emps.data || []} onDone={() => { setAdding(false); list.reload(); }} />}
+      <ErrorNote error={err || list.error || emps.error} />
+      {list.loading ? <Spinner /> : <DataGrid columns={cols} rows={rows} rowKey="id" totals exportName="safety_bonus" emptyText="No safety bonus records" />}
+      <p className="small muted">Office can see this; only an admin enters or changes amounts.</p>
+    </>
+  );
+}
+
+function BonusForm({ emps, onDone }) {
+  const [f, setF] = useState({ employee_id: '', period_start: '', period_end: '', rule: '', amount: '', notes: '' });
+  const [err, setErr] = useState('');
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  async function save(e) {
+    e.preventDefault();
+    if (!f.employee_id || !f.period_start || !f.period_end) { setErr('Pick an employee and the period.'); return; }
+    if (f.period_end < f.period_start) { setErr('The period ends before it starts.'); return; }
+    const amt = f.amount === '' ? null : Number(f.amount);
+    if (amt != null && (Number.isNaN(amt) || amt < 0)) { setErr('Amount must be 0 or more.'); return; }
+    const { error } = await db.from('safety_bonus_record').insert({
+      employee_id: f.employee_id, period_start: f.period_start, period_end: f.period_end, rule: blank(f.rule), amount: amt, notes: blank(f.notes),
+    });
+    if (error) setErr(friendly(error)); else onDone();
+  }
+  return (
+    <form className="panel stack sf-form" onSubmit={save} aria-label="Add bonus record">
+      <h2>Add safety bonus record</h2>
+      <div className="sf-row">
+        <label className="grow">Employee
+          <select value={f.employee_id} onChange={set('employee_id')}>
+            <option value="">Pick an employee…</option>
+            {emps.map((x) => <option key={x.id} value={x.id}>{empName(x)}</option>)}
+          </select>
+        </label>
+        <label>From <input type="date" value={f.period_start} onChange={set('period_start')} /></label>
+        <label>To <input type="date" value={f.period_end} onChange={set('period_end')} /></label>
+      </div>
+      <div className="sf-row">
+        <label className="grow">Rule <input value={f.rule} onChange={set('rule')} placeholder="No recordables this quarter" /></label>
+        <label>Amount ($) <input type="number" min="0" step="0.01" value={f.amount} onChange={set('amount')} /></label>
+      </div>
+      <label>Notes <input value={f.notes} onChange={set('notes')} /></label>
+      <ErrorNote error={err} />
+      <div className="actions"><button className="btn primary">Save</button><button type="button" className="btn" onClick={onDone}>Cancel</button></div>
+    </form>
+  );
+}
+
+const TAB_BODY = { observations: ObservationsTab, meetings: MeetingsTab, incidents: IncidentsTab, forms: FormsTab, certs: CertsTab, sds: SdsTab, bonus: BonusTab };
+const JOB_TABS = ['observations', 'meetings', 'incidents', 'forms'];
 
 // /safety/:tab
 export default function Safety() {
@@ -583,7 +879,7 @@ export default function Safety() {
   const [params, setParams] = useSearchParams();
   const me = useMyCapabilities();
   const Body = TAB_BODY[tab];
-  if (!Body) return <Navigate to="/safety/observations" replace />;
+  if (!Body || (OFFICE_TABS.includes(tab) && !me.isOffice)) return <Navigate to="/safety/observations" replace />;
   const jobNo = params.get('job') || '';
   const job = jobNo ? { job_number: jobNo, job_name: params.get('name') || '' } : null;
   const q = jobNo ? `?job=${encodeURIComponent(jobNo)}` : '';
@@ -592,7 +888,7 @@ export default function Safety() {
     <div className="page sf-page">
       <div className="page-head"><h1>{title}</h1></div>
       <div className="hj-tabs" role="tablist" aria-label="Safety">
-        {SAFETY_TABS.map(([k, l]) => (
+        {SAFETY_TABS.filter(([k]) => me.isOffice || !OFFICE_TABS.includes(k)).map(([k, l]) => (
           <Link key={k} role="tab" aria-selected={k === tab} className={k === tab ? 'on' : ''} to={`/safety/${k}${JOB_TABS.includes(k) ? q : ''}`}>{l}</Link>
         ))}
       </div>
