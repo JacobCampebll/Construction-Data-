@@ -5,6 +5,7 @@ import { today as todayFn, addDays, weekStartOf, parse, fmt } from '../../lib/da
 export const DATE_PRESETS = [
   ['today', 'Today'],
   ['last7', 'Last 7 Days'],
+  ['last30', 'Last 30 Days'],
   ['thisPayWeek', 'This Pay Week'],
   ['lastPayWeek', 'Last Pay Week'],
   ['thisMonth', 'This Month'],
@@ -19,6 +20,7 @@ export function presetRange(preset, today = todayFn(), weekStart = 1) {
   switch (preset) {
     case 'today': return { from: today, to: today };
     case 'last7': return { from: addDays(today, -6), to: today };
+    case 'last30': return { from: addDays(today, -29), to: today };
     case 'thisPayWeek': { const s = weekStartOf(today, weekStart); return { from: s, to: addDays(s, 6) }; }
     case 'lastPayWeek': { const s = addDays(weekStartOf(today, weekStart), -7); return { from: s, to: addDays(s, 6) }; }
     case 'thisMonth': return { from: monthStart(today), to: monthEnd(today) };
@@ -70,10 +72,15 @@ export default function FilterPanel({
       {inline && backLabel && (
         <button type="button" className="hj-link-btn hj-filter-back" onClick={close}><Icon name="back" size={12} />{backLabel}</button>
       )}
-      <div className="hj-filter-head">
-        <span><Icon name="funnel" size={13} /> {title}</span>
-        <button type="button" className="hj-filter-close" aria-label="Close" onClick={close}><Icon name="close" size={14} /></button>
-      </div>
+      {/* HeavyJob's slide-out panel has no title bar, only the sections; the inline Time Cards panel keeps one. */}
+      {inline ? (
+        <div className="hj-filter-head">
+          <span><Icon name="funnel" size={13} /> {title}</span>
+          <button type="button" className="hj-filter-close" aria-label="Close" onClick={close}><Icon name="close" size={14} /></button>
+        </div>
+      ) : (
+        <button type="button" className="hj-filter-x" aria-label="Close" onClick={close}><Icon name="close" size={13} /></button>
+      )}
       <div className="hj-filter-body">
         {sections.map((s) => (
           <section key={s.key} className="hj-filter-section">
@@ -85,7 +92,7 @@ export default function FilterPanel({
         ))}
       </div>
       <div className="hj-filter-foot">
-        <button type="button" className="btn hj-btn primary block" onClick={apply} disabled={!applyOk}><Icon name="check" size={13} /> Apply</button>
+        <button type="button" className="btn hj-btn run hj-apply" onClick={apply} disabled={!applyOk}><Icon name="check" size={13} /> Apply</button>
       </div>
     </>
   );

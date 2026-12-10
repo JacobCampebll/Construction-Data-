@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { db } from '../../lib/supabase.js';
 import FilterStrip from '../../components/hj/FilterStrip.jsx';
 import DataGrid from '../../components/hj/DataGrid.jsx';
+import Icon from '../../components/hj/Icon.jsx';
 import { common, fetchAll, useRows, Loading, n2 } from './kit.jsx';
 import { fkey, ProductionDetail } from './detail.jsx';
 import { ReportPage, useReportFilter, useForemen, sec, summarize } from './panel.jsx';
@@ -18,55 +19,104 @@ export function axisTicks(lo, hi, count = 4) {
   return out;
 }
 
+export const CHART_MIN_BAND = 44;
+export const CHART_MAX_BAR = 56;
+const CHART_LEFT = 78;
+const CHART_RIGHT = 16;
+
 /*
- * Expected − Actual hours by job. Bars above zero (green) came in under the budgeted hours,
- * bars below zero (red) went over. Job labels are rotated under the axis.
+ * Bar layout for the variance chart. Bands share the container width so a single job
+ * sits centered in a full-width plot. Below CHART_MIN_BAND px a band stays at that
+ * width, the plot scrolls sideways and the job labels turn -45°.
+ */
+export function chartLayout(n, containerWidth = 960) {
+  const avail = Math.max(0, containerWidth - CHART_LEFT - CHART_RIGHT);
+  const natural = n > 0 ? avail / n : avail;
+  const rotate = natural < CHART_MIN_BAND;
+  const band = rotate ? CHART_MIN_BAND : natural;
+  const barW = Math.min(CHART_MAX_BAR, band * 0.6);
+  const width = Math.max(containerWidth, CHART_LEFT + n * band + CHART_RIGHT);
+  return { left: CHART_LEFT, right: CHART_RIGHT, band, barW, width, rotate, scrolls: width > containerWidth };
+}
+
+// Width of an element, kept up to date as the window resizes.
+export function useWidth(fallback = 960) {
+  const ref = useRef(null);
+  const [w, setW] = useState(fallback);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const read = () => { const cw = el.clientWidth; if (cw > 0) setW(cw); };
+    read();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', read);
+      return () => window.removeEventListener('resize', read);
+    }
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w];
+}
+
+/*
+ * Expected − Actual hours by job, full width like HeavyJob: gridlines, a zero line, a
+ * y-axis title and "Jobs" under the bars. Bars above zero (green) came in under the
+ * budgeted hours, bars below zero (red) went over.
  */
 export function VarianceChart({ data = [], height = 260 }) {
+  const [ref, containerWidth] = useWidth();
   if (!data.length) {
     return <p className="muted small hj-chart-empty">Nothing to chart: no cost codes in this range have a budgeted quantity and hours (Setup → Cost Codes).</p>;
   }
+  const L = chartLayout(data.length, containerWidth);
+  const h = Math.max(260, height);
   const top = 16;
-  const bottom = 86;
-  const left = 56;
-  const band = 56;
-  const width = left + data.length * band + 16;
-  const plotH = height - top - bottom;
+  const bottom = L.rotate ? 84 : 52;
+  const { left, band, barW, width } = L;
+  const plotH = h - top - bottom;
   const vals = data.map((d) => d.variance);
   const ticks = axisTicks(Math.min(0, ...vals), Math.max(0, ...vals));
   const lo = Math.min(...ticks);
   const hi = Math.max(...ticks);
   const y = (v) => top + ((hi - v) / (hi - lo || 1)) * plotH;
   const zero = y(0);
+  const labelY = h - bottom + 16;
   return (
     <figure className="hj-chart">
       <figcaption className="hj-chart-title">Expected − Actual by job <span className="muted">(labor hours)</span></figcaption>
-      <div className="hj-chart-scroll">
-        <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" aria-label="Expected minus actual hours by job">
+      <div className="hj-chart-scroll" ref={ref}>
+        <svg
+          viewBox={`0 0 ${width} ${h}`} width={L.scrolls ? width : '100%'} height={h}
+          preserveAspectRatio="xMinYMid meet" role="img" aria-label="Expected minus actual hours by job"
+        >
           {ticks.map((t) => (
             <g key={t} className="hj-tick">
-              <line x1={left} x2={width - 8} y1={y(t)} y2={y(t)} />
+              <line x1={left} x2={width - L.right} y1={y(t)} y2={y(t)} />
               <text x={left - 6} y={y(t)} dy="0.32em" textAnchor="end">{n2(t)}</text>
             </g>
           ))}
+          <text className="hj-axis-title" transform={`translate(14 ${top + plotH / 2}) rotate(-90)`} textAnchor="middle">Variance (Expected − Actual hours)</text>
           {data.map((d, i) => {
-            const x = left + i * band + band * 0.2;
-            const w = band * 0.6;
+            const cx = left + i * band + band / 2;
+            const x = cx - barW / 2;
             const yv = y(d.variance);
-            const cx = x + w / 2;
             return (
               <g key={d.job_number}>
                 <rect
-                  className={`hj-bar ${d.variance >= 0 ? 'pos' : 'neg'}`} x={x} width={w}
+                  className={`hj-bar ${d.variance >= 0 ? 'pos' : 'neg'}`} x={x} width={barW}
                   y={Math.min(yv, zero)} height={Math.max(1, Math.abs(zero - yv))}
                 >
                   <title>{`${d.job_number} ${d.job_name || ''}: expected ${n2(d.expected)} h, actual ${n2(d.actual)} h, ${d.variance >= 0 ? 'under' : 'over'} by ${n2(Math.abs(d.variance))} h`}</title>
                 </rect>
-                <text className="hj-bar-label" x={cx} y={height - bottom + 14} textAnchor="end" transform={`rotate(-45 ${cx} ${height - bottom + 14})`}>{d.job_number}</text>
+                {L.rotate
+                  ? <text className="hj-bar-label" x={cx} y={labelY} textAnchor="end" transform={`rotate(-45 ${cx} ${labelY})`}>{d.job_number}</text>
+                  : <text className="hj-bar-label" x={cx} y={labelY} textAnchor="middle">{d.job_number}</text>}
               </g>
             );
           })}
-          <line className="hj-zero" x1={left} x2={width - 8} y1={zero} y2={zero} />
+          <line className="hj-zero" x1={left} x2={width - L.right} y1={zero} y2={zero} />
+          <text className="hj-axis-title" x={left + (width - left - L.right) / 2} y={h - 8} textAnchor="middle">Jobs</text>
         </svg>
       </div>
     </figure>
@@ -121,16 +171,19 @@ export default function ProductionAnalysis({ title = 'Production Analysis Report
         { key: 'jobs', label: 'JOB(S)', value: jobLine, icon: 'jobs', onClick: () => setOpen(true) },
         { key: 'more', label: 'MORE FILTERS', value: more.length ? more.join(', ') : 'None', icon: 'funnel', onClick: () => setOpen(true) },
       ]}
-    >
-      <label className="hj-analyzing">Analyzing
-        <select disabled value="total" aria-label="Analyzing" title="This report compares labor hours with the budgeted hours."><option value="total">Total Cost</option></select>
-      </label>
-    </FilterStrip>
+    />
   );
 
   return (
     <ReportPage
       title={title} value={v} onApply={setV} open={open} onOpenChange={setOpen} strip={strip}
+      titleRow={(
+        <div className="hj-page-title-row">
+          <h1>{title}</h1>
+          {/* Only labor hours are computed against budget here, so "Analyzing" is a label, not a choice. */}
+          <span className="hj-analyzing" title="This report compares labor hours with the budgeted hours."><Icon name="chart" size={14} /> Analyzing: <b>Labor Hours</b></span>
+        </div>
+      )}
       sections={[sec.date(), sec.jobs(), sec.foremen(foremen), sec.codes(), sec.scope()]}
     >
       <Loading st={st}>
@@ -138,7 +191,7 @@ export default function ProductionAnalysis({ title = 'Production Analysis Report
         <p className="small muted">Expected = actual quantity × budgeted hours per unit. Performance factor = expected ÷ actual labor hours (above 1 is better than budget). Budgets come from Setup → Cost Codes.</p>
         <DataGrid
           columns={PRODUCTION_COLUMNS} rows={shown} rowKey="id" totalsToggle exportName={`production_analysis_${f.from}_${f.to}`}
-          exportLabel="DOWNLOAD" emptyText="No production for these filters." className="hj-report-grid"
+          exportLabel="DOWNLOAD" emptyText="No production for these filters." className="hj-report-grid" rightTools rowGroups
           paging={shown.length > 300 ? { pageSize: 100, sizes: [50, 100, 500] } : false}
         />
         <details className="hj-report-more">

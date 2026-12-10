@@ -176,10 +176,12 @@ export function PdfReady({ pdf, onClose }) {
 }
 
 // Company wordmark, drawn in the current text color so it can sit on green or white.
-export function AllenLogo({ className = 'allen-logo' }) {
+// tagline adds a word under the mark, set full width in the same face (sign-in screen).
+export function AllenLogo({ className = 'allen-logo', tagline }) {
   const f = "'Archivo Black', Arial, sans-serif";
   return (
-    <svg className={className} viewBox="0 0 760 150" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The Allen Co. Inc" fill="currentColor">
+    <svg className={className} viewBox={`0 0 760 ${tagline ? 222 : 150}`} xmlns="http://www.w3.org/2000/svg" role="img"
+      aria-label={tagline ? `The Allen Co. Inc ${tagline}` : 'The Allen Co. Inc'} fill="currentColor">
       <rect x="0" y="0" width="760" height="15" />
       <text x="10" y="102" fontFamily={f} fontSize="48">THE</text>
       <text x="384" y="107" textAnchor="middle" fontFamily={f} fontSize="112" letterSpacing="-8">ALLEN</text>
@@ -187,6 +189,9 @@ export function AllenLogo({ className = 'allen-logo' }) {
       <rect x="10" y="126" width="228" height="13" />
       <text x="384" y="148" textAnchor="middle" fontFamily={f} fontSize="46" transform="translate(384,148) skewX(-13) translate(-384,-148)">INC</text>
       <rect x="530" y="126" width="220" height="13" />
+      {tagline && (
+        <text x="10" y="216" fontFamily={f} fontSize="60" textLength="740" lengthAdjust="spacingAndGlyphs">{tagline.toUpperCase()}</text>
+      )}
     </svg>
   );
 }

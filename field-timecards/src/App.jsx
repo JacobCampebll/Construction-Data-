@@ -19,12 +19,20 @@ import ScheduleJobs from './pages/admin/ScheduleJobs.jsx';
 import AppShell from './components/hj/AppShell.jsx';
 import { Spinner } from './components/hj/Feedback.jsx';
 import Quantities from './pages/Quantities.jsx';
+import LiveData from './pages/LiveData.jsx';
+import DiaryNotes from './pages/DiaryNotes.jsx';
+import { FieldLinks } from './pages/Integrations.jsx';
+import Safety from './pages/Safety.jsx';
+import JobSetup from './pages/JobSetup.jsx';
+import Requests from './pages/Requests.jsx';
+import Alerts from './pages/Alerts.jsx';
+import { APP_NAME } from './lib/brand.js';
 
 export default function App() {
   if (!configured) {
     return (
       <div className="signin"><div className="signin-card">
-        <h1>Field Time Cards</h1>
+        <h1>{APP_NAME}</h1>
         <p className="error">This build has no database settings. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY and rebuild.</p>
       </div></div>
     );
@@ -44,7 +52,7 @@ function Shell() {
     return (
       <div className="signin"><div className="signin-card">
         <h1>No access yet</h1>
-        <p>You are signed in as <b>{session.user.email}</b>, but this account has not been set up for field time cards.</p>
+        <p>You are signed in as <b>{session.user.email}</b>, but this account has not been set up for {APP_NAME} yet.</p>
         <p className="muted">Ask the office to add you.</p>
         {error && <p className="error">{error}</p>}
         <button className="btn" onClick={signOut}>Sign out</button>
@@ -59,6 +67,13 @@ function Shell() {
         <Route path="/mine" element={<TimeCards scope="mine" />} />
         <Route path="/digest" element={isOffice ? <Digest /> : <Navigate to="/" />} />
         <Route path="/files" element={<Files />} />
+        <Route path="/diary-notes" element={<DiaryNotes />} />
+        <Route path="/live/:tab?" element={<LiveData />} />
+        <Route path="/field-links" element={<FieldLinks />} />
+        <Route path="/safety/:tab?" element={<Safety />} />
+        <Route path="/job-setup" element={<JobSetup />} />
+        <Route path="/requests/:tab?" element={<Requests />} />
+        <Route path="/alerts" element={isOffice ? <Alerts /> : <Navigate to="/" />} />
         <Route path="/quantities" element={isOffice ? <Quantities /> : <Navigate to="/" />} />
         <Route path="/schedule-jobs" element={isOffice ? <div className="page"><div className="page-head"><h1>Schedule Jobs</h1></div><ScheduleJobs /></div> : <Navigate to="/" />} />
         <Route path="/change-orders/:id?" element={isOffice ? <ChangeOrders /> : <Navigate to="/" />} />

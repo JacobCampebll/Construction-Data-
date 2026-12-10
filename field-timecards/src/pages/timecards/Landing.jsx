@@ -9,14 +9,14 @@ export default function Landing({ children }) {
         <h2>How do you want to create your time card?</h2>
         <div className="tc-landing-cards">
           <Link to="/new" className="tc-create-card">
-            <span className="tc-create-icon"><Icon name="plus" size={30} /></span>
-            <b>Create a New Time Card</b>
-            <span>Start from Scratch</span>
+            <h3>Create a New Time Card</h3>
+            <span className="tc-create-icon" aria-hidden="true"><Icon name="timecard" size={44} /></span>
+            <span className="btn hj-btn outline tc-create-btn">Start from Scratch</span>
           </Link>
           <Link to="/new?mode=copy" className="tc-create-card">
-            <span className="tc-create-icon"><Icon name="copy" size={28} /></span>
-            <b>Copy a Time Card to Today</b>
-            <span>Copy Previous</span>
+            <h3>Copy a Time Card to Today</h3>
+            <span className="tc-create-icon" aria-hidden="true"><Icon name="copy" size={42} /></span>
+            <span className="btn hj-btn outline tc-create-btn">Copy Previous</span>
           </Link>
         </div>
       </div>

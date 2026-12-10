@@ -10,6 +10,7 @@ import SplitLayout from './SplitLayout.jsx';
 import { filterSections } from './filters.jsx';
 export { SplitLayout };
 import Landing from './Landing.jsx';
+import { DiaryNotesPanel } from '../DiaryNotes.jsx';
 import CardEdit from '../CardEdit.jsx';
 import NewCard from '../NewCard.jsx';
 import CardList from '../CardList.jsx';
@@ -97,7 +98,7 @@ export default function TimeCards({ scope: routeScope }) {
   if (id) left = <CardEdit key={id} />;
   else if (isNew) left = <NewCard />;
   else if (table) left = <CardList />;
-  else left = <Landing>{scope === 'mine' && <MySchedule />}</Landing>;
+  else left = <Landing>{scope === 'mine' && <><DiaryNotesPanel /><MySchedule /></>}</Landing>;
 
   return (
     <WorkspaceCtx.Provider value={{ refreshList }}>

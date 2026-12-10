@@ -46,3 +46,51 @@ export function appendDiary(existing, entry, stamp) {
   const line = stamp ? `${stamp}: ${text}` : text;
   return existing && String(existing).trim() ? `${String(existing).trimEnd()}\n\n${line}` : line;
 }
+
+// PM and Superintendent feeds. The names come from the job list (v_jobs.pm / .superintendent,
+// from the Monday Morning Report), so no new role or table is needed.
+export const PERSON_ROLES = { pm: 'PM', super: 'Superintendent' };
+const roleCol = (role) => (role === 'super' ? 'superintendent' : 'pm');
+const clean = (s) => String(s || '').trim().replace(/\s+/g, ' ');
+
+// Distinct names for one role, sorted, with how many jobs each has.
+export function peopleFor(jobs = [], role) {
+  const col = roleCol(role);
+  const m = new Map();
+  for (const j of jobs) {
+    const n = clean(j[col]);
+    if (!n) continue;
+    const k = n.toLowerCase();
+    const g = m.get(k) || { name: n, jobs: 0 };
+    g.jobs += 1;
+    m.set(k, g);
+  }
+  return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// Job numbers where that person is the PM / superintendent (case and spacing ignored).
+export function jobsForPerson(jobs = [], role, name) {
+  const col = roleCol(role);
+  const want = clean(name).toLowerCase();
+  if (!want) return [];
+  return jobs.filter((j) => clean(j[col]).toLowerCase() === want).map((j) => j.job_number);
+}
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/*
+ * The meta line under a digest entry, as separate parts the page joins with " · ":
+ * "Crew 6 · 54 labor h · 22 equipment h · 18 sign-offs missing". Parts with a tone are
+ * shown as badges. n2 formats hour numbers.
+ */
+export function entryMeta(c, n2 = (v) => String(Number(v || 0))) {
+  const out = [
+    { key: 'crew', text: `Crew ${c.crew_count ?? 0}` },
+    { key: 'labor', text: `${n2(c.labor_hours || 0)} labor h` },
+    { key: 'equip', text: `${n2(c.equipment_hours || 0)} equipment h` },
+  ];
+  if (c.photo_count > 0) out.push({ key: 'photos', text: plural(c.photo_count, 'photo'), photos: true });
+  if (c.signoffs_no > 0) out.push({ key: 'no', text: `${c.signoffs_no} 'No' sign-off ${c.signoffs_no === 1 ? 'answer' : 'answers'}`, tone: 'bad' });
+  if (c.signoffs_missing > 0) out.push({ key: 'missing', text: `${plural(c.signoffs_missing, 'sign-off')} missing`, tone: 'warn' });
+  return out;
+}

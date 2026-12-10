@@ -9,21 +9,26 @@ const node = (tree, label) => tree.find((n) => n.label === label);
 describe('buildNav', () => {
   it('lists the HeavyJob order for admins', () => {
     expect(labels(buildNav({ isOffice: true, isAdmin: true }))).toEqual([
-      'Dashboard', 'Project Controls', 'Daily Digest', 'Time Cards', 'Quantities', 'Tools', 'Reports', 'Setup',
+      'Dashboard', 'Project Controls', 'Daily Digest', 'Time Cards', 'Quantities', 'Safety', 'Tools', 'Reports', 'Setup',
     ]);
   });
 
   it('gives foremen only their pages', () => {
     const tree = buildNav({});
-    expect(labels(tree)).toEqual(['Time Cards', 'Tools', 'Reports']);
+    expect(labels(tree)).toEqual(['Time Cards', 'Safety', 'Tools', 'Reports']);
     expect(labels(tree[0].children)).toEqual(['My Cards', 'New Card']);
     expect(tree[0].children[0].to).toBe('/');
-    expect(labels(tree[1].children)).toEqual(['Photos & Docs']);
-    const keys = JSON.stringify(tree[2]);
+    expect(labels(tree[1].children)).toEqual(['Observations', 'Toolbox Talks', 'Incidents', 'Forms', 'Certifications', 'SDS Library']);
+    expect(labels(tree[2].children)).toEqual(['Photos & Docs', 'Allen Tools']);
+    const allen = node(tree[2].children, 'Allen Tools');
+    expect(labels(allen.children)).toEqual(['Diary Notes', 'Live Allen Data', 'Repair Requests', 'Truck Orders', 'Field Links']);
+    expect(labels(node(allen.children, 'Live Allen Data').children)).toEqual(['Live ILS', 'Live QC Data', 'Purchase Orders', 'Plant Weather']);
+    const keys = JSON.stringify(tree[3]);
     expect(keys).not.toContain('r-schedule-vs-cards');
     expect(keys).not.toContain('r-costs-by-tag');
     expect(keys).not.toContain('r-job-cost');
-    expect(labels(tree[2].children)).not.toContain('Cost');
+    expect(keys).not.toContain('r-tm-report');
+    expect(labels(tree[3].children)).not.toContain('Cost');
   });
 
   it('hides Setup from office users', () => {
@@ -37,7 +42,7 @@ describe('Reports tree (H1–H3)', () => {
   it('follows HeavyJob order and titles, with Cost at the bottom', () => {
     expect(labels(reports.children)).toEqual([
       'Job Reports', 'Cost Code Reports', 'Daily Report', 'Weekly Reports', 'Time Card Reports',
-      'Signatures', 'Employee Detail', 'Equipment Detail', 'Materials and Subs', 'Cost',
+      'Signatures', 'Employee Detail', 'Equipment Detail', 'Materials and Subs', 'T&M Report', 'Cost',
     ]);
     expect(labels(node(reports.children, 'Job Reports').children)).toEqual(['Production Analysis', 'Job Summary', 'End-Of-Job Review']);
     expect(labels(node(reports.children, 'Cost Code Reports').children)).toEqual(['Cost Code Summary', 'Cost Code Detail', 'Costs By Tag', 'Quantities By Tag']);
@@ -74,11 +79,13 @@ describe('Setup tree (I1)', () => {
 
   it('follows HeavyJob order', () => {
     expect(labels(setup.children)).toEqual([
-      'Jobs', 'Employees', 'Equipment', 'Materials', 'Non-Work Hour Codes', 'Export to Accounting', 'Preferences',
-      'List Sync', 'Users', 'Schedule Jobs', 'Cost Codes',
+      'Jobs', 'Employees', 'Equipment', 'Materials', 'Non-Work Hour Codes', 'Export to Accounting', 'Preferences', 'Allen Admin',
     ]);
     expect(labels(node(setup.children, 'Jobs').children)).toEqual(['Job List', 'Transaction Tags']);
-    expect(labels(node(setup.children, 'Employees').children).slice(0, 6)).toEqual(['Employee List', 'Rates', 'T&M Rates', 'Pay Classes', 'Cost Adjustments', "Workers' Comp"]);
+    expect(labels(node(setup.children, 'Employees').children)).toEqual(['Employee List', 'Rates', 'T&M Rates', 'Pay Classes', 'Cost Adjustments', "Workers' Comp"]);
+    expect(labels(node(setup.children, 'Allen Admin').children)).toEqual([
+      'Phase Groups', 'Rate Sets', 'Departments', 'List Sync', 'Integrations', 'Users', 'User Capabilities', 'Schedule Jobs', 'Cost Codes',
+    ]);
     expect(labels(node(setup.children, 'Equipment').children)).toEqual(['Equipment List', 'Rates', 'T&M Rates']);
     expect(labels(node(setup.children, 'Materials').children).slice(0, 2)).toEqual(['Vendor List', 'Library Materials']);
   });
@@ -86,11 +93,11 @@ describe('Setup tree (I1)', () => {
   it('gives every page its own route and a title', () => {
     const pages = setupPages();
     expect(new Set(pages.map((p) => p.slug)).size).toBe(pages.length);
-    expect(node(setup.children, 'List Sync').to).toBe('/setup/list-sync');
+    expect(node(node(setup.children, 'Allen Admin').children, 'List Sync').to).toBe('/setup/list-sync');
     expect(setupTitle(findSetup('employee-rates'))).toBe('Employee Rates');
     expect(setupTitle(findSetup('equipment-tm-rates'))).toBe('Equipment T&M Rates');
     expect(setupTitle(findSetup('workers-comp'))).toBe("Workers' Comp");
-    expect(SETUP_TREE.length).toBe(11);
+    expect(SETUP_TREE.length).toBe(8);
   });
 
   it('sends old /admin?tab= links to the new routes', () => {
@@ -118,6 +125,9 @@ describe('locate', () => {
     ['/change-orders/abc', '', ['Project Controls', 'Change Orders']],
     ['/card/123', '', ['Time Cards', 'Time Card']],
     ['/schedule-jobs', '', ['Setup', 'Schedule Jobs']],
+    ['/setup/list-sync', '', ['Setup', 'List Sync']],
+    ['/payroll', '', ['Tools', 'Payroll']],
+    ['/live/qc', '', ['Tools', 'Live Allen Data', 'Live QC Data']],
   ])('%s%s -> %j', (path, search, trail) => {
     expect(locate(tree, path, search).trail).toEqual(trail);
   });
@@ -154,5 +164,15 @@ describe('matchScore and mobileLinks', () => {
     expect(links.find((l) => l.key === 'reports').to).toBe('/reports');
     expect(links.find((l) => l.key === 'setup').to).toBe('/setup');
     expect(links.map((l) => l.label)).toContain('Photos & Docs');
+    // Allen Tools has no phone link of its own; its pages are listed directly.
+    expect(links.map((l) => l.label)).not.toContain('Allen Tools');
+    expect(links.map((l) => l.label)).toEqual(expect.arrayContaining(['Diary Notes', 'Live Allen Data', 'Payroll', 'Activity']));
+    expect(links.find((l) => l.key === 'live').to).toBe('/live/ils');
+  });
+
+  it('opens Allen Admin for pages that live there', () => {
+    const tree = buildNav({ isOffice: true, isAdmin: true });
+    expect(locate(tree, '/schedule-jobs').openKeys).toEqual(['setup', 'sg-allen-admin']);
+    expect(locate(tree, '/payroll').openKeys).toEqual(['tools', 'allen-tools']);
   });
 });

@@ -5,6 +5,8 @@ import Breadcrumb from './Breadcrumb.jsx';
 import { AllenLogo } from '../ui.jsx';
 import { buildNav, locate, mobileLinks, matchScore } from '../../lib/nav.js';
 import { initials } from '../../lib/people.js';
+import { APP_NAME, HEADER_WORD } from '../../lib/brand.js';
+import { useHideTestData } from '../../lib/testData.js';
 
 const ROLE_TEXT = { foreman: 'Foreman', office: 'Office', admin: 'Admin' };
 
@@ -24,18 +26,56 @@ function usePopover() {
   return { open, setOpen, ref };
 }
 
+// HeavyJob's module tabs. Safety has its own tab; everything else is Manager.
+export const MODULES = [
+  { key: 'manager', label: 'Manager', to: '/' },
+  { key: 'safety', label: 'Safety', to: '/safety' },
+];
+export const moduleOf = (pathname) => (pathname === '/safety' || pathname.startsWith('/safety/') ? 'safety' : 'manager');
+
+export const KEY_TIPS = [
+  ['Tab', 'Next cell in the hours grid'],
+  ['Enter', 'Same cell, next row'],
+  ['↑ ↓', 'Move up or down a row'],
+  ['Esc', 'Close a menu or panel'],
+];
+
 export function TopBar({ profile, onSignOut }) {
   const help = usePopover();
   const user = usePopover();
+  const tools = usePopover();
   const loc = useLocation();
-  useEffect(() => { help.setOpen(false); user.setOpen(false); }, [loc.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [hideTest, setHideTest] = useHideTestData();
+  const mod = moduleOf(loc.pathname);
+  useEffect(() => { help.setOpen(false); user.setOpen(false); tools.setOpen(false); }, [loc.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <header className="hj-topbar">
-      <Link to="/" className="hj-brand" aria-label="Field Time Cards home">
+      <Link to="/" className="hj-brand" aria-label={`${APP_NAME} home`}>
         <AllenLogo className="allen-logo hj-logo" />
-        <span className="hj-brand-text">Field Time Cards</span>
+        <span className="hj-brand-text"><b className="hj-brand-name">{HEADER_WORD}</b></span>
       </Link>
+      <nav className="hj-modules" aria-label="Modules">
+        {MODULES.map((m) => (
+          <Link key={m.key} to={m.to} className={mod === m.key ? 'on' : ''} aria-current={mod === m.key ? 'page' : undefined}>{m.label}</Link>
+        ))}
+      </nav>
       <div className="hj-topbar-right">
+        <div className="hj-pop" ref={tools.ref}>
+          <button type="button" className="hj-help" aria-label="Tools" aria-haspopup="menu" aria-expanded={tools.open} onClick={() => tools.setOpen(!tools.open)}>
+            <Icon name="wrench" size={18} />
+          </button>
+          {tools.open && (
+            <div className="hj-menu hj-tools-menu" role="menu">
+              <div className="hj-menu-title">Tools</div>
+              <Link to="/files" className="hj-menu-item" role="menuitem"><Icon name="photo" size={14} /> Photos & Docs</Link>
+              <Link to="/reports" className="hj-menu-item" role="menuitem"><Icon name="reports" size={14} /> All reports</Link>
+              <div className="hj-menu-sub">Keyboard</div>
+              <dl className="hj-keys">
+                {KEY_TIPS.map(([k, v]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{v}</dd></div>)}
+              </dl>
+            </div>
+          )}
+        </div>
         <div className="hj-pop" ref={help.ref}>
           <button type="button" className="hj-help" aria-label="Help" aria-expanded={help.open} onClick={() => help.setOpen(!help.open)}>
             <Icon name="help" size={18} />
@@ -65,6 +105,9 @@ export function TopBar({ profile, onSignOut }) {
                   {profile.email && <small className="hj-user-email">{profile.email}</small>}
                 </div>
               </div>
+              <label className="hj-menu-item hj-menu-check">
+                <input type="checkbox" checked={hideTest} onChange={(e) => setHideTest(e.target.checked)} /> Hide test data
+              </label>
               <button type="button" className="hj-menu-item" role="menuitem" onClick={onSignOut}>
                 <Icon name="signout" size={14} /> Sign out
               </button>
@@ -91,16 +134,16 @@ function NavTree({ nodes, depth, activeKey, open, toggle, collapsed }) {
                 type="button" className="hj-nav-item" aria-expanded={isOpen} title={collapsed ? n.label : undefined}
                 onClick={() => toggle(n.key)}
               >
-                {depth === 0 && <Icon name={n.icon} size={15} className="hj-nav-icon" />}
+                {depth === 0 && <Icon name={n.icon} size={16} className="hj-nav-icon" />}
                 <span className="hj-nav-label">{n.label}</span>
-                <Icon name={isOpen ? 'down' : 'right'} size={11} className="hj-chevron" />
+                <Icon name={isOpen ? 'down' : 'right'} size={10} className="hj-chevron" />
               </button>
             ) : (
               <Link
                 to={n.to} className={`hj-nav-item ${isActive ? 'is-active' : ''}`}
                 aria-current={isActive ? 'page' : undefined} title={collapsed ? n.label : undefined}
               >
-                {depth === 0 && <Icon name={n.icon} size={15} className="hj-nav-icon" />}
+                {depth === 0 && <Icon name={n.icon} size={16} className="hj-nav-icon" />}
                 <span className="hj-nav-label">{n.label}</span>
               </Link>
             )}
@@ -134,12 +177,14 @@ export function Sidebar({ tree, where, collapsed, onToggleCollapsed }) {
       <div className="hj-sidebar-scroll">
         <NavTree nodes={tree} depth={0} activeKey={where.activeKey} open={open} toggle={toggle} collapsed={collapsed} />
       </div>
-      <button
-        type="button" className="hj-collapse" onClick={() => onToggleCollapsed(!collapsed)}
-        aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} title={collapsed ? 'Expand menu' : 'Collapse menu'}
-      >
-        {collapsed ? '»' : '«'}
-      </button>
+      <div className="hj-collapse-row">
+        <button
+          type="button" className="hj-collapse" onClick={() => onToggleCollapsed(!collapsed)}
+          aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} title={collapsed ? 'Expand menu' : 'Collapse menu'}
+        >
+          <Icon name={collapsed ? 'right' : 'left'} size={12} />
+        </button>
+      </div>
     </nav>
   );
 }

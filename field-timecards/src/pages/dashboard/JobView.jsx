@@ -15,7 +15,7 @@ const norm = (s) => String(s || '').toLowerCase();
  * search (job, job name or cost code), view ('total' = jobs closed with sums, 'detail' = every job open)
  * and runKey (bumped by RUN REPORT to reload).
  */
-export default function JobView({ weekStart, tagJobs = null, search = '', view = 'total', runKey = 0 }) {
+export default function JobView({ weekStart, tagJobs = null, search = '', view = 'total', runKey = 0, onStatus }) {
   const [from, setFrom] = useState(weekStart);
   const [to, setTo] = useState(today());
   const q = search;
@@ -54,6 +54,9 @@ export default function JobView({ weekStart, tagJobs = null, search = '', view =
   const isOpen = (jn) => open[jn] ?? autoOpen;
   useEffect(() => setOpen({}), [q, tagJobs, from, to, view]);
 
+  // Tell the Dashboard when a run's data is back (it shows a spinner and the "Last run" stamp).
+  useEffect(() => { onStatus?.({ loading: prod.loading, jobs: jobs.length }); }, [prod.loading, jobs.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const totals = jobs.reduce((t, j) => ({ labor: t.labor + j.labor, equip: t.equip + j.equip, cards: t.cards + j.cards.size }), { labor: 0, equip: 0, cards: 0 });
 
   function csv() {
@@ -67,7 +70,7 @@ export default function JobView({ weekStart, tagJobs = null, search = '', view =
   return (
     <section className="panel stack job-view" data-testid="job-view">
       <div className="sub-head">
-        <h3>Labor and equipment hours and quantities by job and cost code</h3>
+        <h3>Hours and quantities by job</h3>
         <button className="btn small" onClick={csv} disabled={!jobs.length}>CSV</button>
       </div>
       <div className="filter-row">

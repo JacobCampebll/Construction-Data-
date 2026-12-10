@@ -5,6 +5,7 @@ import { useSession } from '../../lib/session.jsx';
 import { loadCard, empName, hoursMap, hourKey } from '../../lib/cards.js';
 import { dailyReportPdf, showPdf } from '../../lib/pdf.js';
 import { cardTitleDate, interleaveRows, STATUS_LINE } from '../../lib/timecards.js';
+import { dayLabel } from '../../lib/dates.js';
 import { ErrorNote, PdfReady } from '../../components/ui.jsx';
 import StatusIcon from '../../components/hj/StatusIcon.jsx';
 import { useRows, Loading, n2 } from './kit.jsx';
@@ -160,6 +161,34 @@ export function DailyCard({ full, opts, data, selected, onToggle }) {
   );
 }
 
+// "No time cards on Wed 12/9" for one day, otherwise for the range.
+export function noCardsText(from, to) {
+  if (from && from === to) return `No time cards on ${dayLabel(from)}`;
+  return 'No time cards for these filters';
+}
+
+/*
+ * Empty Daily Report: say which day had nothing and offer the most recent day with cards
+ * (on or before the end of the range, same job) as one click.
+ */
+export function NoCardsHint({ f, onShowDay }) {
+  const latest = useRows(async () => {
+    let q = db.from('time_card').select('work_date').lte('work_date', f.to).order('work_date', { ascending: false }).limit(1);
+    if (f.job?.job_number) q = q.eq('job_number', f.job.job_number);
+    const rows = must(await q);
+    return rows?.[0]?.work_date || null;
+  }, [f.to, f.job?.job_number]);
+  const day = latest.rows;
+  return (
+    <div className="hj-empty-hint">
+      <p className="muted">{noCardsText(f.from, f.to)}.</p>
+      {day && day !== f.from && (
+        <button type="button" className="hj-link-btn" onClick={() => onShowDay(day)}>Show most recent day with cards ({dayLabel(day)})</button>
+      )}
+    </div>
+  );
+}
+
 export default function DailyReport({ title = 'Daily Report' }) {
   const { isOffice } = useSession();
   const foremen = useForemen();
@@ -184,7 +213,7 @@ export default function DailyReport({ title = 'Daily Report' }) {
 
   return (
     <ReportPage
-      title={title} value={v} onApply={setV} onPrint={print}
+      title={title} value={v} onApply={setV} onPrint={print} firstVisit="daily-report"
       sections={[
         sec.date(), sec.jobs(), sec.foremen(foremen),
         sec.checks('options', 'Options', [...DAILY_OPTIONS, ...(isOffice ? [['costs', 'Show Costs']] : [])]),
@@ -194,7 +223,9 @@ export default function DailyReport({ title = 'Daily Report' }) {
       <ErrorNote error={err} />
       <PdfReady pdf={pdf} onClose={() => setPdf(null)} />
       <Loading st={st}>
-        {d && (d.fulls.length === 0 ? <p className="muted">No time cards for these filters.</p> : (
+        {d && (d.fulls.length === 0 ? (
+          <NoCardsHint f={f} onShowDay={(day) => setV({ ...v, date: { preset: 'custom', from: day, to: day } })} />
+        ) : (
           <>
             <p className="small muted no-print">
               {d.total > d.fulls.length ? `Showing the first ${d.fulls.length} of ${d.total} time cards; narrow the filters to see the rest. ` : `${d.fulls.length} time card${d.fulls.length === 1 ? '' : 's'}. `}

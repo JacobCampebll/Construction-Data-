@@ -1,10 +1,14 @@
-# Field Time Cards
+# TACCon · The Allen Company Construction
+
+Field time cards, daily reports and job data for The Allen Company.
+
+**Live:** https://taccon.netlify.app (Netlify project `taccon`; the app folder is still named `field-timecards`). The old `tacfield.netlify.app` address no longer works.
 
 Daily crew time cards for The Allen Company: hours by employee, equipment and cost code, production quantities, materials (with ILS plant tickets pulled in), diary and photos, crew sign-off, office approval and payroll export.
 
 - **Front end:** React + Vite, hosted on Netlify.
 - **Database:** Supabase project `allen-qc`, schema `field` only. Nothing outside `field` is created or changed. Existing tables are read through views in `field`.
-- **Sign-in:** Supabase Auth. Email sign-in link now; Microsoft (Entra) once IT registers the app (switch with `VITE_AUTH_MODE`).
+- **Sign-in:** Supabase Auth with the Allen Microsoft (Entra) account. The live site runs with `VITE_AUTH_MODE=entra`; emailed sign-in links can be turned back on with `magiclink` or `both`.
 
 ## How it works
 
@@ -30,6 +34,20 @@ Every insert, update and delete on a `field` table is written to `field.audit_lo
 | T&M tickets (`/tm-tickets`) | Office | The daily T&M ticket the customer signs: one job and date, optionally tied to a change order on the same job. Lines can be filled from that day's time cards (only work charged to the change order when one is picked) and edited or added by hand. Priced from the T&M rate sheet (the ticket's, else the change order's, else the default) with markup per type; prints a PDF with signature lines. |
 | T&M rates (`/tm-rates`) | Office | Per-employee T&M rates (office edits), and the rate sheets, pay class and equipment T&M rates for reference (admins edit those in Setup → Rates). |
 | Cost export (`/cost-export`) | Office | Job cost by job and cost code (or by day) for a date range from approved cards: quantity, labor and equipment hours and cost, material and sub cost, total. Downloads a CSV in the layout set in Setup → Settings (`cost_export_format`), like the payroll file. Lists material and sub lines with no cost so the office can type the invoice cost. Download only; not connected to any other system. |
+| General diary notes (`/diary-notes`) | Everyone | Every card diary in a date range, filtered by job, foreman and words, with Export to Excel and print. The newest notes also open the Dashboard (office) and My cards (foremen). A foreman sees their own cards. |
+| Daily digest PM / Super feed | Office | On the Digest, **PM / Super feed** limits the feed to one PM's or superintendent's jobs, using the names in the job list (Monday Morning Report). The email summary link keeps the choice. |
+| Quantities phase grouping | Office | On Quantities → Details, **Group phases by** cost code prefix, unit or transaction tag. A view only; nothing is saved. |
+| Live Allen data (`/live/ils`, `/live/qc`, `/live/po`, `/live/weather`) | Everyone | Read-only ILS tons to date by phase and mix, QC tests / mix designs / cores per job, purchase orders and plant weather from Allen's other tables. Sources TACCon users cannot read show an access note. See [docs/integrations.md](docs/integrations.md). |
+| Field links (`/field-links`) | Everyone | Quick Find Equipment Moves, Plans & Specs, BuildWitt and Motive. Admins set the addresses. |
+| Setup → Integrations | Admin | Every outside system (Vista JCJM, JC contract, PR craft class, HR skills, Vista push, Dynamics, BuildWitt, Minds, telematics, Motive): status, endpoint and the credentials it needs, a CSV column check and a status note. Nothing is connected. |
+| Safety (`/safety/observations`, `/meetings`, `/incidents`, `/certs`, `/sds`) | Everyone | **Observations** with comments, by job. **Toolbox Talks** with a sign-in list of attendees. **Incidents**: anyone reports; the reporter, people added to the report, office and safety see it; only safety or an admin can lock, unlock or close it, and a locked report can't be edited. **Certifications** per employee with expired and due-in-30-days flags (office and safety add them). **SDS Library** of safety data sheet links (office and safety add them). |
+| Job Setup (`/job-setup`) | Office edits, everyone reads | Per job: **Notes & Safety** (general, safety requirement, high-risk area, estimate, budget, PO), with "show on the foreman's card" putting the note as a banner on every card for that job (danger first, within its dates); **Locations** (whole job or one phase: route, road, county, city, milepoints, coordinates or Maps link, utility notes); **Budgeted Crew** (head count by pay class or equipment category, optionally per cost code). Safety can also edit notes. |
+| Setup → User Capabilities | Admin | Extra roles on top of foreman / office / admin: PM, Superintendent, Accounting, Safety, Shop. The database checks them (`field.has_capability`). |
+| Safety → Forms, Safety Bonus | Everyone / Office | **Forms**: office or safety build checklists (JSA, traffic control, erosion, grading, pipe…) from yes/no, checkbox, text and number questions; anyone fills one in for a job and day, required questions must be answered to submit, "No" answers are flagged, and office or safety can lock a submitted form. **Safety Bonus** (office only): bonus records per employee and period; only admins enter or change amounts. Pre-trip inspections stay on Allen's pre-trip QR app, https://pretripqr.netlify.app/ (linked from Tools → Field Links). |
+| Repair Requests, Truck Orders (`/requests/repairs`, `/requests/trucks`) | Everyone | Report a problem on a unit with a priority (down, high, normal, low); the shop (Shop role or office) acknowledges, starts and closes it with notes, and the reporter can cancel while it is open. Order trucks or material for a job and day (plant, mix, tons, trucks, hauler); the office confirms and marks them filled. Not sent to ILS or dispatch yet. |
+| Alerts (`/alerts`) | Office | Alert rules (crew short of the budgeted crew, units down, high-risk job notes on jobs that worked, plus tag and custom rules saved for later) with who should hear about each. **Run checks** for a day records what it finds; results can be marked seen. Emails are not sent yet. |
+| Setup → Phase Groups, Rate Sets | Admin | **Phase Groups**: named groups of cost codes using `*` patterns, company-wide or per job; Quantities → Details can group by them. **Rate Sets**: named sets of dated pay class and equipment rates (rate, OT, fringe) assigned to jobs from a date; cost reports do not use them yet. |
+| Time card: ground conditions and approval stages | Foreman / Office | Ground conditions for the day are picked on the card and Submit asks for them. On a submitted or approved card, office users with the Superintendent, PM or Accounting role (or admins) stamp their stage; the database refuses anyone else. |
 
 ## Rates and cost (office only)
 
@@ -92,12 +110,12 @@ Foreman pick lists come from the crew schedule. The office can start a card for 
 
 1. **Apply the migrations** to `allen-qc` in order (already applied on 2026-12-08).
 2. **Serve the `field` schema through the API.** Supabase dashboard → Project Settings → Data API → *Exposed schemas*: add `field`. Until this is done the app shows "The database is not serving the field schema yet".
-3. **Auth redirect.** Supabase → Authentication → URL Configuration → *Redirect URLs*: add the Netlify site URL (and `https://deploy-preview-*--<site>.netlify.app/**` for previews).
+3. **Auth redirect.** Supabase → Authentication → URL Configuration → *Redirect URLs*: set *Site URL* to `https://taccon.netlify.app` and add `https://taccon.netlify.app/**` to *Redirect URLs* (and `https://deploy-preview-*--taccon.netlify.app/**` for previews).
 4. **Add users.** Add the first admin by SQL. After that, admins add users under Setup › Users:
    ```sql
    insert into field.app_user (email, display_name, role) values ('first.last@theallen.com', 'First Last', 'admin');
    ```
-5. **Microsoft sign-in (when IT is ready).** IT registers an Entra app with redirect URI `https://knaeexnlyfjgpowihcel.supabase.co/auth/v1/callback`. Enter the client ID, secret and tenant URL under Supabase → Authentication → Providers → Azure. Then set `VITE_AUTH_MODE=entra` (or `both`) in Netlify and redeploy.
+5. **Microsoft sign-in (on).** The Entra app's redirect URI is the Supabase callback, `https://knaeexnlyfjgpowihcel.supabase.co/auth/v1/callback`, so it does not change when the site address changes. Its client ID, secret and tenant URL are under Supabase → Authentication → Providers → Azure. Netlify has `VITE_AUTH_MODE=entra`. Signing in with Microsoft is also what lets users read Allen's staff-only tables (see [docs/integrations.md](docs/integrations.md)).
 6. **Photos.** Set `SUPABASE_SERVICE_ROLE_KEY` in Netlify (Functions scope). The function creates a private bucket `field-photos` on first upload. No Storage policies are added. The function checks access by reading or writing `field.card_photo` with the user's own token, so the card's RLS applies.
 
 ## Environment variables
@@ -108,7 +126,7 @@ Set these in Netlify → Site configuration → Environment variables. Never com
 | --- | --- | --- |
 | `VITE_SUPABASE_URL` | browser, function | Project URL |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | browser, function | Publishable (anon) key |
-| `VITE_AUTH_MODE` | browser | `magiclink` (default), `entra`, or `both` |
+| `VITE_AUTH_MODE` | browser | `entra` (live site), `magiclink` (code default) or `both` |
 | `SUPABASE_SERVICE_ROLE_KEY` | `netlify/functions/photos.mjs` only | Secret. Functions scope only |
 | `FIELD_PHOTO_BUCKET` | function | Optional, default `field-photos` |
 
@@ -142,8 +160,7 @@ These work now with hand-loaded or fake data. They need the Viewpoint / HeavyJob
 - **Equipment**, with default operators and rates.
 - **Cost codes per job**, with budget quantity, budget hours and accounting (GL) codes. *Cost code progress* needs these.
 - **Vendors and the materials library.**
-- **Rate sets.** No table yet. Add one when the source and shape are known.
+- **Safety, job setup and field operations:** every table from the 2026-12-10 migrations now has a screen. Still to do: send alert emails, send truck orders to ILS or dispatch, use a job's rate set in the cost reports, and filter groups (defined in the database, no screen).
 - **Viewpoint payroll import layout:** confirm the columns and set them in Settings.
-- **Microsoft sign-in:** waiting on IT's Entra app registration.
 
 Until then, admins can load these from CSV under Setup. Delete the fake rows with `supabase/sql/remove_test_data.sql` once real data is in.

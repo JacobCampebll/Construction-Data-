@@ -1,5 +1,6 @@
 // Pure helpers for the Time Cards workspace. No database calls here.
 import { parse, addDays, today as todayFn } from './dates.js';
+import { personName } from './people.js';
 
 const DAY_LONG = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
 const DAY_SHORT = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
@@ -98,6 +99,39 @@ export function columnBadges(col, mats = [], subs = []) {
 }
 
 // "372.13 TON"
+// Sign-off answers on a card: how many are "No" and how many are still missing.
+// The Sign-off section opens by itself when either is above zero.
+export function signoffFlags(emps = [], questions = [], signs = []) {
+  const got = new Map(signs.map((s) => [`${s.card_employee_id}|${s.question_id}`, s.answer]));
+  let no = 0;
+  let missing = 0;
+  for (const e of emps) {
+    for (const q of questions) {
+      const a = got.get(`${e.id}|${q.id}`);
+      if (a === 'no') no += 1;
+      else if (!a) missing += 1;
+    }
+  }
+  return { no, missing };
+}
+
+export function signoffBadge({ no, missing }) {
+  const parts = [];
+  if (no) parts.push(`${no} No`);
+  if (missing) parts.push(`${missing} missing`);
+  return parts.join(' · ');
+}
+
+// Hours grid keyboard (P2-12): Enter / ↓ go to the same cost code on the next
+// row, Shift+Enter / ↑ to the row above. Tab keeps the browser's left→right order.
+// Returns the row step (-1, 1) or 0 when the key does not move.
+export function gridStep(key, shiftKey = false) {
+  if (key === 'Enter') return shiftKey ? -1 : 1;
+  if (key === 'ArrowDown') return 1;
+  if (key === 'ArrowUp') return -1;
+  return 0;
+}
+
 export function quantityLabel(col) {
   if (col.quantity == null || col.quantity === '') return '';
   const n = Number(col.quantity).toLocaleString('en-US', { maximumFractionDigits: 3 });
@@ -108,26 +142,38 @@ export function quantityLabel(col) {
  * Workflow events on a card, newest first. Built from the card's own
  * submitted/approved/rejected/payroll fields.
  */
-export function cardTimeline(card) {
+export function cardTimeline(card, names = {}) {
   if (!card) return [];
+  const n = (w) => personName(w, names);
   const ev = [];
   if (card.sent_to_payroll_at) ev.push({ kind: 'sent', icon: 'dollar', text: 'Sent to Payroll', at: card.sent_to_payroll_at });
-  if (card.approved_at && card.approved_by) ev.push({ kind: 'approved', icon: 'check', text: `Approved by ${card.approved_by}`, at: card.approved_at });
-  if (card.rejected_at && card.rejected_by) ev.push({ kind: 'rejected', icon: 'x', text: `Rejected by ${card.rejected_by}`, at: card.rejected_at, note: card.reject_reason || '' });
-  if (card.submitted_at && card.submitted_by) ev.push({ kind: 'submitted', icon: 'plane', text: `Submitted by ${card.submitted_by}`, at: card.submitted_at });
-  if (card.created_at) ev.push({ kind: 'created', icon: 'plus', text: `Created${card.created_by ? ` by ${card.created_by}` : ''}`, at: card.created_at });
+  if (card.approved_at && card.approved_by) ev.push({ kind: 'approved', icon: 'check', text: `Approved by ${n(card.approved_by)}`, at: card.approved_at });
+  if (card.rejected_at && card.rejected_by) ev.push({ kind: 'rejected', icon: 'x', text: `Rejected by ${n(card.rejected_by)}`, at: card.rejected_at, note: card.reject_reason || '' });
+  if (card.submitted_at && card.submitted_by) ev.push({ kind: 'submitted', icon: 'plane', text: `Submitted by ${n(card.submitted_by)}`, at: card.submitted_at });
+  if (card.created_at) ev.push({ kind: 'created', icon: 'plus', text: `Created${card.created_by ? ` by ${n(card.created_by)}` : ''}`, at: card.created_at });
   return ev.sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 
-// Status lines for the card header: the events that still apply to its current status.
-export function headerStatusLines(card) {
+/*
+ * Status lines for the card header, HeavyJob style: the events ARE the status.
+ * Approved card: "Approved by Name" then "Submitted by Name"; sent card leads with
+ * "Sent to Payroll"; a draft shows a single "Pending" line. Always at least one line.
+ */
+export function headerStatusLines(card, names = {}) {
+  if (!card) return [];
+  if (card.status === 'draft') return [{ kind: 'pending', status: 'draft', text: STATUS_LINE.draft, at: null }];
   const f = statusFlags(card.status);
-  return cardTimeline(card).filter((e) => (
+  const kindStatus = { sent: 'sent_to_payroll', approved: 'approved', submitted: 'submitted', rejected: 'rejected' };
+  const lines = cardTimeline(card, names).filter((e) => (
     (e.kind === 'sent' && f.sent)
     || (e.kind === 'approved' && f.approved)
-    || (e.kind === 'submitted' && f.submitted)
+    || (e.kind === 'submitted' && f.submitted && !f.sent)
     || (e.kind === 'rejected' && f.rejected)
-  ));
+  )).map((e) => ({ ...e, status: kindStatus[e.kind] }));
+  if (!lines.length || lines[0].status !== card.status) {
+    lines.unshift({ kind: card.status, status: card.status, text: STATUS_LINE[card.status] || card.status, at: null });
+  }
+  return lines;
 }
 
 // Default list range: two weeks for the office, 45 days for a foreman's own cards.

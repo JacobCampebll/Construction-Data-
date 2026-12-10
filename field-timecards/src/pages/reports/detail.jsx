@@ -285,40 +285,45 @@ export function MaterialsSubs({ f, mats = 'all', matText = '', subs = 'all', sub
 export function ByTag({ f, mode = 'qty', tags }) {
   const { isOffice } = useSession();
   const costs$ = mode === 'cost' && isOffice;
-  const [g, setG] = useState('code');
+  const allTags = !f.tag;
+  // "All tags" groups by tag, then cost code; one tag starts grouped by cost code.
+  const [g, setG] = useState(allTags ? 'tag' : 'code');
+  useEffect(() => { setG(allTags ? 'tag' : 'code'); }, [allTags]);
   const st = useRows(async () => {
-    if (!f.tag) return [];
+    const one = (q) => (f.tag ? q.eq('tag_id', f.tag) : q);
     const [prod, costs] = await Promise.all([
-      fetchAll(() => common(db.from('v_tag_rollup').select('*').eq('tag_id', f.tag), f, { codeCol: 'code' }).order('work_date')),
+      fetchAll(() => common(one(db.from('v_tag_rollup').select('*')), f, { codeCol: 'code' }).order('work_date')),
       // Costs are office only; the view returns nothing to anyone else.
-      costs$ ? fetchAll(() => common(db.from('v_tag_cost').select('tagged_by,card_id,card_cost_code_id,job_number,work_date,cost_code,line_type,cost,cost_missing').eq('tag_id', f.tag), f)) : [],
+      costs$ ? fetchAll(() => common(one(db.from('v_tag_cost').select('tag_id,tagged_by,card_id,card_cost_code_id,job_number,work_date,cost_code,line_type,cost,cost_missing')), f)) : [],
     ]);
     // Line each card cost code's cost up with its production row.
     const byKey = {};
     for (const c of costs) {
-      const k = `${c.tagged_by}|${c.card_id}|${c.card_cost_code_id || ''}|${c.cost_code || ''}`;
+      const k = `${c.tag_id || ''}|${c.tagged_by}|${c.card_id}|${c.card_cost_code_id || ''}|${c.cost_code || ''}`;
       const t = (byKey[k] ||= { labor_cost: 0, equipment_cost: 0, material_cost: 0, sub_cost: 0, missing: 0 });
       t[`${c.line_type}_cost`] += Number(c.cost || 0);
       if (c.cost_missing) t.missing += 1;
     }
     const rows = prod.map((r) => {
-      const k = `${r.tagged_by}|${r.card_id}|${r.card_cost_code_id || ''}|${r.code || ''}`;
+      const k = `${r.tag_id || ''}|${r.tagged_by}|${r.card_id}|${r.card_cost_code_id || ''}|${r.code || ''}`;
       const t = byKey[k];
       delete byKey[k];
       return t ? { ...r, ...t, total_cost: t.labor_cost + t.equipment_cost + t.material_cost + t.sub_cost } : r;
     });
     // Costs with no production row (for example materials with no cost code on a job tag).
     for (const [k, t] of Object.entries(byKey)) {
-      const [taggedBy, cardId, , code] = k.split('|');
+      const [tagId, taggedBy, cardId, , code] = k.split('|');
       const c = costs.find((x) => x.card_id === cardId);
       const p = prod.find((x) => x.card_id === cardId) || {};
-      rows.push({ id: k, tagged_by: taggedBy, card_id: cardId, code: code || '', description: code ? '' : '(no cost code)', job_number: p.job_number || c?.job_number,
+      rows.push({ id: k, tag_id: tagId, tag: (tags || []).find((x) => x.id === tagId)?.name, tagged_by: taggedBy, card_id: cardId, code: code || '', description: code ? '' : '(no cost code)', job_number: p.job_number || c?.job_number,
         job_name: p.job_name, work_date: p.work_date || c?.work_date, ...t, total_cost: t.labor_cost + t.equipment_cost + t.material_cost + t.sub_cost });
     }
     return rows;
   }, [fkey(f), costs$]);
   const rows = st.rows || [];
-  const groups = { code: (r) => `${r.code} ${r.description || ''}${r.unit ? ` (${r.unit})` : ''}`, job: jobLabel, day: dayLabel, none: null };
+  const codeLabel = (r) => `${r.code} ${r.description || ''}${r.unit ? ` (${r.unit})` : ''}`;
+  const tagOf = (r) => r.tag || (tags || []).find((x) => x.id === r.tag_id)?.name || 'Tag';
+  const groups = { tag: (r) => `${tagOf(r)} · ${codeLabel(r)}`, code: codeLabel, job: jobLabel, day: dayLabel, none: null };
   const $ = (v) => (v == null || v === '' ? '' : Number(v).toLocaleString('en-US', { style: 'currency', currency: 'USD' }));
   const money = (k, label) => ({ key: k, label, num: true, total: 'sum', fmt: $, show: (r) => $(r[k]), csv: (r) => (r[k] == null ? '' : Number(r[k]).toFixed(2)) });
   const columns = [
@@ -332,14 +337,15 @@ export function ByTag({ f, mode = 'qty', tags }) {
     ...(costs$ ? [money('labor_cost', 'Labor $'), money('equipment_cost', 'Equip $'), money('material_cost', 'Material $'), money('sub_cost', 'Sub $'), money('total_cost', 'Total $')] : []),
   ];
   const missing = rows.reduce((s, r) => s + (r.missing || 0), 0);
-  const tagName = (tags || []).find((t) => t.id === f.tag)?.name || 'tag';
+  const tagName = (tags || []).find((t) => t.id === f.tag)?.name || (allTags ? 'all_tags' : 'tag');
   return (
     <div className="stack">
       <div className="filter-row no-print">
-        <GroupBy value={g} onChange={setG} options={[['code', 'Cost code'], ['job', 'Job'], ['day', 'Date'], ['none', 'Nothing']]} />
+        <GroupBy value={g} onChange={setG} options={[['tag', 'Tag, then cost code'], ['code', 'Cost code'], ['job', 'Job'], ['day', 'Date'], ['none', 'Nothing']]} />
       </div>
       {tags && !tags.length && <p className="muted">No tags yet. An admin adds them in Setup → Transaction Tags, then tags cost codes and jobs.</p>}
-      {!f.tag ? <p className="muted">Choose a tag under Tag in the report filters.</p> : (
+      {allTags && <p className="small muted">All tags. A cost code or job with more than one tag shows under each of its tags.</p>}
+      {(
         <Loading st={st}>
           <Stats items={[['Labor hours', n2(sum(rows, 'labor_hours'))], ['Equipment hours', n2(sum(rows, 'equipment_hours'))], ...(costs$ ? [['Total cost', $(sum(rows, 'total_cost'))]] : []), ['Jobs', new Set(rows.map((r) => r.job_number).filter(Boolean)).size], ['Days', new Set(rows.map((r) => r.work_date).filter(Boolean)).size]]} />
           {costs$ && <p className="small muted">Costs are office only: wages or equipment rates with workers comp and adjustments, and material and sub costs.{missing ? ` ${missing} line${missing === 1 ? ' has' : 's have'} no cost yet (see Cost export).` : ''}</p>}

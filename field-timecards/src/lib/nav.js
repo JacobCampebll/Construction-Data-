@@ -1,7 +1,7 @@
 // Left navigation tree, in HeavyJob order, plus the matching used for the
 // active item and the breadcrumb trail. Pure functions so they can be tested.
 import { REPORT_TREE, reportPath } from './reportList.js';
-import { SETUP_TREE, setupPath } from './setupList.js';
+import { SETUP_TREE, ALLEN_ADMIN, setupPath } from './setupList.js';
 
 const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
@@ -17,7 +17,7 @@ function setupNodes() {
   const leaf = ([slug, label]) => ({ key: `s-${slug}`, label, to: setupPath(slug), role: 'admin' });
   return SETUP_TREE.map((n) => (n.leaf
     ? leaf(n.leaf)
-    : { key: `sg-${slugify(n.group)}`, label: n.group, role: 'admin', children: n.items.map(leaf) }));
+    : { key: `sg-${slugify(n.group)}`, label: n.group, role: 'admin', crumb: n.group !== ALLEN_ADMIN, children: n.items.map(leaf) }));
 }
 
 export function buildNav({ isOffice = false, isAdmin = false } = {}) {
@@ -25,13 +25,15 @@ export function buildNav({ isOffice = false, isAdmin = false } = {}) {
   const tree = [
     { key: 'dashboard', label: 'Dashboard', icon: 'dashboard', to: '/', role: 'office' },
     {
-      key: 'controls', label: 'Project Controls', icon: 'controls', role: 'office', children: [
+      key: 'controls', label: 'Project Controls', icon: 'briefcase', role: 'office', children: [
         { key: 'change-orders', label: 'Change Orders', to: '/change-orders', prefix: true, role: 'office' },
         { key: 'tm-tickets', label: 'T&M Tickets', to: '/tm-tickets', prefix: true, role: 'office' },
         { key: 'tm-rates', label: 'T&M Rates', to: '/tm-rates', role: 'office' },
+        { key: 'job-setup', label: 'Job Setup', to: '/job-setup', role: 'office' },
+        { key: 'alerts', label: 'Alerts', to: '/alerts', role: 'office' },
       ],
     },
-    { key: 'digest', label: 'Daily Digest', icon: 'digest', to: '/digest', role: 'office' },
+    { key: 'digest', label: 'Daily Digest', icon: 'newspaper', to: '/digest', role: 'office' },
     {
       key: 'timecards', label: 'Time Cards', icon: 'timecard', role: 'all', children: [
         { key: 'all-cards', label: 'All Cards', to: '/cards', role: 'office' },
@@ -39,13 +41,41 @@ export function buildNav({ isOffice = false, isAdmin = false } = {}) {
         { key: 'new-card', label: 'New Card', to: '/new', role: 'all' },
       ],
     },
-    { key: 'quantities', label: 'Quantities', icon: 'quantities', to: '/quantities', role: 'office' },
+    { key: 'quantities', label: 'Quantities', icon: 'calculator', to: '/quantities', role: 'office' },
     {
-      key: 'tools', label: 'Tools', icon: 'tools', role: 'all', children: [
+      key: 'safety', label: 'Safety', icon: 'cone', role: 'all', children: [
+        { key: 'safety-observations', label: 'Observations', to: '/safety/observations', role: 'all' },
+        { key: 'safety-meetings', label: 'Toolbox Talks', to: '/safety/meetings', role: 'all' },
+        { key: 'safety-incidents', label: 'Incidents', to: '/safety/incidents', role: 'all' },
+        { key: 'safety-forms', label: 'Forms', to: '/safety/forms', role: 'all' },
+        { key: 'safety-certs', label: 'Certifications', to: '/safety/certs', role: 'all' },
+        { key: 'safety-sds', label: 'SDS Library', to: '/safety/sds', role: 'all' },
+        { key: 'safety-bonus', label: 'Safety Bonus', to: '/safety/bonus', role: 'office' },
+      ],
+    },
+    {
+      key: 'tools', label: 'Tools', icon: 'wrench', role: 'all', children: [
         { key: 'files', label: 'Photos & Docs', to: '/files', role: 'all' },
-        { key: 'payroll', label: 'Payroll', to: '/payroll', role: 'office' },
-        { key: 'cost-export', label: 'Cost Export', to: '/cost-export', role: 'office' },
-        { key: 'activity', label: 'Activity', to: '/activity', role: 'office' },
+        {
+          // Allen-only tools, kept together under HeavyJob's Photos & Docs.
+          key: 'allen-tools', label: 'Allen Tools', role: 'all', flat: true, children: [
+            { key: 'diary-notes', label: 'Diary Notes', to: '/diary-notes', role: 'all' },
+            {
+              key: 'live', label: 'Live Allen Data', role: 'all', children: [
+                { key: 'live-ils', label: 'Live ILS', to: '/live/ils', role: 'all' },
+                { key: 'live-qc', label: 'Live QC Data', to: '/live/qc', role: 'all' },
+                { key: 'live-po', label: 'Purchase Orders', to: '/live/po', role: 'all' },
+                { key: 'live-weather', label: 'Plant Weather', to: '/live/weather', role: 'all' },
+              ],
+            },
+            { key: 'repairs', label: 'Repair Requests', to: '/requests/repairs', role: 'all' },
+            { key: 'trucks', label: 'Truck Orders', to: '/requests/trucks', role: 'all' },
+            { key: 'field-links', label: 'Field Links', to: '/field-links', role: 'all' },
+            { key: 'payroll', label: 'Payroll', to: '/payroll', role: 'office' },
+            { key: 'cost-export', label: 'Cost Export', to: '/cost-export', role: 'office' },
+            { key: 'activity', label: 'Activity', to: '/activity', role: 'office' },
+          ],
+        },
       ],
     },
     { key: 'reports', label: 'Reports', icon: 'reports', role: 'all', children: reportNodes() },
@@ -88,9 +118,22 @@ const EXTRA = [
   { test: (p) => p === '/schedule-jobs', trail: ['Setup', 'Schedule Jobs'], active: () => 's-schedule-jobs' },
   { test: (p) => p === '/reports' || p === '/reports/', trail: ['Reports'], active: () => null },
   { test: (p) => p === '/setup' || p === '/setup/', trail: ['Setup'], active: () => null },
+  { test: (p) => p === '/safety' || p === '/safety/', trail: ['Safety', 'Observations'], active: () => 'safety-observations' },
 ];
 
 const hasKey = (nodes, key) => nodes.some((n) => n.key === key || (n.children && hasKey(n.children, key)));
+
+// Keys of the groups that hold `key`, outermost first.
+function groupsAbove(nodes, key, above = []) {
+  for (const n of nodes) {
+    if (n.key === key) return above;
+    if (n.children) {
+      const got = groupsAbove(n.children, key, [...above, n.key]);
+      if (got) return got;
+    }
+  }
+  return null;
+}
 
 // Returns { trail: [labels], activeKey, openKeys: [ancestor keys], icon }.
 // opts.cardScope: 'all' | 'mine', the Time Cards list a card was opened from.
@@ -108,8 +151,9 @@ export function locate(tree, pathname, search = '', opts = {}) {
   walk(tree, []);
   if (best) {
     const top = best.ancestors[0] || best.node;
-    // Report groups are only a level in the menu; the breadcrumb skips them.
-    const crumbs = [...best.ancestors.filter((a) => !a.key.startsWith('rg-')), best.node].map((n) => n.label);
+    // Report groups and the Allen groups are only a level in the menu; the breadcrumb skips them.
+    const inCrumb = (a) => !a.key.startsWith('rg-') && a.crumb !== false && !a.flat;
+    const crumbs = [...best.ancestors.filter(inCrumb), best.node].map((n) => n.label);
     return { trail: crumbs, activeKey: best.node.key, openKeys: best.ancestors.map((a) => a.key), icon: top.icon };
   }
   const extra = EXTRA.find((e) => e.test(pathname));
@@ -117,18 +161,22 @@ export function locate(tree, pathname, search = '', opts = {}) {
     const top = tree.find((n) => n.label === extra.trail[0]);
     let active = extra.active(opts);
     if (active === 'all-cards' && !hasKey(tree, active)) active = 'my-cards';
-    return { trail: extra.trail, activeKey: active, openKeys: top ? [top.key] : [], icon: top?.icon };
+    const open = (active && groupsAbove(tree, active)) || (top ? [top.key] : []);
+    return { trail: extra.trail, activeKey: active, openKeys: open, icon: top?.icon };
   }
   return { trail: [], activeKey: null, openKeys: [], icon: null };
 }
 
 // Flat links for the phone tab strip: plain items and first-level children,
 // with deep trees (Reports, Setup) collapsed to one link each.
-const GROUP_LINK = { reports: '/reports', setup: '/setup' };
+const GROUP_LINK = { reports: '/reports', setup: '/setup', safety: '/safety' };
 export function mobileLinks(tree) {
   return tree.flatMap((n) => {
     if (!n.children) return [n];
     if (GROUP_LINK[n.key]) return [{ key: n.key, label: n.label, to: GROUP_LINK[n.key], prefix: true }];
-    return n.children.filter((c) => !c.children);
+    // A group inside a section (Tools → Live Allen Data) is one link to its first page;
+    // a flat group (Allen Tools) lists its own pages.
+    const link = (c) => (c.children ? { key: c.key, label: c.label, to: c.children[0].to } : c);
+    return n.children.flatMap((c) => (c.flat ? c.children.map(link) : [link(c)]));
   });
 }

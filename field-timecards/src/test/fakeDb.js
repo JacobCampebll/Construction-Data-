@@ -7,6 +7,8 @@ export function makeFakeDb(tables = {}) {
     rec(name, args) { this.ops.push([name, ...args]); return this; }
     then(res, rej) {
       const rows = typeof tables[this.t] === 'function' ? tables[this.t](this.ops) : tables[this.t] || [];
+      // A table given as an Error answers like a refused query (no grant, no schema).
+      if (rows instanceof Error) return Promise.resolve({ data: null, error: rows }).then(res, rej);
       return Promise.resolve({ data: this.one ? rows[0] || null : rows, error: null }).then(res, rej);
     }
   }
@@ -18,6 +20,8 @@ export function makeFakeDb(tables = {}) {
   return {
     calls,
     from: (t) => new Q(t),
+    // db.schema('public').from('x') reads tables['public.x'].
+    schema: (name) => ({ from: (t) => new Q(`${name}.${t}`) }),
     rpc: async () => ({ data: null, error: null }),
     storage: { from: () => ({ createSignedUrl: async () => ({ data: null }), upload: async () => ({}) }) },
     auth: {

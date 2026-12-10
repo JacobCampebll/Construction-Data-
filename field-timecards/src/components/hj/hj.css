@@ -43,6 +43,27 @@
 }
 .hj-menu-item:hover { background: var(--grid-row-hover); color: var(--primary); }
 
+/* module tabs (Manager | Safety), desktop only */
+.hj-modules { display: none; }
+@media (min-width: 768px) {
+  .hj-modules { display: flex; align-self: stretch; margin-right: auto; margin-left: 1rem; }
+  .hj-modules a {
+    display: flex; align-items: center; padding: 0 .9rem; color: var(--ink); text-decoration: none; font-size: var(--fs-grid);
+    border-bottom: 3px solid transparent;
+  }
+  .hj-modules a:hover { color: var(--primary); }
+  .hj-modules a.on { color: var(--primary); border-bottom-color: var(--primary); font-weight: 700; }
+}
+.hj-menu-sub { padding: .4rem .8rem .1rem; font-size: var(--fs-label); font-weight: 700; text-transform: uppercase; color: var(--muted); border-top: 1px solid var(--line-soft); }
+.hj-keys { margin: 0; padding: .2rem .8rem .6rem; }
+.hj-keys > div { display: flex; gap: .6rem; align-items: baseline; padding: .15rem 0; }
+.hj-keys dt { width: 3.6rem; flex: none; }
+.hj-keys dd { margin: 0; color: var(--ink); }
+.hj-keys kbd { font-family: var(--font-mono); font-size: var(--fs-small); border: 1px solid var(--line); border-bottom-width: 2px; padding: 0 .3rem; background: #fafafa; }
+a.hj-menu-item { text-decoration: none; }
+.hj-menu-check { flex-direction: row; cursor: pointer; border-bottom: 1px solid var(--line-soft); }
+.hj-menu-check input { width: 14px; height: 14px; accent-color: var(--primary); }
+
 /* phone tab strip (shown below 768px) */
 .hj-mobilenav { display: flex; gap: 0; overflow-x: auto; background: var(--panel-bg); border-bottom: 1px solid var(--line); padding: 0 .4rem; -webkit-overflow-scrolling: touch; }
 .hj-mobilenav a {
@@ -92,21 +113,27 @@
 .hj-nav-icon { color: #555; }
 .hj-nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .hj-chevron { color: var(--muted); }
-.depth-1 .hj-nav-item { padding-left: 1.9rem; font-size: var(--fs-small); min-height: 24px; }
-.depth-2 .hj-nav-item { padding-left: 2.5rem; font-size: var(--fs-small); min-height: 22px; }
-.depth-1 > li > button.hj-nav-item { color: var(--muted); font-weight: 700; text-transform: uppercase; font-size: var(--fs-label); letter-spacing: .03em; }
+.hj-nav-list.depth-1 { position: relative; margin-left: 1.15rem; border-left: 1px dotted #9a9a9a; }
+.depth-1 .hj-nav-item { padding-left: .75rem; font-size: var(--fs-grid); min-height: 26px; }
+.depth-2 .hj-nav-item { padding-left: 1.4rem; font-size: var(--fs-grid); min-height: 24px; }
+.depth-3 .hj-nav-item { padding-left: 2.1rem; font-size: var(--fs-small); min-height: 22px; }
+/* Groups inside a section read like HeavyJob's "Job Reports": normal case, plain ink. */
+.depth-1 button.hj-nav-item, .depth-2 button.hj-nav-item { color: var(--ink); font-weight: 400; }
 .hj-nav-item.is-active { border-left-color: var(--primary); color: var(--primary); font-weight: 700; background: #e8edf3; }
 .hj-nav-item.is-active .hj-nav-icon { color: var(--primary); }
 li.has-active > button.hj-nav-item { color: var(--primary); }
 li.has-active > button.hj-nav-item .hj-nav-icon { color: var(--primary); }
 .hj-sidebar.collapsed .hj-nav-label, .hj-sidebar.collapsed .hj-chevron { display: none; }
 .hj-sidebar.collapsed .hj-nav-item { justify-content: center; padding: .45rem 0; }
+/* Collapse: a round ‹ button centered on a rule, as in HeavyJob. */
+.hj-collapse-row { flex: none; position: relative; height: 34px; display: flex; align-items: center; justify-content: center; }
+.hj-collapse-row::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--line); }
 .hj-collapse {
-  flex: none; height: 28px; border: 0; border-top: 1px solid var(--line); background: var(--sidebar-bg);
-  color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; text-align: right; padding: 0 .7rem;
+  position: relative; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); background: #fff;
+  color: var(--ink); display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .12);
 }
-.hj-sidebar.collapsed .hj-collapse { text-align: center; padding: 0; }
-.hj-collapse:hover { color: var(--primary); background: #e6e6e6; }
+.hj-collapse:hover { color: var(--primary); border-color: var(--primary); }
 
 /* ---------- page header and panels ---------- */
 .page-head h1 { font-size: var(--fs-title); font-weight: 700; }
@@ -186,7 +213,14 @@ li.has-active > button.hj-nav-item .hj-nav-icon { color: var(--primary); }
 .hj-radio-group, .hj-check-group { display: flex; flex-wrap: wrap; gap: .2rem .9rem; }
 .hj-radio { flex-direction: row; align-items: center; gap: .35rem; color: var(--ink); font-size: var(--fs-grid); min-height: var(--tap); cursor: pointer; }
 .hj-radio input { width: 14px; height: 14px; accent-color: var(--primary); }
-.hj-filter-foot { padding: .6rem .7rem; border-top: 1px solid var(--line); }
+.hj-filter-foot { padding: .6rem .7rem; border-top: 1px solid var(--line); display: flex; justify-content: center; }
+.hj-apply { min-width: 8rem; }
+.hj-filter-x {
+  position: absolute; top: 2px; right: 2px; z-index: 2; border: 0; background: none; color: var(--muted); cursor: pointer;
+  min-width: 28px; min-height: 28px; display: grid; place-items: center;
+}
+.hj-filter-x:hover { color: var(--ink-strong); }
+.hj-filter-panel:not(.inline) .hj-filter-section:first-child .hj-section-bar { padding-right: 2rem; }
 
 /* ---------- filter strip ---------- */
 .hj-filter-strip { display: flex; flex-wrap: wrap; align-items: stretch; background: var(--panel-bg); border: 1px solid var(--line); }
@@ -201,11 +235,49 @@ button.hj-strip-cell:hover { background: var(--grid-row-hover); }
 .hj-strip-value .hj-icon { color: var(--primary); }
 .hj-strip-caret { color: var(--muted) !important; }
 .hj-strip-extra { margin-left: auto; display: flex; align-items: center; gap: .5rem; padding: 0 .6rem; }
+.hj-strip-value .hj-icon { width: 13px; height: 13px; }
+/* HeavyJob: equal cells across the page; controls inside a cell have no box of their own. */
+@media (min-width: 768px) {
+  .hj-filter-strip { flex-wrap: nowrap; }
+  .hj-strip-cell { flex: 1 1 0; min-width: 0; }
+  .hj-strip-extra { flex: none; }
+  .hj-strip-cell select, .hj-strip-cell input, .hj-strip-cell .hj-strip-input {
+    border: 0; background: transparent; box-shadow: none; padding: 0; min-height: 0; height: auto; font: inherit; color: var(--ink-strong); min-width: 0; width: 100%;
+  }
+  .hj-strip-cell select { width: auto; cursor: pointer; }
+  .hj-strip-cell input:focus, .hj-strip-cell select:focus { outline: none; box-shadow: inset 0 -2px 0 var(--primary); }
+}
+.hj-strip-popcell { position: relative; padding: 0; }
+.hj-strip-popbtn {
+  display: flex; flex-direction: column; justify-content: center; gap: .1rem; width: 100%; height: 100%; padding: .35rem .8rem;
+  border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.hj-strip-popbtn:hover { background: var(--grid-row-hover); }
+.hj-strip-pop {
+  position: absolute; z-index: 36; top: 100%; left: -1px; min-width: 260px; max-height: 360px; overflow-y: auto;
+  background: #fff; border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0, 0, 0, .15); padding: .5rem .7rem;
+}
+.hj-strip-pop .hj-radio { min-height: 26px; }
 
 /* ---------- data grid ---------- */
 .hj-grid { background: var(--panel-bg); border: 1px solid var(--line); }
 .hj-grid-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; padding: .2rem .6rem; border-bottom: 1px solid var(--line-soft); }
 .hj-grow { flex: 1; }
+.hj-group-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .3rem .6rem; border-bottom: 1px solid var(--line-soft);
+  background: #fafafa; color: var(--muted); font-size: var(--fs-small); min-height: 30px;
+}
+.hj-group-bar.over { background: var(--primary-tint); outline: 1px dashed var(--primary); }
+.hj-group-chip { display: inline-flex; align-items: center; gap: .2rem; background: #fff; border: 1px solid var(--line); padding: 0 .35rem; color: var(--ink-strong); }
+.hj-group-chip button { border: 0; background: none; cursor: pointer; color: var(--muted); padding: 0 .1rem; }
+.hj-group-pick { width: auto; min-height: 0; height: 24px; font-size: var(--fs-small); padding: 0 .3rem; margin-left: auto; }
+.hj-group-row td { background: #eef1f4 !important; font-weight: 700; }
+tr.hj-grouped td:first-child { padding-left: 1.2rem; }
+/* rightTools: every tool at the right, Export first (HeavyJob's "Export to Excel | Show/Hide Columns"). */
+.hj-grid-toolbar.right > .hj-grow ~ .hj-grow { display: none; }
+.hj-grid-toolbar.right { justify-content: flex-end; }
+.hj-grid-toolbar.right .hj-chooser { order: 2; }
+.hj-grid-toolbar.right .hj-chooser-menu { left: auto; right: 0; }
 .hj-chooser { position: relative; }
 .hj-chooser-menu {
   position: absolute; z-index: 35; top: 100%; left: 0; min-width: 200px; max-height: 320px; overflow-y: auto;
@@ -258,6 +330,11 @@ button.hj-strip-cell:hover { background: var(--grid-row-hover); }
 .hj-setup-list > .hj-breadcrumb { margin: -.7rem -.9rem .2rem; }
 .hj-setup-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; }
 .hj-setup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.hj-active-label { display: inline-flex; flex-direction: row; align-items: center; gap: .35rem; font-size: var(--fs-grid); color: var(--ink); white-space: nowrap; }
+.hj-active-label .hj-active-select { min-width: 100px; }
+.hj-help-tip { display: inline-flex; color: var(--muted); cursor: help; }
+.hj-help-tip:hover { color: var(--primary); }
+.hj-more-link { gap: .3rem; }
 .hj-active-select {
   width: auto; min-width: 150px; border: 1px solid var(--accent); color: var(--accent-dark); font-weight: 700;
   background: #fff; font-size: var(--fs-grid); text-transform: uppercase;
@@ -272,6 +349,10 @@ button.hj-strip-cell:hover { background: var(--grid-row-hover); }
 }
 .hj-template-label { font-size: var(--fs-label); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .hj-template-select { width: auto; min-width: 240px; max-width: 100%; flex: 0 1 380px; font-weight: 500; font-size: var(--fs-grid); }
+.hj-template-bar .hj-icon-btn.on { color: var(--accent); }
+.hj-template-bar .hj-icon-btn:disabled { color: #b5b5b5; cursor: not-allowed; }
+.hj-template-save { display: inline-flex; gap: .3rem; align-items: center; }
+.hj-template-save input { width: 12rem; min-height: 0; height: 26px; font-size: var(--fs-grid); }
 .hj-report-canvas { background: var(--page-bg); }
 .hj-sheet {
   background: var(--report-sheet); border: 1px solid var(--line); box-shadow: 0 1px 4px rgba(0, 0, 0, .12);
@@ -291,7 +372,7 @@ button.hj-strip-cell:hover { background: var(--grid-row-hover); }
   .hj-details-btn { width: 40px; height: 40px; }
   .hj-pager button { min-width: 40px; height: 40px; }
   .hj-active-select { min-height: var(--tap); }
-  .hj-brand-text { display: none; }
+  .hj-brand-full { display: none; }
   .hj-logo { height: 26px; }
 }
 
@@ -299,3 +380,21 @@ button.hj-strip-cell:hover { background: var(--grid-row-hover); }
 .hj-tristate { display: flex; flex-direction: column; gap: .1rem; }
 .hj-tristate-row { display: grid; grid-template-columns: minmax(90px, 1fr) repeat(3, auto); align-items: center; gap: .6rem; }
 .hj-tristate-label { font-size: var(--fs-grid); color: var(--ink); }
+
+/* Brand: TACCon · The Allen Company Construction */
+.hj-brand-name { color: var(--primary); font-weight: 700; }
+.hj-brand-full { margin-left: .25rem; }
+
+/* Underlined tabs (Setup, Live Allen Data): buttons or links look the same. */
+.hj-tabs { display: flex; flex-wrap: wrap; gap: .25rem; border-bottom: 2px solid var(--line); margin-bottom: .6rem; }
+.hj-tabs button, .hj-tabs a[role="tab"] {
+  display: inline-flex; align-items: center;
+  border: 0; background: none; font: inherit; color: var(--muted); padding: 0 1rem; min-height: var(--tap);
+  border-bottom: 3px solid transparent; margin-bottom: -2px; cursor: pointer; font-weight: 600; text-decoration: none; white-space: nowrap;
+}
+.hj-tabs button:hover, .hj-tabs a[role="tab"]:hover { color: var(--ink-strong); }
+.hj-tabs button.on, .hj-tabs a[role="tab"].on, .hj-tabs a[role="tab"][aria-selected="true"] { color: var(--primary); border-bottom-color: var(--primary); }
+/* P2-07 strip checkbox popover and grid-toolbar search */
+.hj-pop-checks { border: 0; margin: 0; padding: .4rem .6rem; display: flex; flex-direction: column; gap: .2rem; min-width: 14rem; max-height: 18rem; overflow: auto; }
+.hj-pop-checks .check { display: flex; align-items: center; gap: .4rem; min-height: var(--tap); }
+.hj-grid-search { font: inherit; font-size: var(--fs-grid); padding: .25rem .5rem; border: 1px solid var(--line); border-radius: 3px; min-width: 14rem; }

@@ -17,6 +17,10 @@ import {
   TimeCardOptions, PayrollOptions, useSettings,
 } from '../Admin.jsx';
 import ExportAccounting from './ExportAccounting.jsx';
+import { IntegrationsHub } from '../Integrations.jsx';
+import Capabilities from './Capabilities.jsx';
+import PhaseGroups from './PhaseGroups.jsx';
+import RateSets from './RateSets.jsx';
 
 // ---------------------------------------------------------------------------
 // Library Materials: big title, Add / Export to Excel, search and filters, a checkbox column.
@@ -208,7 +212,11 @@ export const SETUP_PAGES = {
   export: () => <ExportAccounting />,
   preferences: () => <Preferences />,
   'list-sync': () => <ListSync />,
+  integrations: () => <IntegrationsHub />,
   users: () => <Users />,
+  capabilities: () => <Capabilities />,
+  'phase-groups': () => <PhaseGroups />,
+  'rate-sets': () => <RateSets />,
   'schedule-jobs': () => <ScheduleJobs />,
   'cost-codes': () => <TableAdmin name="cost_code" cfg={TABLES.cost_code} />,
 };
