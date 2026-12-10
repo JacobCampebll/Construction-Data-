@@ -33,32 +33,44 @@ export function ErrorNote({ error }) {
 }
 
 // Search jobs from field.v_jobs by number or name.
+// Monday Morning Report jobs (updated weekly), loaded once per page load for the job dropdown.
+let mmrCache = null;
+export function loadMmrJobs() {
+  if (!mmrCache) {
+    mmrCache = db.from('v_jobs').select('job_number,job_name,customer,superintendent,on_monday_report')
+      .eq('on_monday_report', true).order('job_number').limit(500)
+      .then(({ data, error }) => { if (error) { mmrCache = null; return []; } return data || []; });
+  }
+  return mmrCache;
+}
+export const resetMmrJobs = () => { mmrCache = null; };
+
+const jobText = (j) => (j ? `${j.job_number} ${j.job_name || ''}`.trim() : '');
+const norm = (x) => String(x || '').toLowerCase();
+
+/*
+ * Job dropdown with type-to-find over the Monday Morning Report jobs only (updated weekly).
+ * Clicking it lists every job; typing narrows by number, name or customer.
+ */
 export function JobPicker({ value, onChange, placeholder = 'Job number or name', autoFocus }) {
-  const [q, setQ] = useState(value ? `${value.job_number} ${value.job_name || ''}`.trim() : '');
-  const [list, setList] = useState([]);
+  const [q, setQ] = useState(jobText(value));
+  const [mmr, setMmr] = useState([]);
   const [open, setOpen] = useState(false);
-  const t = useRef();
+  const [typed, setTyped] = useState(false);
+  const [hi, setHi] = useState(0);
 
-  useEffect(() => {
-    setQ(value ? `${value.job_number} ${value.job_name || ''}`.trim() : '');
-  }, [value?.job_number]);
+  useEffect(() => { setQ(jobText(value)); setTyped(false); }, [value?.job_number]);
+  useEffect(() => { let live = true; loadMmrJobs().then((r) => live && setMmr(r)); return () => { live = false; }; }, []);
 
-  function search(text) {
-    setQ(text);
-    setOpen(true);
-    clearTimeout(t.current);
-    const s = text.trim();
-    if (!s) { setList([]); return; }
-    t.current = setTimeout(async () => {
-      const safe = s.replace(/[%,()]/g, ' ');
-      const { data } = await db
-        .from('v_jobs')
-        .select('job_number,job_name,customer,superintendent,is_test')
-        .or(`job_number.ilike.${safe}%,job_name.ilike.%${safe}%`)
-        .order('job_number', { ascending: false })
-        .limit(25);
-      setList(data || []);
-    }, 200);
+  const s = typed ? norm(q.trim()) : '';
+  const items = s ? mmr.filter((j) => norm(j.job_number).startsWith(s) || norm(j.job_name).includes(s) || norm(j.customer).includes(s)) : mmr;
+
+  function pick(j) { onChange(j); setQ(jobText(j)); setTyped(false); setOpen(false); }
+  function key(e) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setHi((h) => Math.min(h + 1, items.length - 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); }
+    else if (e.key === 'Enter' && open && items[hi]) { e.preventDefault(); pick(items[hi]); }
+    else if (e.key === 'Escape') setOpen(false);
   }
 
   return (
@@ -67,19 +79,66 @@ export function JobPicker({ value, onChange, placeholder = 'Job number or name',
         value={q}
         placeholder={placeholder}
         autoFocus={autoFocus}
-        onChange={(e) => search(e.target.value)}
-        onFocus={() => q && setOpen(true)}
+        role="combobox"
+        aria-expanded={open}
+        aria-autocomplete="list"
+        onChange={(e) => { setQ(e.target.value); setTyped(true); setOpen(true); setHi(0); }}
+        onFocus={(e) => { e.target.select(); setOpen(true); }}
+        onClick={() => setOpen(true)}
+        onKeyDown={key}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
       />
-      {open && list.length > 0 && (
-        <ul className="picker-list">
-          {list.map((j) => (
-            <li key={j.job_number} onMouseDown={() => { onChange(j); setQ(`${j.job_number} ${j.job_name || ''}`); setOpen(false); }}>
+      {open && (items.length > 0 || s) && (
+        <ul className="picker-list" role="listbox">
+          {items.map((j, i) => (
+            <li key={j.job_number} role="option" aria-selected={i === hi} className={i === hi ? 'hi' : ''} onMouseEnter={() => setHi(i)} onMouseDown={() => pick(j)}>
               <b>{j.job_number}</b> {j.job_name}
-              {j.is_test && <span className="tag">test</span>}
               {j.superintendent && <small className="muted"> · {j.superintendent}</small>}
             </li>
           ))}
+          {items.length === 0 && <li className="picker-empty muted">No Monday Morning Report job matches "{q.trim()}".</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/*
+ * Type-to-find over a list already loaded (equipment, employees …).
+ * items: [{ id, code, label }]; value: id; onChange(id).
+ */
+export function ListPicker({ items = [], value, onChange, placeholder = 'Type to find', ariaLabel, limit = 60 }) {
+  const cur = items.find((x) => x.id === value);
+  const [q, setQ] = useState(cur ? `${cur.code} ${cur.label || ''}`.trim() : '');
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState(false);
+  const [hi, setHi] = useState(0);
+  useEffect(() => { setQ(cur ? `${cur.code} ${cur.label || ''}`.trim() : ''); setTyped(false); }, [value, cur?.code]);
+  const s = typed ? norm(q.trim()) : '';
+  const shown = (s ? items.filter((x) => norm(`${x.code} ${x.label}`).includes(s)) : items).slice(0, limit);
+  function pick(x) { onChange(x.id); setQ(`${x.code} ${x.label || ''}`.trim()); setTyped(false); setOpen(false); }
+  function key(e) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setHi((h) => Math.min(h + 1, shown.length - 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setHi((h) => Math.max(h - 1, 0)); }
+    else if (e.key === 'Enter' && open && shown[hi]) { e.preventDefault(); pick(shown[hi]); }
+    else if (e.key === 'Escape') setOpen(false);
+  }
+  return (
+    <div className="picker">
+      <input
+        value={q} placeholder={placeholder} aria-label={ariaLabel} role="combobox" aria-expanded={open} aria-autocomplete="list"
+        onChange={(e) => { setQ(e.target.value); setTyped(true); setOpen(true); setHi(0); }}
+        onFocus={(e) => { e.target.select(); setOpen(true); }} onClick={() => setOpen(true)} onKeyDown={key}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+      />
+      {open && (
+        <ul className="picker-list" role="listbox">
+          {shown.map((x, i) => (
+            <li key={x.id} role="option" aria-selected={i === hi} className={i === hi ? 'hi' : ''} onMouseEnter={() => setHi(i)} onMouseDown={() => pick(x)}>
+              <b>{x.code}</b> {x.label}
+            </li>
+          ))}
+          {shown.length === 0 && <li className="picker-empty muted">Nothing matches.</li>}
         </ul>
       )}
     </div>
