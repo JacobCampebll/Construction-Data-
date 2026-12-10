@@ -267,7 +267,7 @@ export function toGridColumns(columns) {
  */
 export function ResultTable({
   rows, columns, name, empty, totals = false, initialSort, initialGroups, groupHint = 'Drag a column header here to group by that column',
-  rowDetail, title,
+  rowDetail, title, initialFilters,
 }) {
   const hasTotals = columns.some((c) => c.total);
   return (
@@ -275,7 +275,7 @@ export function ResultTable({
       variant="hjReport" columns={toGridColumns(columns)} rows={rows} rowKey={(r, i) => r.id ?? i}
       totals={totals && hasTotals} totalsToggle={hasTotals} exportName={name} pdfTitle={title}
       emptyText={empty || 'Nothing to display'} initialSort={initialSort} initialGroups={initialGroups}
-      rowGroups groupHint={groupHint} rowDetail={rowDetail}
+      rowGroups groupHint={groupHint} rowDetail={rowDetail} initialFilters={initialFilters}
       paging={rows.length > 1000 ? { pageSize: 500, sizes: [100, 500, 1000, 5000] } : false}
       className="hj-report-grid"
     />

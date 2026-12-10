@@ -1,10 +1,13 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { db, must } from '../../lib/supabase.js';
+import { db } from '../../lib/supabase.js';
 import { niceDate } from '../../lib/dates.js';
-import { common, fetchAll, useRows, GroupTable, CsvButton, Loading, n2, sum, rate } from './kit.jsx';
+import { useSession } from '../../lib/session.jsx';
+import { loadAllJobs } from '../../components/hj/SelectJobModal.jsx';
+import { common, fetchAll, useRows, GroupTable, CsvButton, Loading, ResultTable, n2, h2, sum, rate } from './kit.jsx';
 import { fkey } from './detail.jsx';
-import { parseList } from '../../lib/reportCalc.js';
+import { loadJobToDate, costLines } from './data.js';
+import { costExpectations, round, COST_NOTE } from '../../lib/reportCalc.js';
 
 // Roll rows up by a key; fields: { out: (row) => number } summed, plus first-row label fields.
 function rollup(rows, keyFn, label, fields) {
@@ -31,9 +34,10 @@ async function loadJob(f) {
 }
 
 // ---------------------------------------------------------------------------
-// Job summary: everything on one job for a period
+// Job Summary › job detail (B7): everything on one job for a period (TACCon's own drill-down,
+// opened from the Job Code link).
 // ---------------------------------------------------------------------------
-export function JobSummary({ f }) {
+export function JobSummaryDetail({ f }) {
   const st = useRows(() => loadJob(f), [fkey(f)]);
   const d = st.rows;
   const many = d ? new Set(d.cards.map((c) => c.job_number)).size > 1 : false;
@@ -95,69 +99,80 @@ export function JobSummary({ f }) {
 }
 
 // ---------------------------------------------------------------------------
-// End of job review: budget against actual for the whole job
+// Job Summary (B5, B6): one row per job, HeavyJob's "Total All Cost" band.
+// Office: dollars. Budgeted / Expected cost use FB-1 (budget hours × each code's job-to-date
+// cost per labor hour); Actual is the cost of the period's lines (v_cost_detail).
+// Everyone else: the same band in labor hours.
+// Every listed job shows, even with nothing in the period ($0.00 / 0.00%).
 // ---------------------------------------------------------------------------
-export function EndOfJob({ f, codes = [] }) {
-  const st = useRows(async () => {
-    if (!f.job) return null;
-    const j = f.job.job_number;
-    const [progress, phases, mmr, cards, signs] = await Promise.all([
-      db.from('v_cost_code_progress').select('*').eq('job_number', j).order('code').then(must),
-      db.from('v_phase_budget').select('*').eq('job_number', j).order('phase').then(must),
-      db.from('v_mmr_jobs').select('*').eq('job_number', j).maybeSingle().then(must),
-      fetchAll(() => db.from('v_card_summary').select('id,work_date,status,labor_hours,equipment_hours,signoffs_no').eq('job_number', j).order('work_date')),
-      fetchAll(() => db.from('v_signoff_detail').select('answer').eq('job_number', j).eq('answer', 'no')),
-    ]);
-    return { progress, phases, mmr, cards, signs };
-  }, [f.job?.job_number]);
-  const raw = st.rows;
-  // Cost Codes: Custom keeps codes starting with any of the entries.
-  const want = (Array.isArray(codes) ? codes : parseList(codes)).map((c) => c.toLowerCase());
-  const d = raw && want.length ? { ...raw, progress: raw.progress.filter((p) => want.some((w) => String(p.code).toLowerCase().startsWith(w))) } : raw;
-  const live = d ? d.cards.filter((c) => c.status !== 'rejected') : [];
-  const over = d ? d.progress.filter((p) => p.budget_hours && p.hours_to_date > p.budget_hours) : [];
+export function jobSummaryRows({ prod = [], progress = [], jtd = new Map(), rangeCost = [], jobs = [], names = new Map(), money: dollars = false }) {
+  const rows = new Map();
+  const row = (j) => {
+    if (!rows.has(j)) rows.set(j, { id: j, job_number: j, job_name: names.get(j) || '', budgeted: 0, expected: 0, actual: 0 });
+    return rows.get(j);
+  };
+  for (const j of jobs) row(j);
+  const qty = new Map();
+  for (const r of prod) {
+    const x = row(r.job_number);
+    if (!x.job_name && r.job_name) x.job_name = r.job_name;
+    const k = `${r.job_number}|${r.code}`;
+    qty.set(k, (qty.get(k) || 0) + (Number(r.quantity) || 0));
+    if (!dollars) x.actual += Number(r.labor_hours) || 0;
+  }
+  for (const p of progress) {
+    if (!rows.has(p.job_number)) continue;
+    const k = `${p.job_number}|${p.code}`;
+    const e = costExpectations({ budget_qty: p.budget_qty, budget_hours: p.budget_hours, actual_qty: qty.get(k) || 0, jtd_cost: jtd.get(k)?.total, jtd_hours: p.hours_to_date });
+    const x = rows.get(p.job_number);
+    x.budgeted += dollars ? e.budgetCost : e.budgetHours;
+    x.expected += dollars ? e.expectedCost : e.expectedHours;
+  }
+  if (dollars) for (const c of rangeCost) if (c.line_type !== 'quantity' && rows.has(c.job_number)) rows.get(c.job_number).actual += Number(c.cost) || 0;
+  return [...rows.values()].map((x) => {
+    const budgeted = round(x.budgeted, 2);
+    const expected = round(x.expected, 2);
+    const actual = round(x.actual, 2);
+    return { ...x, budgeted, expected, actual, variance: round(expected - actual, 2), complete: budgeted > 0 ? round((100 * expected) / budgeted, 2) : 0 };
+  });
+}
 
-  const progCols = [
-    { key: 'code', label: 'Cost code' }, { key: 'description', label: 'Description' }, { key: 'unit', label: 'Unit' },
-    { key: 'budget_qty', label: 'Budget qty', num: true }, { key: 'qty_to_date', label: 'Actual qty', num: true },
-    { key: 'pct_complete', label: '% qty', num: true },
-    { key: 'budget_hours', label: 'Budget hrs', num: true, total: 'sum' }, { key: 'hours_to_date', label: 'Actual hrs', num: true, total: 'sum' },
-    { key: 'hours_var', label: 'Hrs over (+) / under (−)', num: true, total: 'sum', get: (r) => (r.budget_hours ? Number(r.hours_to_date) - Number(r.budget_hours) : null),
-      show: (r) => (r.budget_hours ? <span className={Number(r.hours_to_date) > Number(r.budget_hours) ? 'over' : 'ok'}>{n2(Number(r.hours_to_date) - Number(r.budget_hours))}</span> : '') },
-    { key: 'budget_rate', label: 'Budget units / hr', num: true, get: (r) => rate(r.budget_qty, r.budget_hours) },
-    { key: 'actual_rate', label: 'Actual units / hr', num: true, get: (r) => rate(r.qty_to_date, r.hours_to_date) },
-    { key: 'last_date', label: 'Last day', show: (r) => niceDate(r.last_date), csv: (r) => r.last_date },
+export function JobSummary({ f }) {
+  const { isOffice } = useSession();
+  const st = useRows(async () => {
+    const chosen = f.job ? [f.job.job_number] : (f.jobs || []).filter((j) => j !== '(none)');
+    const [prod, rangeCost, all] = await Promise.all([
+      fetchAll(() => common(db.from('v_production').select('job_number,job_name,code,quantity,labor_hours,status,work_date,foreman_name'), f, { codeCol: 'code' })),
+      isOffice ? fetchAll(() => common(costLines(db.from('v_cost_detail')), f, { codeCol: 'cost_code' }).neq('line_type', 'quantity')) : [],
+      loadAllJobs().catch(() => []),
+    ]);
+    const jobs = [...new Set([...chosen, ...prod.map((r) => r.job_number)])];
+    const jtd = await loadJobToDate(jobs, { office: isOffice });
+    const names = new Map(all.map((j) => [j.job_number, j.job_name]));
+    return jobSummaryRows({ prod, progress: jtd.progress, jtd: jtd.jtd, rangeCost, jobs, names, money: isOffice });
+  }, [fkey(f), isOffice]);
+  const band = isOffice ? 'Total All Cost' : 'Total Labor Hours';
+  const val = isOffice ? { kind: 'money' } : {};
+  const href = (j) => `/reports/job-summary?${new URLSearchParams({ job: j, view: 'detail', ...(f.from ? { from: f.from } : {}), ...(f.to ? { to: f.to } : {}) })}`;
+  const columns = [
+    { key: 'job_number', label: 'Job Code', show: (r) => <Link className="hj-code-link" to={href(r.job_number)}>{r.job_number}</Link>, csv: (r) => r.job_number },
+    { key: 'job_name', label: 'Job Description' },
+    { key: 'budgeted', label: 'Budgeted', num: true, total: 'sum', band, title: isOffice ? COST_NOTE : 'Budget labor hours (Setup → Cost Codes)', ...val },
+    { key: 'expected', label: 'Expected', num: true, total: 'sum', band, title: isOffice ? COST_NOTE : 'Actual quantity × budget hours per unit', ...val },
+    { key: 'actual', label: 'Actual', num: true, total: 'sum', band, ...val },
+    { key: 'variance', label: 'Variance', num: true, total: 'sum', band, ...val, ...(isOffice ? {} : { show: (r) => (r.variance < 0 ? <span className="neg">{h2(r.variance)}</span> : h2(r.variance)) }) },
+    { key: 'complete', label: isOffice ? 'Total Complete Cost' : 'Total Complete Hours', num: true, kind: 'pct', band },
   ];
-  const phaseCols = [
-    { key: 'phase', label: 'Phase' }, { key: 'unit', label: 'Unit' },
-    { key: 'budget', label: 'Budget', num: true }, { key: 'used', label: 'Used', num: true }, { key: 'remain', label: 'Remaining', num: true },
-    { key: 'pct', label: '% used', num: true, get: (r) => (Number(r.budget) ? Number(((100 * Number(r.used)) / Number(r.budget)).toFixed(1)) : null),
-      show: (r) => (Number(r.budget) ? <span className={Number(r.used) > Number(r.budget) ? 'over' : ''}>{n2((100 * Number(r.used)) / Number(r.budget))}%</span> : '') },
-  ];
-  const name = `end_of_job_${f.job?.job_number}`;
   return (
-    <div className="stack">
-      {!f.job ? <p className="hj-required-note">Job is required. Pick one under JOB in the report filters.</p> : (
-        <Loading st={st}>
-          {d && <>
-            {d.mmr && <p className="small muted">{d.mmr.job_name} · {d.mmr.customer} · Superintendent {d.mmr.superintendent}{d.mmr.pm ? ` · PM ${d.mmr.pm}` : ''}{d.mmr.completion_date ? ` · Completion ${niceDate(d.mmr.completion_date)}` : ''} · MMR of {niceDate(d.mmr.report_date)}</p>}
-            <p className="small muted hj-report-facts">
-              {[`${new Set(live.map((c) => c.work_date)).size} days worked`,
-                live.length ? `${niceDate(live[0].work_date)} – ${niceDate(live[live.length - 1].work_date)}` : null,
-                `${n2(sum(live, 'labor_hours'))} labor hrs`, `${n2(sum(live, 'equipment_hours'))} equipment hrs`,
-                `${over.length} cost codes over budget hours`, `${d.cards.length - live.length} rejected cards`, `${d.signs.length} "No" sign-offs`,
-                `${live.filter((c) => !['approved', 'sent_to_payroll'].includes(c.status)).length} not yet approved`,
-              ].filter(Boolean).join(' · ')}
-            </p>
-            <div className="row-between"><h3>Cost codes: budget against time cards</h3><CsvButton name={`${name}_cost_codes`} rows={d.progress} columns={progCols} /></div>
-            <p className="small muted">Budgets are the ones entered in Setup → Cost codes for this job. Actuals are from time cards that are not rejected; hours are labor hours.</p>
-            <GroupTable rows={d.progress} columns={progCols} empty="No cost codes with budgets or time on this job yet." />
-            <div className="row-between"><h3>MMR phases</h3><CsvButton name={`${name}_mmr_phases`} rows={d.phases} columns={phaseCols} /></div>
-            <p className="small muted">From the latest Monday Morning Report for this job.</p>
-            <GroupTable rows={d.phases} columns={phaseCols} empty="This job is not on the MMR." />
-          </>}
-        </Loading>
-      )}
-    </div>
+    <Loading st={st}>
+      <ResultTable rows={st.rows || []} columns={columns} initialSort={{ key: 'job_number', dir: 'asc' }} title="Job Summary"
+        name={`job_summary_${f.from}_${f.to}`} empty="No jobs for these filters." />
+      <p className="small muted hj-report-foot">
+        {isOffice
+          ? `Budgeted and Expected: ${COST_NOTE.toLowerCase()}. Expected = actual quantity × budget hours per unit × that cost per hour. Actual = labor, equipment, material and sub cost in the period.`
+          : 'Budgeted = budget labor hours. Expected = actual quantity × budget hours per unit. Actual = labor hours in the period.'}
+        {' '}Total Complete = Expected ÷ Budgeted. Click a job code for its cost codes, labor, equipment, materials, subs and cards.
+      </p>
+    </Loading>
   );
 }

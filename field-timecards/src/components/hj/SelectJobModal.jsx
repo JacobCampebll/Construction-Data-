@@ -23,7 +23,8 @@ export const jobStatus = (j, today = todayFn()) => (j?.completion_date && String
  * headers and a numbered pager. Status is derived from completion_date (Active / Completed).
  * onPick({ job_number, job_name }). footLeft: extra link at the footer's left (All jobs).
  */
-export default function SelectJobModal({ value, onPick, onClose, variant = 'search', footLeft = null }) {
+// multi: tick several jobs; onPick gets the list. values: job numbers ticked at the start.
+export default function SelectJobModal({ value, onPick, onClose, variant = 'search', footLeft = null, multi = false, values = [] }) {
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState('');
   useEffect(() => {
@@ -40,7 +41,8 @@ export default function SelectJobModal({ value, onPick, onClose, variant = 'sear
       columns={columns} columnFilters={filters} pager={filters ? 'numbers' : 'input'}
       rows={rows || []} loading={!rows && !err} error={err} rowKey={(j) => j.job_number} value={value || null}
       footLeft={footLeft}
-      onCancel={onClose} onOk={(j) => onPick({ job_number: j.job_number, job_name: j.job_name || '' })}
+      multi={multi} values={values}
+      onCancel={onClose} onOk={(j) => onPick(multi ? j.map((x) => ({ job_number: x.job_number, job_name: x.job_name || '' })) : { job_number: j.job_number, job_name: j.job_name || '' })}
     />
   );
 }

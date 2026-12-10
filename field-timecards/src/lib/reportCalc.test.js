@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   parseList, toKit, dateList, productionSummary, varianceByJob, weeklyTable, sortPeople, signaturePivot,
   mergeMatSubs, mixedUnits, revisedSincePayroll, costCodeSummary, activeJobNumbers, jobListOf,
+  costByCode, costExpectations, productionMeasure, measureKind, measureLabel, revisionCount, cardRevisions, isReviseEvent,
+  changeText, eojType, eojActuals, eojEstimates, eojTotals, unmatchedActivities,
 } from './reportCalc.js';
 
 describe('filters', () => {
@@ -177,5 +179,124 @@ describe('Cost Code Summary', () => {
   it('includes every code when asked, and filters by code', () => {
     expect(costCodeSummary(progress, prod, true).map((x) => x.code)).toEqual(['100', '200', '300']);
     expect(costCodeSummary(progress, prod, true, ['2']).map((x) => x.code)).toEqual(['200']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Reports Pass 2: Job, Cost Code and Time Card reports
+// ---------------------------------------------------------------------------
+describe('FB-1 cost expectations', () => {
+  const lines = [
+    { job_number: '1', cost_code: 'A', line_type: 'labor', cost: 2000, hours: 40 },
+    { job_number: '1', cost_code: 'A', line_type: 'equipment', cost: 1000, hours: 20 },
+    { job_number: '1', cost_code: 'A', line_type: 'material', cost: 500 },
+    { job_number: '1', cost_code: 'A', line_type: 'quantity', quantity: 300 },
+    { job_number: '2', cost_code: 'B', line_type: 'sub', cost: 99.5 },
+  ];
+
+  it('costByCode sums cost by type and labor / equipment hours, skipping quantity lines', () => {
+    const m = costByCode(lines);
+    expect(m.get('1|A')).toEqual({ labor: 2000, equipment: 1000, material: 500, sub: 0, total: 3500, laborHours: 40, equipmentHours: 20 });
+    expect(m.get('2|B').total).toBe(99.5);
+    expect(costByCode(lines, (r) => r.cost_code).get('A').total).toBe(3500);
+  });
+
+  it('budgeted cost = budget hours × rate$; expected cost = expected hours × rate$', () => {
+    // rate$ = 3500 / 40 = 87.5 a labor hour; expected hours = 300 × 100 / 1000 = 30.
+    const e = costExpectations({ budget_qty: 1000, budget_hours: 100, actual_qty: 300, jtd_cost: 3500, jtd_hours: 40 });
+    expect(e).toEqual({ rate: 87.5, budgetHours: 100, expectedHours: 30, budgetCost: 8750, expectedCost: 2625 });
+  });
+
+  it('no budget or no rate reads as $0', () => {
+    expect(costExpectations({ budget_qty: 0, budget_hours: 100, actual_qty: 5, jtd_cost: 100, jtd_hours: 10 })).toMatchObject({ expectedHours: 0, expectedCost: 0, budgetCost: 1000 });
+    expect(costExpectations({ budget_qty: 10, budget_hours: 100, actual_qty: 5, jtd_cost: 100, jtd_hours: 0 })).toMatchObject({ rate: 0, budgetCost: 0, expectedCost: 0, expectedHours: 50 });
+    expect(costExpectations()).toMatchObject({ budgetCost: 0, expectedCost: 0 });
+  });
+
+  it('productionMeasure follows the Analyzing measure (B1)', () => {
+    const summary = [{ job_number: '1', code: 'A', actual_qty: 300, actual_hours: 40, equipment_hours: 20, budget_qty: 1000, budget_hours: 100, expected: 30 }];
+    const ctx = { range: costByCode(lines), jtd: costByCode(lines), jtdHours: new Map([['1|A', 40]]), jtdEquip: new Map([['1|A', { qty: 600, equipmentHours: 30 }]]) };
+    const hrs = productionMeasure(summary, 'labor_hours', ctx)[0];
+    expect([hrs.m_expected, hrs.m_actual, hrs.m_variance]).toEqual([30, 40, -10]);
+    const total = productionMeasure(summary, 'total_cost', ctx)[0];
+    expect([total.m_expected, total.m_actual, total.m_variance]).toEqual([2625, 3500, -875]);
+    // Labor cost: 2000 / 40 = $50 an hour × 30 expected hours.
+    expect(productionMeasure(summary, 'labor_cost', ctx)[0]).toMatchObject({ m_expected: 1500, m_actual: 2000 });
+    expect(productionMeasure(summary, 'equipment_cost', ctx)[0]).toMatchObject({ m_expected: 750, m_actual: 1000 });
+    expect(productionMeasure(summary, 'labor_equipment_cost', ctx)[0]).toMatchObject({ m_expected: 2250, m_actual: 3000 });
+    // Equipment hours: 300 × (30 equipment hours ÷ 600 to date) = 15 expected.
+    expect(productionMeasure(summary, 'equipment_hours', ctx)[0]).toMatchObject({ m_expected: 15, m_actual: 20, m_variance: -5 });
+    // No budget: no expected figure, no variance.
+    expect(productionMeasure([{ ...summary[0], expected: null }], 'total_cost', ctx)[0]).toMatchObject({ m_expected: null, m_variance: null });
+    expect(measureKind('total_cost')).toBe('money');
+    expect(measureLabel('labor_equipment_cost')).toBe('Labor & Equipment Cost');
+    expect(varianceByJob(productionMeasure(summary, 'total_cost', ctx), { expected: 'm_expected', actual: 'm_actual' })).toEqual([{ job_number: '1', job_name: undefined, expected: 2625, actual: 3500, variance: -875 }]);
+  });
+});
+
+describe('FB-F revisions from the change log', () => {
+  const log = [
+    { card_id: 'C1', at: '2026-12-07T10:00:00Z', actor: 'a@x', before: { status: 'draft' }, after: { status: 'submitted' } },
+    { card_id: 'C1', at: '2026-12-07T12:00:00Z', actor: 'b@x', before: { status: 'submitted' }, after: { status: 'draft' } },
+    { card_id: 'C1', at: '2026-12-08T09:00:00Z', actor: 'c@x', before_status: 'sent_to_payroll', after_status: 'draft' },
+    { card_id: 'C2', at: '2026-12-07T09:00:00Z', actor: 'd@x', before: { status: 'draft' }, after: { status: 'draft' } },
+  ];
+
+  it('counts revise events (status back to draft after submit, approve or payroll)', () => {
+    expect(revisionCount(log)).toBe(2);
+    expect(revisionCount([])).toBe(0);
+    expect(isReviseEvent({ before: { status: 'approved' }, after: { status: 'draft' } })).toBe(true);
+    expect(isReviseEvent({ before: { status: 'rejected' }, after: { status: 'draft' } })).toBe(false);
+  });
+
+  it('cardRevisions: revisions, the last change and a revision after payroll', () => {
+    const m = cardRevisions(log, [{ id: 'C1', sent_to_payroll_at: '2026-12-08T08:00:00Z' }, { id: 'C2' }]);
+    expect(m.get('C1')).toEqual({ revisions: 2, lastAt: '2026-12-08T09:00:00Z', lastBy: 'c@x', revisedAfterPayroll: true });
+    expect(m.get('C2')).toMatchObject({ revisions: 0, lastBy: 'd@x', revisedAfterPayroll: false });
+  });
+
+  it('changeText says what changed', () => {
+    expect(changeText({ table_name: 'time_card', action: 'update', before: { status: 'submitted' }, after: { status: 'draft' } })).toBe('Status: submitted → draft');
+    expect(changeText({ table_name: 'card_hours', action: 'update', row_id: 'h1', before: { hours: 8 }, after: { hours: 10 } }, { h1: 'for Cole, Cal on 572100' })).toBe('Hours 8 → 10 for Cole, Cal on 572100');
+    expect(changeText({ table_name: 'card_cost_code', action: 'insert', after: { code: '1001' } })).toBe('Added cost code: 1001');
+    expect(changeText({ table_name: 'card_material', action: 'update', before: { quantity: 5, updated_at: 'x' }, after: { quantity: 6, updated_at: 'y' } })).toBe('quantity: 5 → 6');
+  });
+});
+
+describe('End-Of-Job Review rollups (B11–B15)', () => {
+  it('cost types from line type and the material cost type', () => {
+    expect(eojType('labor')).toBe('Labor');
+    expect(eojType('equipment')).toBe('Equipment');
+    expect(eojType('material', 'Supplies')).toBe('Supplies');
+    expect(eojType('material', 'supply')).toBe('Supplies');
+    expect(eojType('material', 'Aggregate')).toBe('Material');
+    expect(eojType('sub')).toBe('Subcontracts');
+    expect(eojType('other')).toBe('Misc/Custom');
+  });
+
+  it('actuals by type; setup estimates use job-to-date cost per labor hour (FB-EOJ)', () => {
+    const costs = [
+      { line_type: 'labor', cost: 2000, hours: 40 }, { line_type: 'equipment', cost: 1000 },
+      { line_type: 'material', cost: 500, source_id: 'm1' }, { line_type: 'material', cost: 250, source_id: 'm2' }, { line_type: 'sub', cost: 100 },
+    ];
+    expect(eojActuals(costs, new Map([['m1', 'Supplies']]))).toEqual({ Labor: 2000, Equipment: 1000, Material: 250, Supplies: 500, Subcontracts: 100, 'Misc/Custom': 0 });
+    const est = eojEstimates({ source: 'setup', progress: [{ budget_hours: 60 }, { budget_hours: 40 }], jtd: { labor: 2000, equipment: 1000, laborHours: 40 } });
+    expect(est).toEqual({ Labor: 5000, Equipment: 2500, Material: 0, Supplies: 0, Subcontracts: 0, 'Misc/Custom': 0 });
+    const mmr = eojEstimates({ source: 'mmr', phases: [{ phase: '1000 Labor', unit: '$', budget: 900 }, { phase: '2000 Equipment rental', unit: '$', budget: 400 }, { phase: '3000 Base', unit: 'ton', budget: 50 }, { phase: '4000 Traffic', unit: '$', budget: 75 }] });
+    expect(mmr).toMatchObject({ Labor: 900, Equipment: 400, 'Misc/Custom': 75, Material: 0 });
+  });
+
+  it('totals add a Total row; variance = Estimated − Actual', () => {
+    const t = eojTotals({ Labor: 5000, Equipment: 2500 }, { Labor: 2000, Equipment: 3000, Material: 100 });
+    expect(t.map((r) => r.type)).toEqual(['Labor', 'Equipment', 'Material', 'Supplies', 'Subcontracts', 'Misc/Custom', 'Total']);
+    expect(t[1].variance).toBe(-500);
+    expect(t[6]).toMatchObject({ estimated: 7500, actual: 5100, variance: 2400, total: true });
+  });
+
+  it('activities without matching cost codes: unmatched MMR phases and codes with time but no budget', () => {
+    const progress = [{ code: '572100', has_budget: true }, { code: '1001', has_budget: false, description: 'Milling', hours_to_date: 12 }];
+    const phases = [{ phase: '5721 Asphalt', unit: 'ton', budget: 10, used: 5 }, { phase: '999000 Traffic control', unit: '$', budget: 5000, used: 1200 }];
+    const rows = unmatchedActivities(phases, progress, new Map([['1001', { cost: 480, hours: 12 }]]));
+    expect(rows.map((r) => [r.source, r.code, r.actual])).toEqual([['MMR phase', '999000 Traffic control', 1200], ['Cost code with no budget', '1001', 480]]);
   });
 });

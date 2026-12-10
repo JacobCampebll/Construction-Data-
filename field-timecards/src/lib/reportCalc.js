@@ -131,14 +131,15 @@ export function productionSummary(prod = [], budgets = []) {
 }
 
 // Expected − Actual hours by job, only where there is a budget to compare with.
-export function varianceByJob(summary = []) {
+// keys: which fields hold expected and actual (the Analyzing measure uses m_expected / m_actual).
+export function varianceByJob(summary = [], { expected: ek = 'expected', actual: ak = 'actual_hours' } = {}) {
   const m = new Map();
   for (const r of summary) {
-    if (r.expected == null) continue;
+    if (r[ek] == null) continue;
     if (!m.has(r.job_number)) m.set(r.job_number, { job_number: r.job_number, job_name: r.job_name, expected: 0, actual: 0 });
     const x = m.get(r.job_number);
-    x.expected += r.expected;
-    x.actual += r.actual_hours;
+    x.expected += num(r[ek]);
+    x.actual += num(r[ak]);
   }
   return [...m.values()].map((x) => ({ ...x, expected: round(x.expected, 2), actual: round(x.actual, 2), variance: round(x.expected - x.actual, 2) }));
 }
@@ -261,4 +262,247 @@ export function costCodeSummary(progress = [], prod = [], includeAll = false, co
     out.push({ id: k, job_number, code, description: x.description, unit: x.unit, has_budget: false, period_qty: round(x.qty, 3), period_hours: round(x.hours, 2) });
   }
   return out.sort((a, b) => a.job_number.localeCompare(b.job_number) || String(a.code).localeCompare(String(b.code), undefined, { numeric: true }));
+}
+
+// ---------------------------------------------------------------------------
+// FB-1: cost expectations. TACCon stores budget quantity and budget hours per cost code but no
+// budget cost, so a dollar budget is derived from what the code has cost so far:
+//   rate$ = job-to-date cost ÷ job-to-date labor hours on that code
+//   Budgeted cost = budget hours × rate$
+//   Expected hours = actual quantity × budget hours per unit; Expected cost = expected hours × rate$
+// Without a budget or a rate the figures are 0.
+// ---------------------------------------------------------------------------
+export const COST_NOTE = 'Derived from budget hours × actual cost per hour (no budget cost stored)';
+export const COST_TYPES = ['labor', 'equipment', 'material', 'sub'];
+
+// v_cost_detail rows -> Map 'job|code' (or per `keyOf`) -> { labor, equipment, material, sub, total, laborHours, equipmentHours }.
+// Quantity lines carry no cost and are skipped.
+export function costByCode(rows = [], keyOf = (r) => `${r.job_number}|${r.cost_code}`) {
+  const m = new Map();
+  for (const r of rows) {
+    if (!COST_TYPES.includes(r.line_type)) continue;
+    const k = keyOf(r);
+    const x = m.get(k) || { labor: 0, equipment: 0, material: 0, sub: 0, total: 0, laborHours: 0, equipmentHours: 0 };
+    const c = num(r.cost);
+    x[r.line_type] += c;
+    x.total += c;
+    if (r.line_type === 'labor') x.laborHours += num(r.hours);
+    if (r.line_type === 'equipment') x.equipmentHours += num(r.hours);
+    m.set(k, x);
+  }
+  for (const x of m.values()) for (const k of Object.keys(x)) x[k] = round(x[k], 2);
+  return m;
+}
+
+/*
+ * One cost code's expectations. Inputs (any may be missing):
+ *   budget_qty, budget_hours: the setup budget; actual_qty: quantity in the period;
+ *   jtd_cost: job-to-date cost (the measure's cost: all, labor, equipment…);
+ *   jtd_hours: job-to-date labor hours on the code.
+ */
+export function costExpectations({ budget_qty, budget_hours, actual_qty = 0, jtd_cost = 0, jtd_hours = 0 } = {}) {
+  const bq = num(budget_qty);
+  const bh = num(budget_hours);
+  const rate$ = num(jtd_hours) > 0 ? num(jtd_cost) / num(jtd_hours) : 0;
+  const expectedHours = bq > 0 && bh > 0 ? (num(actual_qty) * bh) / bq : 0;
+  return {
+    rate: round(rate$, 4),
+    budgetHours: round(bh, 2),
+    expectedHours: round(expectedHours, 2),
+    budgetCost: round(bh * rate$, 2),
+    expectedCost: round(expectedHours * rate$, 2),
+  };
+}
+
+/*
+ * B1 Production Analysis measures. summary: productionSummary() rows (actual_qty, actual_hours,
+ * equipment_hours, expected, budget_qty, budget_hours). ctx:
+ *   range: costByCode() of the period's v_cost_detail rows (actual cost, office only)
+ *   jtd:   costByCode() of the job-to-date v_cost_detail rows (rate$)
+ *   jtdHours: Map 'job|code' -> job-to-date labor hours (v_cost_code_progress.hours_to_date)
+ *   jtdEquip: Map 'job|code' -> { qty, equipmentHours } job to date (Equipment Hours rate)
+ * Returns rows with m_expected, m_actual and m_variance (Expected − Actual) for the measure.
+ */
+export const MEASURES = [
+  ['labor_hours', 'Labor Hours', 'hours'],
+  ['total_cost', 'Total Cost', 'money'],
+  ['labor_cost', 'Labor Cost', 'money'],
+  ['equipment_cost', 'Equipment Cost', 'money'],
+  ['labor_equipment_cost', 'Labor & Equipment Cost', 'money'],
+  ['equipment_hours', 'Equipment Hours', 'hours'],
+];
+export const measureKind = (m) => (MEASURES.find(([k]) => k === m) || [])[2] || 'hours';
+export const measureLabel = (m) => (MEASURES.find(([k]) => k === m) || [])[1] || 'Labor Hours';
+const costOf = (x, measure) => {
+  if (!x) return 0;
+  if (measure === 'labor_cost') return x.labor;
+  if (measure === 'equipment_cost') return x.equipment;
+  if (measure === 'labor_equipment_cost') return x.labor + x.equipment;
+  return x.total;
+};
+
+export function productionMeasure(summary = [], measure = 'labor_hours', ctx = {}) {
+  return summary.map((r) => {
+    const k = `${r.job_number}|${r.code}`;
+    let expected = null;
+    let actual = 0;
+    if (measure === 'labor_hours') {
+      expected = r.expected;
+      actual = num(r.actual_hours);
+    } else if (measure === 'equipment_hours') {
+      const j = ctx.jtdEquip?.get(k);
+      expected = j && num(j.qty) > 0 ? round((num(r.actual_qty) * num(j.equipmentHours)) / num(j.qty), 2) : null;
+      actual = num(r.equipment_hours);
+    } else {
+      const e = costExpectations({
+        budget_qty: r.budget_qty, budget_hours: r.budget_hours, actual_qty: r.actual_qty,
+        jtd_cost: costOf(ctx.jtd?.get(k), measure), jtd_hours: ctx.jtdHours?.get(k),
+      });
+      expected = r.expected == null ? null : e.expectedCost;
+      actual = costOf(ctx.range?.get(k), measure);
+    }
+    actual = round(actual, 2);
+    return { ...r, m_expected: expected, m_actual: actual, m_variance: expected == null ? null : round(expected - actual, 2) };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// FB-F: revisions from field.audit_log. A revision is a card sent back to draft after it was
+// submitted, approved or sent to payroll (Revise / reopen). Status can arrive as before.status
+// or as a flattened before_status (a slim select of before->>status).
+// ---------------------------------------------------------------------------
+const REVISABLE = new Set(['submitted', 'approved', 'sent_to_payroll']);
+const statusOf = (r, side) => r?.[`${side}_status`] ?? r?.[side]?.status ?? null;
+export const isReviseEvent = (r) => REVISABLE.has(statusOf(r, 'before')) && statusOf(r, 'after') === 'draft';
+
+export function revisionCount(logRows = []) {
+  return logRows.filter(isReviseEvent).length;
+}
+
+// Per card: { revisions, lastAt, lastBy, revisedAfterPayroll } from audit rows (any table).
+export function cardRevisions(logRows = [], cards = []) {
+  const out = new Map();
+  const sent = new Map(cards.map((c) => [c.id, c.sent_to_payroll_at]));
+  for (const r of logRows) {
+    if (!r?.card_id) continue;
+    const x = out.get(r.card_id) || { revisions: 0, lastAt: null, lastBy: null, revisedAfterPayroll: false };
+    if (isReviseEvent(r)) {
+      x.revisions += 1;
+      const s = sent.get(r.card_id);
+      if (s && new Date(r.at) > new Date(s)) x.revisedAfterPayroll = true;
+    }
+    if (!x.lastAt || new Date(r.at) > new Date(x.lastAt)) { x.lastAt = r.at; x.lastBy = r.actor; }
+    out.set(r.card_id, x);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// End-Of-Job Review (B11–B15)
+// ---------------------------------------------------------------------------
+export const EOJ_TYPES = ['Labor', 'Equipment', 'Material', 'Supplies', 'Subcontracts', 'Misc/Custom'];
+
+// A v_cost_detail line's cost type. costType: the material's cost_type (Supplies when it starts "suppl").
+export function eojType(lineType, costType = '') {
+  if (lineType === 'labor') return 'Labor';
+  if (lineType === 'equipment') return 'Equipment';
+  if (lineType === 'material') return /^suppl/i.test(String(costType || '').trim()) ? 'Supplies' : 'Material';
+  if (lineType === 'sub') return 'Subcontracts';
+  return 'Misc/Custom';
+}
+
+// Actual cost by type. matTypes: Map card_material id -> cost_type (v_cost_detail.source_id).
+export function eojActuals(costRows = [], matTypes = new Map()) {
+  const out = Object.fromEntries(EOJ_TYPES.map((t) => [t, 0]));
+  for (const r of costRows) {
+    if (r.line_type === 'quantity') continue;
+    out[eojType(r.line_type, matTypes.get(r.source_id))] += num(r.cost);
+  }
+  for (const t of EOJ_TYPES) out[t] = round(out[t], 2);
+  return out;
+}
+
+/*
+ * FB-EOJ: estimated cost by type, as no HeavyBid estimate is connected.
+ * source 'setup': Labor = Σ budget hours × job-to-date labor $ per labor hour; Equipment =
+ *   Σ budget hours × job-to-date equipment $ per labor hour; the other types $0.
+ * source 'mmr': the latest MMR phases whose unit is $; a phase's type comes from its name
+ *   (labor, equip, suppl, mat, sub), anything else is Misc/Custom. Other units count $0.
+ * jtd: { labor, equipment, laborHours } job to date.
+ */
+export function eojEstimates({ source = 'setup', progress = [], phases = [], jtd = {} } = {}) {
+  const out = Object.fromEntries(EOJ_TYPES.map((t) => [t, 0]));
+  if (source === 'mmr') {
+    for (const p of phases) {
+      if (!/^\s*\$\s*$/.test(String(p.unit || ''))) continue;
+      const n = String(p.phase || '').toLowerCase();
+      const t = /labor/.test(n) ? 'Labor' : /equip/.test(n) ? 'Equipment' : /suppl/.test(n) ? 'Supplies' : /mat/.test(n) ? 'Material' : /sub/.test(n) ? 'Subcontracts' : 'Misc/Custom';
+      out[t] += num(p.budget);
+    }
+  } else {
+    const hrs = progress.reduce((s, p) => s + num(p.budget_hours), 0);
+    const lh = num(jtd.laborHours);
+    out.Labor = lh > 0 ? (hrs * num(jtd.labor)) / lh : 0;
+    out.Equipment = lh > 0 ? (hrs * num(jtd.equipment)) / lh : 0;
+  }
+  for (const t of EOJ_TYPES) out[t] = round(out[t], 2);
+  return out;
+}
+
+// Totals table rows (B13): one per type plus Total; variance = Estimated − Actual.
+export function eojTotals(est = {}, act = {}, types = EOJ_TYPES) {
+  const rows = types.map((t) => ({ id: t, type: t, estimated: round(num(est[t]), 2), actual: round(num(act[t]), 2) }));
+  const total = { id: 'Total', type: 'Total', estimated: round(rows.reduce((s, r) => s + r.estimated, 0), 2), actual: round(rows.reduce((s, r) => s + r.actual, 0), 2), total: true };
+  return [...rows, total].map((r) => ({ ...r, variance: round(r.estimated - r.actual, 2) }));
+}
+
+// The code an MMR phase names: its first token ("572100 Asphalt" -> "572100").
+const phaseCode = (phase) => String(phase || '').trim().split(/[\s:–-]+/)[0] || '';
+
+/*
+ * B15 Activities Without Matching Cost Codes:
+ *   (a) MMR phases whose code matches no cost code on the job (either is a prefix of the other);
+ *   (b) cost codes with actual cost or hours but no budget.
+ * progress: v_cost_code_progress rows; actualByCode: Map code -> { cost, hours }.
+ */
+export function unmatchedActivities(phases = [], progress = [], actualByCode = new Map()) {
+  const codes = progress.map((p) => String(p.code));
+  const out = [];
+  for (const p of phases) {
+    const pc = phaseCode(p.phase);
+    const hit = pc && codes.some((c) => c.startsWith(pc) || pc.startsWith(c));
+    if (!hit) out.push({ id: `mmr:${p.phase}`, source: 'MMR phase', code: p.phase, description: '', unit: p.unit || '', budget: p.budget == null ? null : num(p.budget), actual: p.used == null ? null : num(p.used) });
+  }
+  for (const p of progress) {
+    if (p.has_budget !== false) continue;
+    const a = actualByCode.get(String(p.code)) || {};
+    const actual = num(a.cost) || num(a.hours) || num(p.hours_to_date);
+    if (!actual) continue;
+    out.push({ id: `code:${p.code}`, source: 'Cost code with no budget', code: p.code, description: p.description || '', unit: p.unit || '', budget: null, actual: round(actual, 2), money: num(a.cost) > 0 });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// F6: one audit_log row as the change people read. names: { card_hours id -> "for X on Y" }.
+// ---------------------------------------------------------------------------
+const SKIP_KEYS = new Set(['updated_at', 'created_at', 'id', 'card_id', 'sort']);
+const showVal = (v) => (v == null || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+export function changeText(r, names = {}) {
+  const b = r.before || {};
+  const a = r.after || {};
+  if (r.table_name === 'time_card' && r.action === 'update' && b.status !== a.status) {
+    return `Status: ${showVal(b.status)} → ${showVal(a.status)}`;
+  }
+  if (r.table_name === 'card_hours') {
+    const who = names[r.row_id] ? ` ${names[r.row_id]}` : '';
+    if (r.action === 'update') return `Hours ${showVal(b.hours)} → ${showVal(a.hours)}${who}`;
+    if (r.action === 'insert') return `Hours added: ${showVal(a.hours)}${who}`;
+    return `Hours removed: ${showVal(b.hours)}${who}`;
+  }
+  const label = String(r.table_name || '').replace(/^card_/, '').replace(/_/g, ' ');
+  if (r.action === 'insert') return `Added ${label}${a.code || a.item || a.name ? `: ${a.code || a.item || a.name}` : ''}`;
+  if (r.action === 'delete') return `Removed ${label}${b.code || b.item || b.name ? `: ${b.code || b.item || b.name}` : ''}`;
+  const keys = Object.keys(a).filter((k) => !SKIP_KEYS.has(k) && JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+  return keys.length ? keys.map((k) => `${k.replace(/_/g, ' ')}: ${showVal(b[k])} → ${showVal(a[k])}`).join('; ') : `Changed ${label}`;
 }

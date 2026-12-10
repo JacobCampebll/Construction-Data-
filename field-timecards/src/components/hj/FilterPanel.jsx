@@ -113,14 +113,18 @@ export default function FilterPanel({
         </div>
       )}
       <div className="hj-filter-body">
-        {sections.map((s) => (
-          <section key={s.key} className="hj-filter-section">
-            <div className="hj-section-bar">{s.icon && <Icon name={s.icon} size={12} />}{s.label}</div>
-            <div className="hj-filter-fields">
-              <SectionBody section={s} draft={draft} setField={setField} weekStart={weekStart} today={today} />
-            </div>
-          </section>
-        ))}
+        {sections.map((s) => {
+          // disabled(draft): the section is greyed out (End-Of-Job Review's Cost Codes until a job is picked).
+          const off = Boolean(s.disabled?.(draft));
+          return (
+            <section key={s.key} className={`hj-filter-section${off ? ' is-disabled' : ''}`}>
+              <div className="hj-section-bar">{s.icon && <Icon name={s.icon} size={12} />}{s.label}</div>
+              <fieldset className="hj-filter-fields" disabled={off} aria-disabled={off || undefined}>
+                <SectionBody section={s} draft={draft} setField={setField} weekStart={weekStart} today={today} />
+              </fieldset>
+            </section>
+          );
+        })}
       </div>
       <div className="hj-filter-foot">
         {onClear && (
