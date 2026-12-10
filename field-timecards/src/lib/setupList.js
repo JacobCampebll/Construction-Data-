@@ -30,6 +30,7 @@ export const SETUP_TREE = [
   { leaf: ['list-sync', 'List Sync', 'refresh'] },
   { leaf: ['integrations', 'Integrations', 'globe'] },
   { leaf: ['users', 'Users', 'user'] },
+  { leaf: ['capabilities', 'User Capabilities', 'users'] },
   { leaf: ['schedule-jobs', 'Schedule Jobs', 'calendar'] },
   { leaf: ['cost-codes', 'Cost Codes', 'code'] },
 ];

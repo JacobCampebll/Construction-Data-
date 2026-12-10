@@ -9,22 +9,23 @@ const node = (tree, label) => tree.find((n) => n.label === label);
 describe('buildNav', () => {
   it('lists the HeavyJob order for admins', () => {
     expect(labels(buildNav({ isOffice: true, isAdmin: true }))).toEqual([
-      'Dashboard', 'Project Controls', 'Daily Digest', 'Time Cards', 'Quantities', 'Tools', 'Reports', 'Setup',
+      'Dashboard', 'Project Controls', 'Daily Digest', 'Time Cards', 'Safety', 'Quantities', 'Tools', 'Reports', 'Setup',
     ]);
   });
 
   it('gives foremen only their pages', () => {
     const tree = buildNav({});
-    expect(labels(tree)).toEqual(['Time Cards', 'Tools', 'Reports']);
+    expect(labels(tree)).toEqual(['Time Cards', 'Safety', 'Tools', 'Reports']);
     expect(labels(tree[0].children)).toEqual(['My Cards', 'New Card']);
     expect(tree[0].children[0].to).toBe('/');
-    expect(labels(tree[1].children)).toEqual(['Photos & Docs', 'Diary Notes', 'Live Allen Data', 'Field Links']);
-    expect(labels(node(tree[1].children, 'Live Allen Data').children)).toEqual(['Live ILS', 'Live QC Data', 'Purchase Orders', 'Plant Weather']);
-    const keys = JSON.stringify(tree[2]);
+    expect(labels(tree[1].children)).toEqual(['Observations', 'Toolbox Talks', 'Incidents', 'Certifications', 'SDS Library']);
+    expect(labels(tree[2].children)).toEqual(['Photos & Docs', 'Diary Notes', 'Live Allen Data', 'Field Links']);
+    expect(labels(node(tree[2].children, 'Live Allen Data').children)).toEqual(['Live ILS', 'Live QC Data', 'Purchase Orders', 'Plant Weather']);
+    const keys = JSON.stringify(tree[3]);
     expect(keys).not.toContain('r-schedule-vs-cards');
     expect(keys).not.toContain('r-costs-by-tag');
     expect(keys).not.toContain('r-job-cost');
-    expect(labels(tree[2].children)).not.toContain('Cost');
+    expect(labels(tree[3].children)).not.toContain('Cost');
   });
 
   it('hides Setup from office users', () => {
@@ -76,7 +77,7 @@ describe('Setup tree (I1)', () => {
   it('follows HeavyJob order', () => {
     expect(labels(setup.children)).toEqual([
       'Jobs', 'Employees', 'Equipment', 'Materials', 'Non-Work Hour Codes', 'Export to Accounting', 'Preferences',
-      'List Sync', 'Integrations', 'Users', 'Schedule Jobs', 'Cost Codes',
+      'List Sync', 'Integrations', 'Users', 'User Capabilities', 'Schedule Jobs', 'Cost Codes',
     ]);
     expect(labels(node(setup.children, 'Jobs').children)).toEqual(['Job List', 'Transaction Tags']);
     expect(labels(node(setup.children, 'Employees').children).slice(0, 6)).toEqual(['Employee List', 'Rates', 'T&M Rates', 'Pay Classes', 'Cost Adjustments', "Workers' Comp"]);
@@ -91,7 +92,7 @@ describe('Setup tree (I1)', () => {
     expect(setupTitle(findSetup('employee-rates'))).toBe('Employee Rates');
     expect(setupTitle(findSetup('equipment-tm-rates'))).toBe('Equipment T&M Rates');
     expect(setupTitle(findSetup('workers-comp'))).toBe("Workers' Comp");
-    expect(SETUP_TREE.length).toBe(12);
+    expect(SETUP_TREE.length).toBe(13);
   });
 
   it('sends old /admin?tab= links to the new routes', () => {

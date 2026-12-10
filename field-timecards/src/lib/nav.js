@@ -29,6 +29,7 @@ export function buildNav({ isOffice = false, isAdmin = false } = {}) {
         { key: 'change-orders', label: 'Change Orders', to: '/change-orders', prefix: true, role: 'office' },
         { key: 'tm-tickets', label: 'T&M Tickets', to: '/tm-tickets', prefix: true, role: 'office' },
         { key: 'tm-rates', label: 'T&M Rates', to: '/tm-rates', role: 'office' },
+        { key: 'job-setup', label: 'Job Setup', to: '/job-setup', role: 'office' },
       ],
     },
     { key: 'digest', label: 'Daily Digest', icon: 'digest', to: '/digest', role: 'office' },
@@ -37,6 +38,15 @@ export function buildNav({ isOffice = false, isAdmin = false } = {}) {
         { key: 'all-cards', label: 'All Cards', to: '/cards', role: 'office' },
         { key: 'my-cards', label: 'My Cards', to: isOffice ? '/mine' : '/', role: 'all' },
         { key: 'new-card', label: 'New Card', to: '/new', role: 'all' },
+      ],
+    },
+    {
+      key: 'safety', label: 'Safety', icon: 'cone', role: 'all', children: [
+        { key: 'safety-observations', label: 'Observations', to: '/safety/observations', role: 'all' },
+        { key: 'safety-meetings', label: 'Toolbox Talks', to: '/safety/meetings', role: 'all' },
+        { key: 'safety-incidents', label: 'Incidents', to: '/safety/incidents', role: 'all' },
+        { key: 'safety-certs', label: 'Certifications', to: '/safety/certs', role: 'all' },
+        { key: 'safety-sds', label: 'SDS Library', to: '/safety/sds', role: 'all' },
       ],
     },
     { key: 'quantities', label: 'Quantities', icon: 'quantities', to: '/quantities', role: 'office' },
@@ -98,6 +108,7 @@ const EXTRA = [
   { test: (p) => p === '/schedule-jobs', trail: ['Setup', 'Schedule Jobs'], active: () => 's-schedule-jobs' },
   { test: (p) => p === '/reports' || p === '/reports/', trail: ['Reports'], active: () => null },
   { test: (p) => p === '/setup' || p === '/setup/', trail: ['Setup'], active: () => null },
+  { test: (p) => p === '/safety' || p === '/safety/', trail: ['Safety', 'Observations'], active: () => 'safety-observations' },
 ];
 
 const hasKey = (nodes, key) => nodes.some((n) => n.key === key || (n.children && hasKey(n.children, key)));
@@ -134,7 +145,7 @@ export function locate(tree, pathname, search = '', opts = {}) {
 
 // Flat links for the phone tab strip: plain items and first-level children,
 // with deep trees (Reports, Setup) collapsed to one link each.
-const GROUP_LINK = { reports: '/reports', setup: '/setup' };
+const GROUP_LINK = { reports: '/reports', setup: '/setup', safety: '/safety' };
 export function mobileLinks(tree) {
   return tree.flatMap((n) => {
     if (!n.children) return [n];

@@ -18,6 +18,7 @@ import StatusIcon from '../components/hj/StatusIcon.jsx';
 import MenuButton from '../components/hj/MenuButton.jsx';
 import { RejectButton, ReviseButton } from '../components/hj/Buttons.jsx';
 import { Spinner } from '../components/hj/Feedback.jsx';
+import { JobNotesBanner } from './JobSetup.jsx';
 import { cardTitleDate, headerStatusLines, productionLink, STATUS_LINE } from '../lib/timecards.js';
 
 async function loadRefs(job) {
@@ -151,6 +152,7 @@ export default function CardEdit() {
         </div>
       </section>
 
+      <JobNotesBanner job={card.job_number} date={card.work_date} />
       {card.status === 'rejected' && card.reject_reason && (
         <div className="banner bad">Rejected by {card.rejected_by} {niceTime(card.rejected_at)}: <b>{card.reject_reason}</b></div>
       )}

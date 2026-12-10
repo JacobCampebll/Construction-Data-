@@ -40,6 +40,9 @@ Every insert, update and delete on a `field` table is written to `field.audit_lo
 | Live Allen data (`/live/ils`, `/live/qc`, `/live/po`, `/live/weather`) | Everyone | Read-only ILS tons to date by phase and mix, QC tests / mix designs / cores per job, purchase orders and plant weather from Allen's other tables. Sources TACCon users cannot read show an access note. See [docs/integrations.md](docs/integrations.md). |
 | Field links (`/field-links`) | Everyone | Quick Find Equipment Moves, Plans & Specs, BuildWitt and Motive. Admins set the addresses. |
 | Setup → Integrations | Admin | Every outside system (Vista JCJM, JC contract, PR craft class, HR skills, Vista push, Dynamics, BuildWitt, Minds, telematics, Motive): status, endpoint and the credentials it needs, a CSV column check and a status note. Nothing is connected. |
+| Safety (`/safety/observations`, `/meetings`, `/incidents`, `/certs`, `/sds`) | Everyone | **Observations** with comments, by job. **Toolbox Talks** with a sign-in list of attendees. **Incidents**: anyone reports; the reporter, people added to the report, office and safety see it; only safety or an admin can lock, unlock or close it, and a locked report can't be edited. **Certifications** per employee with expired and due-in-30-days flags (office and safety add them). **SDS Library** of safety data sheet links (office and safety add them). |
+| Job Setup (`/job-setup`) | Office edits, everyone reads | Per job: **Notes & Safety** (general, safety requirement, high-risk area, estimate, budget, PO), with "show on the foreman's card" putting the note as a banner on every card for that job (danger first, within its dates); **Locations** (whole job or one phase: route, road, county, city, milepoints, coordinates or Maps link, utility notes); **Budgeted Crew** (head count by pay class or equipment category, optionally per cost code). Safety can also edit notes. |
+| Setup → User Capabilities | Admin | Extra roles on top of foreman / office / admin: PM, Superintendent, Accounting, Safety, Shop. The database checks them (`field.has_capability`). |
 
 ## Rates and cost (office only)
 
@@ -152,7 +155,7 @@ These work now with hand-loaded or fake data. They need the Viewpoint / HeavyJob
 - **Equipment**, with default operators and rates.
 - **Cost codes per job**, with budget quantity, budget hours and accounting (GL) codes. *Cost code progress* needs these.
 - **Vendors and the materials library.**
-- **Rate sets, safety, job setup, approval stages, alerts:** tables and columns are in the database (applied 2026-12-10, see [docs/whiteboard-migrations.md](docs/whiteboard-migrations.md)). The screens that use them are the next phase.
+- **Safety and job setup:** observations, toolbox talks, incidents, certifications, SDS library, job notes and banners, locations, budgeted crew and user capabilities have screens. Still to build on tables already in the database (applied 2026-12-10, see [docs/whiteboard-migrations.md](docs/whiteboard-migrations.md)): safety form templates (JSA, traffic control and so on), pre-trip inspections, safety bonus, repair requests, truck orders, alerts, phase groups, rate sets, PM / superintendent / accounting approval stages and ground conditions on the card.
 - **Viewpoint payroll import layout:** confirm the columns and set them in Settings.
 
 Until then, admins can load these from CSV under Setup. Delete the fake rows with `supabase/sql/remove_test_data.sql` once real data is in.

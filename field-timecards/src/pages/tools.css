@@ -141,6 +141,40 @@
 .live-days { columns: 2 14rem; margin: 0 0 .6rem; padding-left: 1rem; font-size: var(--fs-grid); }
 .hj-tabs a { text-decoration: none; }
 
+/* ---------- Safety / Job Setup ---------- */
+.sf-form h2 { margin: 0; }
+.sf-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-end; }
+.sf-row > label { display: flex; flex-direction: column; gap: .15rem; }
+.sf-row > label.check { flex-direction: row; align-items: center; }
+.sf-row .grow { flex: 1 1 14rem; }
+.sf-inline { display: inline-flex; align-items: center; gap: .35rem; }
+.sf-feed { list-style: none; padding: 0; margin: .6rem 0 0; display: grid; gap: .6rem; }
+.sf-item { margin: 0; }
+.sf-item-head { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.sf-item-head h2 { margin: 0; }
+.sf-item-head .tag { margin-left: 0; }
+.sf-del { margin-left: auto; }
+.sf-body { white-space: pre-wrap; margin: .4rem 0; }
+.sf-comments { border-top: 1px solid var(--line); margin-top: .4rem; padding-top: .4rem; }
+.sf-comments p { margin: 0 0 .4rem; }
+.sf-attendees { padding-left: 1rem; }
+.sf-attendees li { margin: .2rem 0; }
+.sf-attendees .hj-link-btn { margin-left: .4rem; }
+.sf-kind-hazard, .sf-kind-near_miss, .sf-st-open, .sf-cert-expired { background: #fde8e8; color: var(--bad); }
+.sf-kind-positive, .sf-cert-ok, .sf-st-closed { background: #e6f4ea; color: var(--good); }
+.sf-st-under_review, .sf-cert-soon { background: #fff4e0; color: var(--warn); }
+.sf-st-locked { background: #e9ecef; color: var(--ink-strong); }
+.js-banners { display: grid; gap: .4rem; margin: .5rem 0; }
+.js-banner.js-danger { background: #fdecea; border-color: #f3c2bd; }
+.js-banner.js-info { background: var(--primary-tint); border-color: #cfe3d5; }
+.js-note.js-danger { border-left: 4px solid var(--bad); }
+.js-note.js-caution { border-left: 4px solid var(--warn); }
+.js-inactive { opacity: .65; }
+.js-count { width: 6rem; }
+.cap-legend { margin: .3rem 0 .6rem; padding-left: 1rem; }
+.cap-cell { text-align: center; }
+.cap-table input[type=checkbox] { width: 1.2rem; height: 1.2rem; }
+
 /* ---------- Field Links / Integrations ---------- */
 .fl-grid, .ig-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: .8rem; }
 .fl-card h2, .ig-card h3 { margin: 0 0 .3rem; }
@@ -163,4 +197,7 @@
   .diary-head a { margin-left: 0; }
   .live-bar .grow, .diary-bar .grow { max-width: none; flex-basis: 100%; }
   .fl-grid, .ig-grid { grid-template-columns: 1fr; }
+  .sf-row > label, .sf-row .grow { flex-basis: 100%; }
+  .sf-row > label.check { flex-basis: auto; }
+  .sf-del { margin-left: 0; }
 }
