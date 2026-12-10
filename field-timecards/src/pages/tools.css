@@ -222,3 +222,12 @@
   .sf-row > label.check { flex-basis: auto; }
   .sf-del { margin-left: 0; }
 }
+
+/* Daily Digest: compact meta line, collapsed "no card" list */
+.dg-meta .tag { margin-left: .4rem; }
+.dg-meta > span:first-child .tag { margin-left: 0; }
+.dg-nocard { padding: .45rem .8rem; margin: 0 0 .6rem; }
+.dg-nocard summary { cursor: pointer; font-weight: 600; }
+.dg-nocard-list { list-style: none; margin: .4rem 0 0; padding: 0; }
+.dg-nocard-list li { display: flex; align-items: baseline; gap: .6rem; padding: .2rem 0; border-top: 1px solid var(--line-soft, #eee); flex-wrap: wrap; }
+.dg-nocard-list li a { margin-left: auto; }

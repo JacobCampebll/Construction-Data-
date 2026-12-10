@@ -300,6 +300,13 @@ describe('Daily Digest (F1–F4)', () => {
     await waitFor(() => expect(container.querySelectorAll('.dg-badge')).toHaveLength(14));
   });
 
+  it('meta line parts are separated, with plural sign-offs (P0-08)', async () => {
+    const { container } = show('/digest?d=2026-12-08', <Digest />);
+    await screen.findByText('Paved lane 1');
+    const meta = container.querySelector('.dg-meta').textContent;
+    expect(meta).toBe('Crew 3 · 10 labor h · 4 equipment h');
+  });
+
   it('steps to the previous and next job', async () => {
     show('/digest?d=2026-12-08&job=229900', <Digest />, '/digest');
     await screen.findByText('Ann Cole');

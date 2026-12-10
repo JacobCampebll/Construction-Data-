@@ -75,3 +75,22 @@ export function jobsForPerson(jobs = [], role, name) {
   if (!want) return [];
   return jobs.filter((j) => clean(j[col]).toLowerCase() === want).map((j) => j.job_number);
 }
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/*
+ * The meta line under a digest entry, as separate parts the page joins with " · ":
+ * "Crew 6 · 54 labor h · 22 equipment h · 18 sign-offs missing". Parts with a tone are
+ * shown as badges. n2 formats hour numbers.
+ */
+export function entryMeta(c, n2 = (v) => String(Number(v || 0))) {
+  const out = [
+    { key: 'crew', text: `Crew ${c.crew_count ?? 0}` },
+    { key: 'labor', text: `${n2(c.labor_hours || 0)} labor h` },
+    { key: 'equip', text: `${n2(c.equipment_hours || 0)} equipment h` },
+  ];
+  if (c.photo_count > 0) out.push({ key: 'photos', text: plural(c.photo_count, 'photo'), photos: true });
+  if (c.signoffs_no > 0) out.push({ key: 'no', text: `${c.signoffs_no} 'No' sign-off ${c.signoffs_no === 1 ? 'answer' : 'answers'}`, tone: 'bad' });
+  if (c.signoffs_missing > 0) out.push({ key: 'missing', text: `${plural(c.signoffs_missing, 'sign-off')} missing`, tone: 'warn' });
+  return out;
+}
