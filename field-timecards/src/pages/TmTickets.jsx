@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { db, must, friendly } from '../lib/supabase.js';
 import { niceDate, today, addDays } from '../lib/dates.js';
 import { tmTicketPdf, showPdf } from '../lib/pdf.js';
-import { JobPicker, ErrorNote, Modal, PdfReady, useLoad } from '../components/ui.jsx';
+import { JobPicker, ListPicker, ErrorNote, Modal, PdfReady, useLoad } from '../components/ui.jsx';
 import { LINE_TYPES, money } from './ChangeOrders.jsx';
 import { Spinner } from '../components/hj/Feedback.jsx';
 
@@ -377,7 +377,7 @@ function EditLine({ ticketId, line, onClose, onSaved }) {
           <label>Employee<select value={v.employee_id} onChange={set('employee_id')}><option value="">(none)</option>{lists.employee.map((e) => <option key={e.id} value={e.id}>{e.employee_no} {e.last_name}, {e.first_name}</option>)}</select></label>
           <label>Pay class<select value={v.pay_class_id} onChange={set('pay_class_id')}><option value="">The employee's pay class</option>{lists.pay_class.map((p) => <option key={p.id} value={p.id}>{p.code} {p.description}</option>)}</select></label>
         </>}
-        {v.line_type === 'equipment' && <label>Equipment<select value={v.equipment_id} onChange={set('equipment_id')}><option value="">Pick…</option>{lists.equipment.map((q) => <option key={q.id} value={q.id}>{q.equipment_no} {q.description}</option>)}</select></label>}
+        {v.line_type === 'equipment' && <label>Equipment<ListPicker ariaLabel="Equipment" placeholder="Type a unit number or description" items={lists.equipment.map((q) => ({ id: q.id, code: q.equipment_no, label: q.description }))} value={v.equipment_id} onChange={(id) => setV({ ...v, equipment_id: id })} /></label>}
         <label>Description{priced ? ' (optional)' : ' *'}<input value={v.description} onChange={set('description')} /></label>
         <div className="grid3">
           <label>Quantity *<input type="number" min="0" step="any" value={v.quantity} onChange={set('quantity')} /></label>

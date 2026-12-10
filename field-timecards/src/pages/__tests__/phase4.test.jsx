@@ -346,7 +346,7 @@ describe('Daily Digest (F1–F4)', () => {
     await screen.findByText('Paved lane 1');
     fireEvent.click(screen.getByRole('button', { name: /ADD DIARY/ }));
     const dlg = await screen.findByRole('dialog');
-    await within(dlg).findByRole('combobox');
+    await within(dlg).findByRole('combobox', { name: 'Time card' });
     fireEvent.change(within(dlg).getByRole('textbox', { name: 'Diary entry' }), { target: { value: 'Rain at 2 pm' } });
     fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(fake.db.calls.some((c) => c.table === 'time_card' && c.ops.some((o) => o[0] === 'update'))).toBe(true));

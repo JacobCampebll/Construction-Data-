@@ -657,7 +657,6 @@ function EditUser({ user, lists, onClose, onSaved }) {
   );
 }
 
-// Jobs are read only here: they come from ILS, the Monday Morning Report and the crew schedule.
 // JOB TAGS strip text: "Click to select" until tags are picked, then their names.
 export function jobTagsText(tags, ids, empty = 'Click to select') {
   const names = tags.filter((t) => ids.includes(t.id)).map((t) => t.name);
@@ -665,6 +664,7 @@ export function jobTagsText(tags, ids, empty = 'Click to select') {
   return names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ');
 }
 
+// Jobs are read only here: the Monday Morning Report jobs (updated weekly in Supabase).
 export function Jobs() {
   const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') || '');
   const [status, setStatus] = useState('active');
@@ -677,10 +677,10 @@ export function Jobs() {
       setErr('');
       try {
         const tagged = tagIds.length ? [...new Set(must(await db.from('job_tag').select('job_number').in('tag_id', tagIds)).map((r) => r.job_number))] : null;
-        let qq = db.from('v_jobs').select('*').order('job_number', { ascending: false }).limit(tagged ? 2000 : 200);
+        let qq = db.from('v_jobs').select('*').eq('on_monday_report', true).order('job_number').limit(500);
         const s = q.trim().replace(/[%,()]/g, ' ');
-        if (s) qq = qq.or(`job_number.ilike.${s}%,job_name.ilike.%${s}%`);
-        else if (status === 'active') qq = qq.or('on_monday_report.eq.true,last_scheduled.not.is.null,is_test.eq.true');
+        if (s) qq = qq.or(`job_number.ilike.${s}%,job_name.ilike.%${s}%,customer.ilike.%${s}%`);
+        if (status === 'scheduled') qq = qq.not('last_scheduled', 'is', null);
         if (tagged) qq = qq.in('job_number', tagged.length ? tagged : ['(none)']);
         setRows(must(await qq));
       } catch (e) { setErr(friendly(e)); setRows([]); }
@@ -696,7 +696,7 @@ export function Jobs() {
     { key: 'superintendent', label: 'Superintendent' },
     { key: 'pm', label: 'PM' },
     { key: 'last_scheduled', label: 'Last Scheduled', get: (j) => j.last_scheduled || '', render: (j) => (j.last_scheduled ? niceDate(j.last_scheduled) : '') },
-    { key: 'sources', label: 'Sources', get: (j) => [j.in_ils && 'ILS', j.on_monday_report && 'MMR', j.last_scheduled && 'Schedule', j.is_test && 'TEST'].filter(Boolean).join(' · ') },
+    { key: 'completion_date', label: 'Completion', get: (j) => j.completion_date || '', render: (j) => (j.completion_date ? niceDate(j.completion_date) : '') },
   ];
   return (
     <SetupList
@@ -708,7 +708,7 @@ export function Jobs() {
           cells={[
             { key: 'status', label: 'JOB STATUS', value: (
               <select aria-label="Job status" value={status} onChange={(e) => setStatus(e.target.value)}>
-                <option value="active">Active</option><option value="all">All</option>
+                <option value="active">Active</option><option value="scheduled">On the crew schedule</option>
               </select>
             ) },
             { key: 'tags', label: 'JOB TAGS', value: jobTagsText(tags.data || [], tagIds), title: 'Pick job tags', popover: (
@@ -724,7 +724,7 @@ export function Jobs() {
         />
       )}
       toolbar={<input className="hj-grid-search" type="search" aria-label="Search jobs" placeholder="Search job number or name" value={q} onChange={(e) => setQ(e.target.value)} />}
-      notes={<p className="muted small">Jobs come from Allen's job system, the Monday Morning Report and the crew schedule, so they are read only here. Active = on the MMR or the crew schedule{tagName ? `; showing jobs tagged ${tagName}` : ''}.</p>}
+      notes={<p className="muted small">These are the Monday Morning Report jobs, updated weekly, so they are read only here. They are the jobs you can pick anywhere in the site{tagName ? `; showing jobs tagged ${tagName}` : ''}.</p>}
     />
   );
 }

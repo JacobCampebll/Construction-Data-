@@ -71,7 +71,7 @@ describe('plain words for people (P0-07)', () => {
   it('Setup → Jobs note names no tables', async () => {
     const { container } = show(<Jobs />);
     await screen.findByText('US 60 Resurfacing');
-    expect(container.textContent).toContain("Jobs come from Allen's job system");
+    expect(container.textContent).toContain('These are the Monday Morning Report jobs');
     expectClean(container);
   });
 
