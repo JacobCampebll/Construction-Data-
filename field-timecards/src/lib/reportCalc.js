@@ -793,3 +793,15 @@ export function splitMatSubs(mats = [], subs = []) {
     })),
   ];
 }
+
+/*
+ * G3: does an hour code count toward a total? flag: labor_cost | total_hours | approvals |
+ * overtime | productivity. Uses hour_code.affects_<flag> when the database has the flags,
+ * else today's rule (paid codes count).
+ */
+export function hourCodeCounts(code, flag = 'total_hours') {
+  if (!code || typeof code !== 'object') return false;
+  const k = `affects_${flag}`;
+  if (k in code && code[k] != null) return Boolean(code[k]);
+  return Boolean(code.paid);
+}

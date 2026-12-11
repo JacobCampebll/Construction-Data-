@@ -21,6 +21,10 @@ const data = {
     { id: 't2', name: 'District 7', applies_to: 'job', active: true },
     { id: 't3', name: 'Paving: Overlay', applies_to: 'any', active: true },
   ],
+  hour_code: [
+    { id: 'h1', code: 'H', description: 'Holiday', paid: true, sort: 10, active: true, affects_labor_cost: false, affects_total_hours: true, affects_approvals: true, affects_overtime: false, affects_productivity: false, applies_to_equipment: false },
+    { id: 'h2', code: 'W', description: 'Weather', paid: false, sort: 20, active: true, affects_labor_cost: false, affects_total_hours: false, affects_approvals: true, affects_overtime: false, affects_productivity: false, applies_to_equipment: true },
+  ],
   v_jobs: [{ job_number: '226436', job_name: 'US 60 Resurfacing', customer: 'KYTC', on_monday_report: true, in_ils: true }],
 };
 
@@ -30,6 +34,8 @@ vi.mock('../../../lib/supabase.js', async () => {
 });
 vi.mock('../../../lib/session.jsx', () => ({ useSession: () => ({ weekStart: 1, isOffice: true, isAdmin: true, reload() {} }) }));
 
+const { db: fakeDbRef } = await import('../../../lib/supabase.js');
+const fake = () => fakeDbRef;
 const { default: Setup, PREF_TABS } = await import('../Setup.jsx');
 const { default: Admin, TABLES, RATE_TABLES, gridColumns, prefDraft, prefChanges, prefIsLive, jobTagsText } = await import('../../Admin.jsx');
 const { tagGroup, tagLabel, groupTags, groupLabel } = await import('../../admin/Tags.jsx');
@@ -220,12 +226,26 @@ describe('Setup routes', () => {
     expect(screen.queryByText('Surface asphalt')).toBeNull();
   });
 
-  it('Non-Work Hour Codes has Employees | Equipment tabs', () => {
-    open('/setup/hour-codes');
+  it('Non-Work Hour Codes: Employees tab is the "The hour code affects:" matrix (G1)', async () => {
+    const { container } = open('/setup/hour-codes');
     const tabs = screen.getByRole('tablist', { name: 'Hour code type' });
     expect(within(tabs).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Employees', 'Equipment']);
-    fireEvent.click(within(tabs).getByRole('tab', { name: 'Equipment' }));
-    expect(screen.getByText(/same non-work hour codes/)).toBeTruthy();
+    const table = await screen.findByRole('table', { name: 'Employee hour codes' });
+    await within(table).findByText('Holiday');
+    expect(table.querySelector('.hj-band').textContent).toBe('The hour code affects:');
+    expect(heads(table)).toEqual(['Code', 'Description', 'Labor Cost', 'Total Hours', 'Time Card Approvals', 'Overtime Calculation', 'Productivity Hours', 'Edit']);
+    expect(within(table).getAllByLabelText('Total Hours: yes')).toHaveLength(1); // H counts, W does not
+    expect(screen.getByRole('button', { name: /Add Hour Code/ })).toBeTruthy();
+    expect(container.querySelector('.hj-dt-info').textContent).toBe('Showing 1 to 2 of 2 entries');
+    expect(screen.queryByText(/same non-work hour codes/)).toBeNull();
+    fireEvent.click(within(table).getByRole('button', { name: 'Edit H' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Overtime Calculation' }));
+    expect(within(dialog).getByText('Allen')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(fake().calls.some((c) => c.table === 'hour_code' && c.ops.some((o) => o[0] === 'update'))).toBe(true));
+    const up = fake().calls.find((c) => c.table === 'hour_code' && c.ops.some((o) => o[0] === 'update')).ops.find((o) => o[0] === 'update')[1];
+    expect(up).toMatchObject({ code: 'H', affects_overtime: true, affects_total_hours: true, paid: true });
   });
 
   it('Rates pages sit on their own routes: Employee Rates lists labor rate sets (D2)', async () => {
@@ -248,9 +268,10 @@ describe('Preferences (I18)', () => {
     fireEvent.click(within(tabs).getByRole('tab', { name: 'Signature Questions' }));
     expect(await screen.findByDisplayValue('Were you injured today?')).toBeTruthy();
     fireEvent.click(within(tabs).getByRole('tab', { name: 'Payroll and Exports' }));
-    expect(await screen.findByText(/Pay week starts on/)).toBeTruthy();
+    expect(await screen.findByText('Payroll Lock Settings')).toBeTruthy();
+    expect(screen.queryByText(/Pay week starts on/)).toBeNull(); // the pay week stays on Time Card Options only
     fireEvent.click(within(tabs).getByRole('tab', { name: 'Time Card Warnings' }));
-    expect(screen.getByText('Weekly hours over 40')).toBeTruthy();
+    expect(await screen.findByText('Weekly hours over 40')).toBeTruthy();
     fireEvent.click(within(tabs).getByRole('tab', { name: 'Setup Defaults' }));
     expect(await screen.findByText('Monday')).toBeTruthy();
   });
@@ -265,14 +286,30 @@ describe('Preferences (I18)', () => {
     expect(save.disabled).toBe(true);
     fireEvent.click(screen.getByRole('radio', { name: 'Keep Approvals' }));
     expect(save.disabled).toBe(false);
+    // I2: HeavyJob's wording; Allen's require_signoff under a small Allen sub-header.
+    expect(screen.getByText('If hours are changed on an approved, reviewed, or accepted Time Card:')).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: /^Accept revisions of time cards from the field after being sent to payroll/ })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: /^Time cards are only marked as unapproved if employee total hours change/ })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: /^Restrict the last user who changed an employee's total hours from approving the time card/ })).toBeTruthy();
+    expect(container.querySelector('.pref-sub').textContent).toBe('Allen');
+    expect(container.querySelector('.pref-sub').nextElementSibling.textContent).toMatch(/Require every sign-off answer/);
+    expect(container.querySelector('.pref-col h3.pref-rule').textContent).toBe('Preferences');
   });
 
   it('prefDraft fills defaults and prefChanges returns only edits', () => {
     const d = prefDraft({ clear_approval_on_edit: true, pay_week_start: 1 });
     expect(d.approvals_approve).toBe(true);
-    expect(d.approvals_review).toBe(false);
+    // I3: Allen's defaults when no setting row exists.
+    expect(d.approvals_review).toBe(true);
+    expect(d.approvals_accept).toBe(false);
+    expect(d.accept_field_revisions_approved).toBe(true);
+    expect(d.accept_field_revisions_after_payroll).toBe(true);
+    expect(d.unapprove_only_on_total_change).toBe(false);
+    expect(d.pay_week_start).toBe(1);
+    expect(prefDraft({}).pay_week_start).toBe(1);
+    expect(prefDraft({ approvals_review: false }).approvals_review).toBe(false);
     expect(d.require_signoff).toBe(true);
-    expect(prefChanges({}, { ...prefDraft({}), approvals_review: true, pay_week_start: 0 })).toEqual({ approvals_review: true, pay_week_start: 0 });
+    expect(prefChanges({}, { ...prefDraft({}), approvals_review: false, pay_week_start: 0 })).toEqual({ approvals_review: false, pay_week_start: 0 });
     expect(prefChanges({}, prefDraft({}))).toEqual({});
     expect(prefIsLive('clear_approval_on_edit')).toBe(true);
     expect(prefIsLive('approvals_review')).toBe(false);

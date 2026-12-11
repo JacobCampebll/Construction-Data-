@@ -4,6 +4,7 @@ import { db, must, rpc, friendly } from '../../lib/supabase.js';
 import { useSession } from '../../lib/session.jsx';
 import { today, addDays } from '../../lib/dates.js';
 import { loadForemenLabeled, whereForeman } from '../../lib/foremen.js';
+import { isLocked, LOCK_MESSAGE, PAYROLL_LOCK_KEY } from '../../lib/payrollLock.js';
 
 /*
  * Shared state and actions for creating a time card from the Time Cards landing
@@ -12,7 +13,8 @@ import { loadForemenLabeled, whereForeman } from '../../lib/foremen.js';
  * foreman: '' = me; otherwise a foreman_key (office only).
  */
 export function useCreateCard(params) {
-  const { profile, isOffice } = useSession();
+  const { profile, isOffice, settings } = useSession();
+  const lock = settings?.[PAYROLL_LOCK_KEY];
   const nav = useNavigate();
   const [foreman, setForeman] = useState(params?.get('foreman') || '');
   const [foremen, setForemen] = useState([]);
@@ -50,6 +52,7 @@ export function useCreateCard(params) {
   // Start from Scratch: a draft for the job and date, owned by the chosen foreman.
   const create = ({ job, date }) => run(async () => {
     if (!job) throw new Error('Pick a job.');
+    if (isLocked(lock, date)) throw new Error(LOCK_MESSAGE);
     const card = must(await db.from('time_card').insert({
       job_number: job.job_number, job_name: job.job_name, work_date: date, shift: 1,
       foreman_email: owner.email, foreman_name: owner.name,
@@ -65,6 +68,7 @@ export function useCreateCard(params) {
   // Copy Previous: always to today, as the card's title says.
   const copy = ({ source, withHours }) => run(async () => {
     if (!source) throw new Error('Pick a card to copy.');
+    if (isLocked(lock, today())) throw new Error(LOCK_MESSAGE);
     return rpc('copy_card', { p_source: source, p_work_date: today(), p_include_hours: Boolean(withHours) });
   });
 

@@ -64,7 +64,7 @@
 /* ---------- Export to Accounting ---------- */
 .ea-top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .8rem; margin-bottom: .6rem; }
 .ea-top label { display: flex; flex-direction: column; font-size: var(--fs-label); color: var(--muted); }
-.ea-primary { display: inline-flex; align-items: center; gap: .3rem; color: var(--good); font-weight: 600; font-size: var(--fs-grid); }
+.ea-primary { display: block; font-style: italic; color: var(--muted); font-weight: 400; font-size: var(--fs-label); margin-top: .2rem; }
 .ea-menu { position: relative; }
 .ea-menu-list {
   position: absolute; z-index: 30; top: 100%; left: 0; min-width: 14rem; background: var(--panel-bg); border: 1px solid var(--line);
@@ -74,7 +74,8 @@
 .ea-menu-list button:hover { background: var(--grid-row-hover); }
 .ea-table { width: 100%; border-collapse: collapse; }
 .ea-table th, .ea-table td { padding: .3rem .5rem; border-bottom: 1px solid var(--line); text-align: left; font-size: var(--fs-grid); vertical-align: middle; }
-.ea-table .ea-group td { background: var(--section-bar); font-weight: 700; }
+.ea-table .ea-group td { background: #fff; font-weight: 700; }
+.ea-table .ea-field-row td.ea-field-cell { padding-left: 1.4rem; }
 .ea-table input { font: inherit; width: 100%; min-width: 8rem; }
 .ea-remove {
   border: 0; background: var(--bad); color: #fff; width: 22px; height: 22px; border-radius: 50%; font-weight: 700; line-height: 1; cursor: pointer;
@@ -214,7 +215,8 @@
 .pref-select { display: flex; flex-direction: column; gap: .2rem; max-width: 16rem; margin-bottom: .4rem; font-size: var(--fs-grid); }
 .pref-foot { display: flex; justify-content: flex-end; align-items: center; gap: .8rem; margin-top: 1rem; border-top: 1px solid var(--line-soft); padding-top: .7rem; }
 /* P2-04 Export to Accounting: one white scrollable card, plain text rows */
-.ea-card { background: #fff; border: 1px solid var(--line); border-radius: 4px; max-height: 60vh; overflow: auto; }
+.ea-card { background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: .6rem .8rem; }
+.ea-card .grid-scroll { max-height: 60vh; overflow: auto; }
 .ea-table .ea-text { display: inline-block; padding: .15rem 0; }
 .ea-table td.ea-x { width: 32px; text-align: right; }
 .ea-table:not(.editing) tbody tr:not(.ea-group):hover { background: var(--grid-row-hover); }
@@ -228,3 +230,49 @@
 .co-legend-label { white-space: nowrap; }
 .cap-legend, .cap-legend * { white-space: nowrap; }
 .cap-legend { overflow-x: auto; }
+
+/* ---------- Setup Pass C: hour codes, Export to Accounting header, Preferences ---------- */
+.ea-head { margin-bottom: .6rem; }
+.ea-template { display: block; font-size: var(--fs-label); color: var(--muted); margin-bottom: .15rem; }
+.ea-template-row { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
+.ea-template-row select { min-width: min(28rem, 100%); }
+.ea-card-head { display: flex; align-items: center; gap: .6rem; margin-bottom: .5rem; }
+.ea-card-head .grow { flex: 1; }
+.ea-section { display: flex; align-items: center; gap: .35rem; margin: 0; font-size: 14px; color: var(--ink-strong); }
+.ea-band th { text-align: center !important; background: var(--primary-tint); color: var(--primary-dark); font-weight: 700; }
+.ea-earn-table td.ea-check { width: 4rem; text-align: center; }
+.ea-earn-table input.ea-earn { min-width: 4.5rem; width: 5.5rem; }
+.ea-earn-table input.ea-earn:disabled { background: var(--line-soft); }
+.ea-earn-table tr.off td { color: var(--muted); }
+.hc-table th.hc-flag, .hc-table td.hc-flag { text-align: center; }
+.hc-table td.hc-flag span { color: var(--primary); font-weight: 700; }
+.hc-table th.hc-edit, .hc-table td.hc-edit { width: 5rem; text-align: right; }
+.hc-table .hj-band { text-align: center; background: var(--primary-tint); color: var(--primary-dark); }
+.hc-affects, .hc-allen { border: 1px solid var(--line-soft); padding: .4rem .7rem; display: flex; flex-direction: column; gap: .25rem; }
+.hc-affects legend, .hc-allen legend { font-weight: 700; font-size: var(--fs-label); }
+.pref-rule { margin: 1rem 0 .4rem; font-size: 14px; color: var(--ink-strong); border-bottom: 1px solid var(--line); padding-bottom: .2rem; }
+.pref-sub { margin: .7rem 0 .2rem; font-size: var(--fs-label); color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.pl-dates { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin: .4rem 0 0 1.4rem; }
+.sig-slot textarea { width: 100%; font: inherit; }
+.sig-types { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; margin-bottom: .3rem; }
+.sig-more { margin-top: 1rem; }
+.sig-more summary { cursor: pointer; font-weight: 600; color: var(--primary); }
+.wt-head { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
+.wt-applied { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted); font-size: var(--fs-grid); }
+.wt-rows { display: flex; flex-direction: column; gap: .35rem; }
+.wt-row { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; font-size: var(--fs-grid); }
+.wt-level { min-width: 6rem; }
+.wt-days { display: inline-flex; gap: .25rem; flex-wrap: wrap; }
+.wt-chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: .05rem .55rem; font: inherit; font-size: var(--fs-label); cursor: pointer; }
+.wt-chip.on { background: var(--primary-tint); border-color: var(--primary); color: var(--primary-dark); }
+.wt-hours { width: 4.5rem; }
+.wt-tags summary { cursor: pointer; color: var(--primary); }
+.wt-info { color: var(--muted); display: inline-flex; }
+.sd-form { display: grid; gap: .5rem; max-width: 30rem; }
+.sd-form label { display: flex; flex-direction: column; gap: .2rem; font-size: var(--fs-grid); }
+.sd-form .sd-gap { margin-top: .8rem; }
+.sd-form .sd-small { max-width: 5rem; }
+.banner.warn { background: rgba(255, 153, 0, .12); border-color: var(--accent); }
+.tc-warn-list { padding-left: 1rem; }
+.tc-warn-list li { display: flex; gap: .4rem; align-items: baseline; margin: .2rem 0; }
+.pay-earn { white-space: nowrap; }

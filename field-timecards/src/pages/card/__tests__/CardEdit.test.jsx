@@ -355,3 +355,53 @@ describe('Card lower page and action cluster (P1-04, P1-05, P1-06)', () => {
     expect(screen.getAllByRole('menuitem').map((m) => m.textContent.trim())).toContain('Delete');
   });
 });
+
+describe('Setup Pass C: payroll lock and Time Card Warnings on the card (I4, I6)', () => {
+  const draft = { card: { status: 'draft', submitted_at: null, submitted_by: null, approved_at: null, approved_by: null, diary: 'Paved lane 1.' } };
+
+  it('a payroll-locked date shows the banner, keeps the card read-only and disables Submit', async () => {
+    state.session = { ...foremanSession, settings: { payroll_lock: { enabled: true, from: '2026-12-01', to: '2026-12-07' } } };
+    state.full = makeFull(draft);
+    const { container } = open();
+    await ready();
+    expect(screen.getByText('This date is payroll-locked (Preferences)')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Submit' }).disabled).toBe(true);
+    expect(container.querySelector('.tc-card').className).toContain('tc-readonly');
+  });
+
+  it('an open date has no banner and Submit works', async () => {
+    state.session = { ...foremanSession, settings: { payroll_lock: { enabled: true, from: '2026-11-01', to: '2026-11-30' } } };
+    state.full = makeFull({ ...draft, rest: { hours: [{ id: 'H1', card_cost_code_id: 'K1', card_employee_id: 'CE1', hours: 8 }] } });
+    open();
+    await ready();
+    expect(screen.queryByText('This date is payroll-locked (Preferences)')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    await waitFor(() => expect(state.rpc).toHaveBeenCalledWith('submit_card', { p_card: 'C1' }));
+  });
+
+  it('a cost code with hours and no quantity asks "Submit anyway?" (default template warns)', async () => {
+    state.session = { ...foremanSession, settings: {} };
+    state.full = makeFull(draft);
+    open();
+    await ready();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    const list = await screen.findByRole('list', { name: 'Time card warnings' });
+    expect(list.textContent).toContain('Cost code missing production quantities: 572200.02.00');
+    expect(list.textContent).not.toContain('Diary not sent');
+    expect(screen.getByText('Submit anyway?')).toBeTruthy();
+    expect(state.rpc).not.toHaveBeenCalledWith('submit_card', expect.anything());
+    fireEvent.click(screen.getByRole('button', { name: 'Submit anyway' }));
+    await waitFor(() => expect(state.rpc).toHaveBeenCalledWith('submit_card', { p_card: 'C1' }));
+  });
+
+  it('a template with that rule set to Ignore submits straight away', async () => {
+    const t = [{ id: 'wt-001', name: 'Warning Template 001', is_default: true, rules: { missing_qty: { level: 'ignore' }, diary: { level: 'ignore' } } }];
+    state.session = { ...foremanSession, settings: { timecard_warning_templates: t } };
+    state.full = makeFull(draft);
+    open();
+    await ready();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    await waitFor(() => expect(state.rpc).toHaveBeenCalledWith('submit_card', { p_card: 'C1' }));
+    expect(screen.queryByText('Submit anyway?')).toBeNull();
+  });
+});

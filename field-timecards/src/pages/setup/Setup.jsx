@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
 import { db, must } from '../../lib/supabase.js';
 import { useLoad, ErrorNote } from '../../components/ui.jsx';
 import { toCsv, download } from '../../lib/csv.js';
@@ -14,10 +14,11 @@ import ScheduleJobs from '../admin/ScheduleJobs.jsx';
 import Tags from '../admin/Tags.jsx';
 import ListSync from '../admin/ListSync.jsx';
 import {
-  TABLES, RatePage, TableAdmin, EditRow, ImportCsv, Users, Signoff, loadRefMaps,
-  TimeCardOptions, PayrollOptions, useSettings,
+  TABLES, RatePage, TableAdmin, EditRow, ImportCsv, Users, loadRefMaps,
 } from '../Admin.jsx';
 import ExportAccounting from './ExportAccounting.jsx';
+import { HourCodes } from './HourCodes.jsx';
+import { Preferences, PREF_TABS } from './Preferences.jsx';
 import { IntegrationsHub } from '../Integrations.jsx';
 import Capabilities from './Capabilities.jsx';
 import PhaseGroups from './PhaseGroups.jsx';
@@ -144,105 +145,8 @@ export function LibraryMaterials() {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Non-Work Hour Codes with Employees | Equipment tabs (one list of codes serves both).
-// ---------------------------------------------------------------------------
-export function HourCodes() {
-  const [tab, setTab] = useState('employees');
-  return (
-    <section className="stack">
-      <div className="hj-tabs folder" role="tablist" aria-label="Hour code type">
-        {[['employees', 'Employees', 'users'], ['equipment', 'Equipment', 'equipment']].map(([k, l, icon]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><Icon name={icon} size={12} />{l}</button>
-        ))}
-      </div>
-      <div className="hj-tab-body">
-        <p className="muted small">
-          {tab === 'employees'
-            ? 'Hours for time not spent on a cost code (weather, shop, holiday). Paid codes go to payroll.'
-            : 'Equipment uses the same non-work hour codes as employees, so they are listed here too.'}
-        </p>
-        <TableAdmin name="hour_code" cfg={TABLES.hour_code} variant="datatables" />
-      </div>
-    </section>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Preferences: five tabs.
-// ---------------------------------------------------------------------------
-export const PREF_TABS = [
-  ['options', 'Time Card Options'],
-  ['payroll', 'Payroll and Exports'],
-  ['signatures', 'Signature Questions'],
-  ['warnings', 'Time Card Warnings'],
-  ['defaults', 'Setup Defaults'],
-];
-
-function Warnings() {
-  const st = useSettings();
-  const s = st.s || {};
-  const items = [
-    ['Weekly hours over 40', 'Shown in red on the time card, the Weekly Hours popover and the hours reports.'],
-    ['Sign-off answers missing', s.require_signoff !== false ? 'A card cannot be submitted until every employee answers every active question.' : 'Cards can be submitted with answers missing (Time Card Options).'],
-    ['Edited after approval', s.clear_approval_on_edit !== false ? 'Editing hours on an approved card sends it back to Submitted.' : 'Approved cards stay approved when edited (Time Card Options).'],
-    ['Revised after payroll', 'Cards changed after they were sent to payroll show in Reports → Time Card Status.'],
-    ['Scheduled with no card', 'Foremen on the crew schedule with no card show on the Dashboard and in Schedule vs Cards.'],
-  ];
-  return (
-    <section className="panel">
-      <ErrorNote error={st.error} />
-      <table className="data">
-        <thead><tr><th>Warning</th><th>What happens</th></tr></thead>
-        <tbody>{items.map(([k, v]) => <tr key={k}><td><b>{k}</b></td><td>{v}</td></tr>)}</tbody>
-      </table>
-    </section>
-  );
-}
-
-function Defaults() {
-  const st = useSettings();
-  const s = st.s || {};
-  const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  const items = [
-    ['Pay week starts on', days[Number(s.pay_week_start ?? 1)]],
-    ['New setup rows', 'Active'],
-    ['Rows from the Viewpoint list sync', 'Marked viewpoint; Viewpoint owns their fields (List Sync)'],
-    ['Time card list', 'Last 45 days for My Cards, last 14 days for All Cards'],
-    ['Reports', 'Rejected time cards left out unless a report asks for them'],
-  ];
-  return (
-    <section className="panel">
-      <ErrorNote error={st.error} />
-      <table className="data">
-        <thead><tr><th>Setting</th><th>Default</th></tr></thead>
-        <tbody>{items.map(([k, v]) => <tr key={k}><td><b>{k}</b></td><td>{v}</td></tr>)}</tbody>
-      </table>
-      <p className="small muted">Change the pay week in Payroll and Exports.</p>
-    </section>
-  );
-}
-
-export function Preferences() {
-  const [params, setParams] = useSearchParams();
-  const tab = PREF_TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : 'options';
-  return (
-    <section className="stack">
-      <div className="hj-tabs folder" role="tablist" aria-label="Preferences">
-        {PREF_TABS.map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setParams({ tab: k }, { replace: true })}>{l}</button>
-        ))}
-      </div>
-      <div className="hj-tab-body" role="tabpanel" aria-label={PREF_TABS.find(([k]) => k === tab)[1]}>
-        {tab === 'options' && <TimeCardOptions />}
-        {tab === 'payroll' && <PayrollOptions />}
-        {tab === 'signatures' && <Signoff />}
-        {tab === 'warnings' && <Warnings />}
-        {tab === 'defaults' && <Defaults />}
-      </div>
-    </section>
-  );
-}
+// Non-Work Hour Codes (G) and Preferences (I) live in their own files.
+export { HourCodes, Preferences, PREF_TABS };
 
 // ---------------------------------------------------------------------------
 // Pages by route slug.

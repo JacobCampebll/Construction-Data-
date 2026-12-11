@@ -4,8 +4,12 @@ import { niceDate, niceTime } from '../lib/dates.js';
 import { hrs, download } from '../lib/csv.js';
 import { Modal, ErrorNote } from '../components/ui.jsx';
 import { Spinner } from '../components/hj/Feedback.jsx';
+import { useSession } from '../lib/session.jsx';
+import { EARN_KEY, earnCodeFor } from '../lib/earnCodes.js';
 
 export default function Payroll() {
+  const { settings } = useSession() || {};
+  const earnMap = settings?.[EARN_KEY];
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [preview, setPreview] = useState(null);
@@ -71,7 +75,7 @@ export default function Payroll() {
                   {preview.map((r, i) => (
                     <tr key={i}>
                       <td className="nowrap">{niceDate(r.work_date)}</td><td>{r.employee_no} {r.employee_name}</td><td>{r.pay_class}</td>
-                      <td>{r.job_number}</td><td>{r.cost_code}</td><td>{r.hour_code}</td><td>{r.accounting_code}</td><td className="num">{hrs(r.hours)}</td>
+                      <td>{r.job_number}</td><td>{r.cost_code}</td><td>{r.hour_code}{earnMap && earnCodeFor(earnMap, r.hour_code) ? <span className="pay-earn small muted" title="Earn code (Export to Accounting › Hours)"> → {earnCodeFor(earnMap, r.hour_code)}</span> : null}</td><td>{r.accounting_code}</td><td className="num">{hrs(r.hours)}</td>
                     </tr>
                   ))}
                 </tbody>
