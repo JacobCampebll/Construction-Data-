@@ -332,8 +332,9 @@ describe('Daily Digest (HeavyJob layout)', () => {
     expect(blocks).toHaveLength(2);
     expect(blocks[0].textContent).toBe('December8TUESDAY');
     expect(blocks[1].textContent).toBe('December7MONDAY');
-    expect([...container.querySelectorAll('.dg-weather')[0].querySelectorAll('.dg-w-hour')].map((h) => h.textContent))
-      .toEqual(['6 PM', '10 PM', '2 AM', '6 AM', '10 AM', '2 PM', '6 PM', '10 PM', '2 AM', '6 AM']);
+    // No saved coordinates for this job: each day shows the location hint (slot hours are
+    // covered with a located job in polishPass.test.jsx).
+    await waitFor(() => expect(container.querySelectorAll('.dg-wx-hint')).toHaveLength(2));
     fireEvent.click(screen.getByRole('button', { name: /LOAD MORE ENTRIES/ }));
     await waitFor(() => expect(container.querySelectorAll('.dg-date')).toHaveLength(4));
     expect(within(container.querySelectorAll('.dg-day')[2]).getByText('No entries found.')).toBeTruthy();
@@ -365,7 +366,7 @@ describe('Daily Digest (HeavyJob layout)', () => {
     } finally { delete data.job_location; vi.unstubAllGlobals(); resetWeatherCache(); }
   });
 
-  it('weather strip keeps the gray ? and calls nothing when the job has no saved coordinates (B3)', async () => {
+  it('weather strip shows "Set job location for weather" and calls nothing when the job has no saved coordinates (B3)', async () => {
     data.job_location = [{ job_number: '226436', kind: 'job', name: 'Site', latitude: null, longitude: null }];
     const f = vi.fn();
     vi.stubGlobal('fetch', f);
@@ -374,7 +375,8 @@ describe('Daily Digest (HeavyJob layout)', () => {
       await screen.findByText('Paved lane 1');
       await new Promise((r) => setTimeout(r, 20));
       expect(f).not.toHaveBeenCalled();
-      expect(container.querySelectorAll('.dg-weather .wx-cloudq')).toHaveLength(20);
+      expect(container.querySelectorAll('.dg-weather .wx-cloudq')).toHaveLength(0);
+      expect(screen.getAllByText('Set job location for weather')).toHaveLength(2);
       expect(container.querySelector('.dg-w-credit')).toBeNull();
     } finally { delete data.job_location; vi.unstubAllGlobals(); }
   });

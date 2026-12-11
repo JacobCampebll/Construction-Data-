@@ -558,3 +558,12 @@ button.fa-chip { min-height: 36px; padding: 0 16px; border: 0; font: inherit; fo
   .fa-seg.fa-diary-mode { width: 100%; }
   .fa-vl-wx { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* Job Analysis Filters drawer: wide enough on desktop that labels (Job, Foreman, Date Range,
+   Display by) never clip, while still fitting a phone or iPad in portrait. */
+.fa-ja-split .fa-master-drawer { width: clamp(300px, 30vw, 340px); min-width: min(320px, 92vw); max-width: 92vw; }
+.fa-ja-split .fa-filter-row { grid-template-columns: auto max-content minmax(0, 1fr) auto; }
+.fa-ja-split .fa-filter-label { white-space: nowrap; }
+
+/* Field Time Card header: "Time Card (000918 — Job Name)", one line, ellipsis on narrow screens. */
+.fa-tc-title { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

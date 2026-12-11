@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { db, must, friendly } from '../../lib/supabase.js';
+import { fetchAllPages } from '../../lib/jobsData.js';
 import { useLoad, ErrorNote, JobPicker, Modal } from '../../components/ui.jsx';
 import { Spinner } from '../../components/hj/Feedback.jsx';
 import GroupBars from '../../components/hj/GroupBars.jsx';
@@ -139,7 +140,7 @@ function TableTab({ applies }) {
   async function seed() {
     setErr(''); setOk('');
     try {
-      const jobs = must(await db.from('v_jobs').select('job_number,pm,superintendent').eq('on_monday_report', true).limit(5000));
+      const jobs = await fetchAllPages(() => db.from('v_jobs').select('job_number,pm,superintendent').eq('on_monday_report', true).order('job_number'));
       const missing = SEED_GROUPS.filter(([n]) => !groups.some((g) => g.name.toLowerCase() === n.toLowerCase()));
       const base = groups.at(-1)?.sort || 0;
       const made = must(await db.from('filter_group').insert(missing.map(([n], i) => ({ name: n, applies_to: 'job', sort: base + 10 * (i + 1) }))).select('id,name')) || [];

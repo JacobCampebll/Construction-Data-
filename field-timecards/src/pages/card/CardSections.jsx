@@ -110,7 +110,9 @@ async function findForemanEmployee(card) {
 }
 
 // HeavyJob's Contact box: dark people avatar, the name in caps, then Mobile, Phone and
-// E-mail rows. Empty rows show gray placeholders; only a real address becomes a mailto: link.
+// E-mail rows. An empty row shows a gray em dash (never a bracketed placeholder); only a real
+// address becomes a mailto: link.
+export const EMPTY = '—';
 export function ContactCard({ card }) {
   const emp = useLoad(() => findForemanEmployee(card), [card.id]);
   const e = emp.data;
@@ -127,9 +129,9 @@ export function ContactCard({ card }) {
         <div className="tc-contact-lines">
           <div className="tc-contact-name">{String(card.foreman_name || '').toUpperCase()}</div>
           {emp.loading ? <Spinner inline /> : (<>
-            <div className="tc-contact-row"><Icon name="mobile" size={14} />{mobile ? tel(mobile) : <span className="tc-ph">[Mobile Phone]</span>}</div>
-            <div className="tc-contact-row"><Icon name="phone" size={14} />{phone ? tel(phone) : <span className="tc-ph">[Phone]</span>}</div>
-            <div className="tc-contact-row"><Icon name="mail" size={14} />{email ? <a href={`mailto:${email}`}>{email}</a> : <span className="tc-ph">[E-mail]</span>}</div>
+            <div className="tc-contact-row"><Icon name="mobile" size={14} />{mobile ? tel(mobile) : <span className="tc-ph" aria-label="No mobile phone">{EMPTY}</span>}</div>
+            <div className="tc-contact-row"><Icon name="phone" size={14} />{phone ? tel(phone) : <span className="tc-ph" aria-label="No phone">{EMPTY}</span>}</div>
+            <div className="tc-contact-row"><Icon name="mail" size={14} />{email ? <a href={`mailto:${email}`}>{email}</a> : <span className="tc-ph" aria-label="No e-mail">{EMPTY}</span>}</div>
           </>)}
         </div>
       </div>

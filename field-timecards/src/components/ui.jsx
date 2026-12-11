@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { db } from '../lib/supabase.js';
+import { fetchAllPages } from '../lib/jobsData.js';
 
 import { STATUS_TEXT } from '../lib/status.js';
 export const STATUS_LABEL = STATUS_TEXT;
@@ -37,9 +38,9 @@ export function ErrorNote({ error }) {
 let mmrCache = null;
 export function loadMmrJobs() {
   if (!mmrCache) {
-    mmrCache = db.from('v_jobs').select('job_number,job_name,customer,superintendent,on_monday_report')
-      .eq('on_monday_report', true).order('job_number').limit(500)
-      .then(({ data, error }) => { if (error) { mmrCache = null; throw error; } return data || []; });
+    mmrCache = fetchAllPages(() => db.from('v_jobs').select('job_number,job_name,customer,superintendent,on_monday_report')
+      .eq('on_monday_report', true).order('job_number'))
+      .catch((e) => { mmrCache = null; throw e; });
   }
   return mmrCache;
 }

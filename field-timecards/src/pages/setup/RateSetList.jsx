@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { db, must, friendly } from '../../lib/supabase.js';
+import { fetchAllPages } from '../../lib/jobsData.js';
 import { useLoad } from '../../components/ui.jsx';
 import SetupList from '../../components/hj/SetupList.jsx';
 import Icon from '../../components/hj/Icon.jsx';
@@ -19,7 +20,7 @@ function useRateSetData() {
     const [sets, rates, jobs, rsj] = await Promise.all([
       db.from('rate_set').select('*').order('name').then(must),
       soft(db.from('rate_set_rate').select('rate_set_id,kind').limit(20000)),
-      soft(db.from('v_jobs').select('job_number,on_monday_report').limit(20000)),
+      fetchAllPages(() => db.from('v_jobs').select('job_number,on_monday_report').order('job_number')).catch(() => []),
       soft(db.from('rate_set_job').select('job_number,rate_set_id,effective_from').limit(20000)),
     ]);
     return { sets, rates, jobs, rsj };

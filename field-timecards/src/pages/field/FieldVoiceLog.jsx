@@ -5,7 +5,7 @@ import { createDictation, appendDictation, dictationSupported } from '../../lib/
 import { highlightSegments, detectKeywords, suggestTags } from '../../lib/voiceLogKeywords.js';
 import { photoLabel, savePhotoLabel, PHOTO_LABEL_PRESETS, dayWeatherSlots } from '../../lib/voiceLog.js';
 import { photoCall } from '../card/DiaryTab.jsx';
-import { useJobWeather } from '../Digest.jsx';
+import { useJobWeatherState, WeatherHint } from '../Digest.jsx';
 
 export const NO_DICTATION = "Voice dictation isn't available in this browser — type below";
 
@@ -174,11 +174,15 @@ export function PhotoStrip({ jobNo, date, readOnly }) {
   );
 }
 
-// 12AM / 6AM / 12PM / 6PM at the job's saved location (Open-Meteo); "?" when there is none.
+// 12AM / 6AM / 12PM / 6PM at the job's saved location (Open-Meteo). A job with no saved
+// coordinates shows the "Set job location for weather" hint instead of four "?" pills.
 export function DayWeather({ jobNo, date, today }) {
-  const days = useJobWeather(jobNo, [date], today);
+  const { days, noLocation } = useJobWeatherState(jobNo, [date], today);
   const slots = dayWeatherSlots(date, days);
   const any = slots.some((s) => s.tone !== 'unknown');
+  if (noLocation && !any) {
+    return <section className="fa-vl-weather" aria-label="Day weather"><WeatherHint className="fa-vl-wx-hint" /></section>;
+  }
   return (
     <section className="fa-vl-weather" aria-label="Day weather">
       <ol className="fa-vl-wx">

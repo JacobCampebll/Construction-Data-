@@ -454,3 +454,19 @@ a.tc-wk-link:hover { text-decoration: underline; }
   .tc-total-col { min-width: 88px; width: 88px; }
   .tc-card > .tc-sec, .tc-card > .tc-lower-pair { margin-top: 1.5rem; }
 }
+
+/* Job bar contrast: the job number and name always read crisp white on the dark bar,
+   whatever a theme or inherited link color would set. */
+.tc-grid thead th.tc-jobbar, .tc-grid thead th.tc-jobbar .tc-jobbar-text { color: #fff !important; }
+.tc-grid thead th.tc-jobbar .tc-jobbar-text { font-weight: 700; letter-spacing: .02em; }
+
+/* Table view next to the pinned list: the table scrolls inside the work area and never runs
+   under the list, and the list (with its "New Time Card" link) always paints above the work area. */
+.tc-left > *, .tc-left .page, .tc-left .grid-scroll { min-width: 0; max-width: 100%; }
+.tc-left .grid-scroll { overflow-x: auto; }
+@media (min-width: 768px) {
+  .tc-right { position: sticky; z-index: 6; background: var(--panel-bg); }
+  .tc-split.unpinned .tc-right.tc-floating { z-index: 40; }
+}
+.tc-list-title, .tc-list-toolbar, .tc-list-links, .tc-list-foot { flex: none; }
+.tc-list-links { position: relative; z-index: 1; align-items: center; min-height: 30px; }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { db, must, friendly } from '../../lib/supabase.js';
+import { fetchAllPages } from '../../lib/jobsData.js';
 import { useLoad, ErrorNote } from '../../components/ui.jsx';
 import Icon from '../../components/hj/Icon.jsx';
 import MenuButton from '../../components/hj/MenuButton.jsx';
@@ -206,7 +207,7 @@ function TagPick({ label, tags, value = [], onChange }) {
 
 export function WarningTemplates() {
   const st = useSettings();
-  const jobs = useLoad(async () => must(await db.from('v_jobs').select('job_number,job_name,on_monday_report').eq('on_monday_report', true).order('job_number').limit(5000)), []);
+  const jobs = useLoad(async () => await fetchAllPages(() => db.from('v_jobs').select('job_number,job_name,on_monday_report').eq('on_monday_report', true).order('job_number')), []);
   const tags = useLoad(async () => {
     const r = await db.from('tag').select('id,name').eq('active', true).order('name');
     return r.error ? [] : r.data || [];

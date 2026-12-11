@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { db, must, friendly } from '../../lib/supabase.js';
+import { fetchAllPages } from '../../lib/jobsData.js';
 import { useLoad, ErrorNote, Modal } from '../../components/ui.jsx';
 import { toCsv, download } from '../../lib/csv.js';
 import DataGrid from '../../components/hj/DataGrid.jsx';
@@ -49,7 +50,7 @@ export default function LaborRateSetDetail({ code }) {
       db.from('rate_set').select('*').order('name').then(must),
       db.from('pay_class').select('id,code,description,accounting_code,active').order('code').then(must),
       soft(db.from('pay_class_rate').select('*').order('effective_from').limit(20000)),
-      soft(db.from('v_jobs').select('job_number,job_name,on_monday_report').limit(20000)),
+      fetchAllPages(() => db.from('v_jobs').select('job_number,job_name,on_monday_report').order('job_number')).catch(() => []),
       soft(db.from('rate_set_job').select('*').limit(20000)),
     ]);
     const set = sets.find((s) => s.name === code) || null;

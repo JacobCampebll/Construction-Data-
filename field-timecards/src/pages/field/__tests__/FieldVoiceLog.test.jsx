@@ -154,7 +154,7 @@ describe('Voice Dictation', () => {
     expect(screen.getByRole('region', { name: 'Keyword preview' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add tag DELAY' })).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'Label for photo 1: Staging' })).toBeTruthy();
-    expect(within(screen.getByRole('region', { name: 'Day weather' })).getAllByRole('listitem')).toHaveLength(4);
+    expect(within(screen.getByRole('region', { name: 'Day weather' })).getByText('Set job location for weather')).toBeTruthy();
   });
 });
 
@@ -242,10 +242,12 @@ describe('4-slot day weather', () => {
   beforeEach(() => localStorage.setItem(DIARY_MODE_KEY, 'voice'));
   const slots = () => within(screen.getByRole('region', { name: 'Day weather' })).getAllByRole('listitem');
 
-  it('"?" in every slot when the job has no saved location', async () => {
+  it('"Set job location for weather" instead of four "?" pills when the job has no saved location', async () => {
     await open();
-    expect(slots().map((li) => li.textContent)).toEqual(['12AM??', '6AM??', '12PM??', '6PM??']);
-    expect(document.querySelectorAll('.fa-vl-wx-pill.unknown')).toHaveLength(4);
+    const region = screen.getByRole('region', { name: 'Day weather' });
+    expect(await within(region).findByText('Set job location for weather')).toBeTruthy();
+    expect(within(region).queryAllByRole('listitem')).toHaveLength(0);
+    expect(document.querySelectorAll('.fa-vl-wx-pill.unknown')).toHaveLength(0);
   });
 
   it('Open-Meteo readings at 12AM / 6AM / 12PM / 6PM with colored condition pills', async () => {

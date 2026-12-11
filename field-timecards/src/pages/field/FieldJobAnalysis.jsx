@@ -170,7 +170,7 @@ export default function FieldJobAnalysis() {
   return (
     <div className="fa-page fa-jobanalysis">
       <FieldPageHeader title="Job Analysis" onToggleMaster={ctl.toggle} actions={[{ key: 'refresh', label: 'Refresh', icon: 'refresh', onClick: () => f.refresh() }]} />
-      <FieldSplit ctl={ctl} masterTitle="Entries" master={master} detail={detail} footer={<MasterFooter />} />
+      <FieldSplit ctl={ctl} className="fa-ja-split" masterTitle="Entries" master={master} detail={detail} footer={<MasterFooter />} />
       <div className="fa-stepbar" role="group" aria-label="Cost code steps">
         <button type="button" className="fa-action" aria-label="Previous cost code" disabled={idx == null} onClick={() => setIdx(idx === 0 ? null : idx - 1)}><Icon name="left" size={18} /></button>
         <span>{idx == null ? (total ? `Viewing all ${total}` : 'Viewing 0 of 0') : `Viewing ${idx + 1} of ${total}`}</span>

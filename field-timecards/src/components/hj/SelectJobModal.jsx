@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { db } from '../../lib/supabase.js';
 import { today as todayFn } from '../../lib/dates.js';
+import { fetchAllPages } from '../../lib/jobsData.js';
 import PickTableModal from './PickTableModal.jsx';
 
-// Every job in v_jobs, sorted by code, loaded once per page load.
+// Every job in v_jobs, sorted by code, loaded once per page load. Read 1,000 rows a page
+// (the PostgREST cap) until a short page, so jobs past row 1,000 are listed too.
 let allJobsCache = null;
 export function loadAllJobs() {
   if (!allJobsCache) {
-    allJobsCache = db.from('v_jobs').select('job_number,job_name,customer,completion_date').order('job_number').limit(5000)
-      .then(({ data, error }) => { if (error) { allJobsCache = null; throw error; } return data || []; });
+    allJobsCache = fetchAllPages(() => db.from('v_jobs').select('job_number,job_name,customer,completion_date').order('job_number'))
+      .catch((e) => { allJobsCache = null; throw e; });
   }
   return allJobsCache;
 }
@@ -34,13 +36,15 @@ export default function SelectJobModal({ value, onPick, onClose, variant = 'sear
     return () => { live = false; };
   }, []);
   const filters = variant === 'filters';
+  const onlyKey = only ? only.join('|') : null;
+  const list = useMemo(() => (only ? (rows || []).filter((j) => only.includes(j.job_number)) : rows || []), [rows, onlyKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const columns = [{ key: 'job_number', label: 'Code' }, { key: 'job_name', label: 'Description' }];
   if (filters) columns.push({ key: 'status', label: 'Status', text: (j) => jobStatus(j), render: (j) => jobStatus(j) });
   return (
     <PickTableModal
       title="Select Job" className={`hj-select-job${filters ? ' hj-select-job-filters' : ''}`}
       columns={columns} columnFilters={filters} pager={filters ? 'numbers' : 'input'}
-      rows={only ? (rows || []).filter((j) => only.includes(j.job_number)) : rows || []} loading={!rows && !err} error={err} rowKey={(j) => j.job_number} value={value || null}
+      rows={list} loading={!rows && !err} error={err} rowKey={(j) => j.job_number} value={value || null}
       footLeft={footLeft}
       multi={multi} values={values}
       onCancel={onClose} onOk={(j) => onPick(multi ? j.map((x) => ({ job_number: x.job_number, job_name: x.job_name || '' })) : { job_number: j.job_number, job_name: j.job_name || '' })}

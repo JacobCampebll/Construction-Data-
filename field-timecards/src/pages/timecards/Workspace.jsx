@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { WorkspaceCtx } from './context.js';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { db, must, friendly } from '../../lib/supabase.js';
+import { fetchAllPages } from '../../lib/jobsData.js';
 import { useSession } from '../../lib/session.jsx';
 import { loadForemenLabeled, whereForeman } from '../../lib/foremen.js';
 import { addDays, today as todayFn } from '../../lib/dates.js';
@@ -48,9 +49,9 @@ let activeJobsCache = null;
 async function activeJobs() {
   if (!activeJobsCache) {
     const since = addDays(todayFn(), -90);
-    activeJobsCache = db.from('v_jobs').select('job_number')
-      .or(`on_monday_report.is.true,is_test.is.true,last_scheduled.gte.${since}`)
-      .then(({ data, error }) => (error ? null : (data || []).map((j) => j.job_number)), () => null);
+    activeJobsCache = fetchAllPages(() => db.from('v_jobs').select('job_number')
+      .or(`on_monday_report.is.true,is_test.is.true,last_scheduled.gte.${since}`).order('job_number'))
+      .then((rows) => rows.map((j) => j.job_number), () => null);
   }
   const got = await activeJobsCache;
   if (got === null) activeJobsCache = null;

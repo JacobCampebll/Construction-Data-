@@ -28,7 +28,7 @@ describe('Field Time Card (B1–B4)', () => {
   it('no card yet: the empty grid with Add Cost Code, Total and Add Crew', async () => {
     kit.resetTables(state, []);
     await kit.renderField('/field/time-card', FieldApp);
-    expect(screen.getByRole('heading', { name: 'Time Card (100800)' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Time Card (100800 — Allenco Trucking)' })).toBeTruthy();
     expect(await screen.findByRole('button', { name: /Add Cost Code/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Add Crew/ })).toBeTruthy();
     expect(screen.getByText('Total')).toBeTruthy();

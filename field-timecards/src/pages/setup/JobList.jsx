@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { db, must, friendly } from '../../lib/supabase.js';
+import { fetchAllPages } from '../../lib/jobsData.js';
 import { niceDate, today } from '../../lib/dates.js';
 import { useLoad } from '../../components/ui.jsx';
 import SetupList from '../../components/hj/SetupList.jsx';
@@ -101,12 +102,14 @@ export default function JobList() {
       setErr('');
       try {
         const tagged = tagIds.length ? [...new Set(must(await db.from('job_tag').select('job_number').in('tag_id', tagIds)).map((r) => r.job_number))] : null;
-        let qq = db.from('v_jobs').select('*').eq('on_monday_report', true).order('job_number').limit(500);
         const s = q.trim().replace(/[%,()]/g, ' ');
-        if (s) qq = qq.or(`job_number.ilike.${s}%,job_name.ilike.%${s}%,customer.ilike.%${s}%`);
-        if (status === 'scheduled') qq = qq.not('last_scheduled', 'is', null);
-        if (tagged) qq = qq.in('job_number', tagged.length ? tagged : ['(none)']);
-        setRows(must(await qq));
+        setRows(await fetchAllPages(() => {
+          let qq = db.from('v_jobs').select('*').eq('on_monday_report', true).order('job_number');
+          if (s) qq = qq.or(`job_number.ilike.%${s}%,job_name.ilike.%${s}%,customer.ilike.%${s}%`);
+          if (status === 'scheduled') qq = qq.not('last_scheduled', 'is', null);
+          if (tagged) qq = qq.in('job_number', tagged.length ? tagged : ['(none)']);
+          return qq;
+        }));
       } catch (e) { setErr(friendly(e)); setRows([]); }
     }, 200);
     return () => clearTimeout(t);
