@@ -31,7 +31,7 @@ function Select({ value, onChange, options, ...p }) {
 // ---------------------------------------------------------------------------
 const EMPTY_NOTE = { kind: 'general', title: '', body: '', severity: 'info', show_banner: false, starts_on: '', ends_on: '', budgeted_crew_size: '' };
 
-function NotesTab({ job, canWrite }) {
+export function NotesTab({ job, canWrite }) {
   const [edit, setEdit] = useState(null);
   const [showOld, setShowOld] = useState(false);
   const [err, setErr] = useState('');
@@ -148,7 +148,7 @@ export function JobNotesBanner({ job, date }) {
 // ---------------------------------------------------------------------------
 const EMPTY_LOC = { kind: 'job', phase_code: '', name: '', road_name: '', route_number: '', county: '', city: '', begin_mp: '', end_mp: '', latitude: '', longitude: '', maps_url: '', utility_notes: '' };
 
-function LocationsTab({ job, canWrite }) {
+export function LocationsTab({ job, canWrite }) {
   const [edit, setEdit] = useState(null);
   const [err, setErr] = useState('');
   const list = useLoad(async () => must(await db.from('job_location').select('*').eq('job_number', job).order('sort').order('name')), [job]);
@@ -220,7 +220,7 @@ function LocationsTab({ job, canWrite }) {
 // ---------------------------------------------------------------------------
 // Budgeted crew: head count by pay class or equipment category.
 // ---------------------------------------------------------------------------
-function CrewTab({ job, canWrite }) {
+export function CrewTab({ job, canWrite }) {
   const [f, setF] = useState({ by: 'pay_class', pay_class_id: '', equipment_category: '', cost_code: '', head_count: '' });
   const [err, setErr] = useState('');
   const refs = useLoad(async () => {

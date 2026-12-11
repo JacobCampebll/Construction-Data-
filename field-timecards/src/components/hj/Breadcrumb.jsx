@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import Icon from './Icon.jsx';
 
 // A detail page can name the last crumb ("Safety › Inspections › JSA").
@@ -9,15 +10,22 @@ export function useCrumbTail(label) {
 }
 
 // Page trail under the top bar: small icon, bold "Group / Page" path, dashed rule.
+// A crumb is a label or { label, to }: parents that are pages are links (Setup / Jobs / Job List / 100100).
 export default function Breadcrumb({ trail = [], icon, children }) {
   if (!trail.length) return null;
   return (
     <nav className="hj-breadcrumb" aria-label="Breadcrumb">
       {icon && <Icon name={icon} size={14} className="hj-breadcrumb-icon" />}
       <ol>
-        {trail.map((t, i) => (
-          <li key={`${t}-${i}`} aria-current={i === trail.length - 1 ? 'page' : undefined}>{t}</li>
-        ))}
+        {trail.map((t, i) => {
+          const label = typeof t === 'object' && t ? t.label : t;
+          const last = i === trail.length - 1;
+          return (
+            <li key={`${label}-${i}`} aria-current={last ? 'page' : undefined}>
+              {!last && t?.to ? <Link to={t.to}>{label}</Link> : label}
+            </li>
+          );
+        })}
       </ol>
       {children && <div className="hj-breadcrumb-extra">{children}</div>}
     </nav>

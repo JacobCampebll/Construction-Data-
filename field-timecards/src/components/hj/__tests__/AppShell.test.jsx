@@ -27,6 +27,23 @@ describe('AppShell', () => {
     expect(screen.getByText('page body')).toBeTruthy();
   });
 
+  it('Setup leaves carry HeavyJob icons; the open group is marked » (A3)', () => {
+    shell('/setup/employees');
+    const link = screen.getByRole('link', { name: 'Employee List' });
+    expect(link.querySelector('svg')).toBeTruthy();
+    const allen = screen.queryByRole('link', { name: 'Rate Sets' });
+    if (allen) expect(allen.querySelector('svg')).toBeNull();
+    expect(document.querySelector('.hj-sidebar .depth-1 > li.has-active > button').textContent).toBe('» Employees');
+  });
+
+  it('a Setup detail page links its parent crumb (A4)', () => {
+    shell('/setup/jobs/100100');
+    const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(nav.textContent).toBe('SetupJobsJob List100100');
+    expect(nav.querySelector('a').getAttribute('href')).toBe('/setup/jobs');
+    expect(document.querySelector('.hj-sidebar .is-active').textContent).toBe('Job List');
+  });
+
   it('keeps the single Time Cards entry highlighted on an open card (B9)', () => {
     sessionStorage.setItem('hj.cards.scope', 'all');
     shell('/card/abc');

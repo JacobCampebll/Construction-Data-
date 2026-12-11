@@ -465,3 +465,139 @@ tr.hj-grouped td:first-child { padding-left: 1.2rem; }
 .hj-chooser-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 12px; }
 .hj-chooser-list .hj-radio { min-height: 26px; }
 .hj-chooser-foot { display: flex; justify-content: flex-end; border-top: 1px solid var(--line-soft); padding-top: .5rem; margin-top: .5rem; }
+
+/* =====================================================================
+ * Setup Pass A: HeavyJob Setup look in Allen colors (green / orange only).
+ * ===================================================================== */
+/* Nav: leaf icons and the » on the open Setup group (A3). */
+.hj-nav-leaf-icon { color: var(--muted); margin-right: .35rem; flex: none; }
+.hj-nav-item.is-active .hj-nav-leaf-icon { color: var(--primary); }
+li.has-active > button.hj-nav-item .hj-nav-mark { color: var(--primary); }
+
+/* Breadcrumb parents that are pages are links. */
+.hj-breadcrumb li a { color: var(--primary); text-decoration: none; }
+.hj-breadcrumb li a:hover { text-decoration: underline; }
+
+/* Classic grid (A6): boxed small toolbar buttons at the right. */
+.hj-grid-toolbar.classic { gap: .35rem; }
+.hj-box-btn {
+  display: inline-flex; align-items: center; gap: .3rem; height: 24px; padding: 0 .55rem; border: 1px solid var(--line);
+  background: #fff; color: var(--ink); font: inherit; font-size: var(--fs-small); border-radius: var(--radius); cursor: pointer; white-space: nowrap;
+}
+.hj-box-btn:hover { border-color: var(--primary); color: var(--primary); }
+.hj-box-btn.danger { border-color: var(--bad); color: var(--bad); }
+.hj-box-btn.danger:hover { background: var(--bad-tint); }
+.hj-box-btn:disabled { opacity: .55; cursor: default; }
+
+/* Newer grid (A6): Show select above the card, gray header bar with link buttons. */
+.hj-show-row { display: flex; justify-content: flex-end; }
+.hj-grid-headbar { background: var(--grid-head); border-bottom: 1px solid var(--line); padding: .25rem .6rem; }
+.hj-link-btn.plain { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.hj-chooser-menu.right { right: 0; left: auto; }
+
+/* DataTables (A6): right-hand link column and « ‹ [n] of P › » pager. */
+.hj-action-col { width: 1%; white-space: nowrap; text-align: right !important; }
+.hj-row-action {
+  display: inline-flex; align-items: center; gap: .25rem; border: 0; background: none; padding: 0 .2rem;
+  color: var(--primary); font: inherit; font-size: var(--fs-small); cursor: pointer;
+}
+.hj-row-action:hover { text-decoration: underline; }
+.hj-dt-pager { align-items: center; }
+.hj-page-input { width: 3rem; height: 26px; min-height: 0; padding: 0 .3rem; text-align: center; font-size: var(--fs-small); }
+.hj-pager-of { padding: 0 .3rem; color: var(--muted); font-size: var(--fs-small); }
+
+/* Key columns (A7): gray, frozen while scrolling sideways; sort arrow in green. */
+.hj-table th.hj-key-col, .hj-table td.hj-key-col { position: sticky; left: 0; z-index: 1; background: var(--grid-band); }
+.hj-table tbody tr td.hj-key-col { background: var(--grid-band); }
+.hj-table .hj-key-col + .hj-key-col { left: auto; }
+.hj-table .hj-key-col.last { box-shadow: inset -1px 0 0 var(--line); }
+.hj-sort.asc, .hj-sort.desc { color: var(--primary); }
+
+/* Inline select cells (A8) and the row flash after a save. */
+.hj-inline-select { min-height: 0; height: 22px; padding: 0 .2rem; font-size: var(--fs-small); width: 100%; min-width: 6rem; }
+.hj-inline-cell.flash .hj-inline-select { background: var(--primary-tint); transition: background .6s; }
+
+/* Invalid row (A9). */
+.hj-table tbody tr.invalid td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+.hj-table tbody tr.invalid td:empty { background: var(--bad-tint); outline: 1px solid var(--bad); outline-offset: -2px; }
+
+/* Folder tabs (A10). */
+.hj-tabs.folder { gap: 0; border-bottom: 1px solid var(--line); margin-bottom: 0; }
+.hj-tabs.folder button, .hj-tabs.folder a[role="tab"] {
+  gap: .35rem; border: 1px solid var(--line); border-bottom: 0; border-top: 2px solid transparent; margin: 0 -1px -1px 0;
+  background: var(--page-bg); color: var(--ink); font-weight: 500; padding: 0 .9rem;
+}
+.hj-tabs.folder button.on, .hj-tabs.folder a[role="tab"].on, .hj-tabs.folder a[role="tab"][aria-selected="true"] {
+  background: #fff; color: var(--ink-strong); border-top-color: var(--primary); border-bottom: 1px solid #fff;
+}
+.hj-tabs.folder .hj-icon { color: var(--primary); }
+.hj-tab-body { background: #fff; border: 1px solid var(--line); border-top: 0; padding: .8rem; }
+.hj-tab-divider { width: 1px; align-self: stretch; background: var(--line); margin: .35rem .6rem; }
+
+/* Group bars (A11). */
+.hj-group-bars { display: flex; flex-direction: column; gap: 2px; }
+.hj-group-bars-add { padding: .2rem 0; }
+.hj-group-bar-row { display: flex; align-items: center; background: #eee; min-height: 32px; }
+.hj-group-bar-toggle {
+  flex: 1; display: flex; align-items: center; gap: .5rem; border: 0; background: none; padding: 0 .6rem; min-height: 32px;
+  font: inherit; font-weight: 700; color: var(--ink-strong); text-align: left; cursor: pointer;
+}
+.hj-group-chev { display: inline-block; transition: transform .15s; color: var(--muted); font-size: 1.1em; }
+.hj-group-bars-item.open .hj-group-chev { transform: rotate(90deg); }
+.hj-group-count { color: var(--muted); font-weight: 400; }
+.hj-group-bar-links { display: flex; gap: .6rem; padding: 0 .7rem; }
+.hj-bar-link { display: inline-flex; align-items: center; gap: .25rem; border: 0; background: none; padding: 0; font: inherit; font-size: var(--fs-small); cursor: pointer; }
+.hj-bar-link.edit { color: var(--primary); }
+.hj-bar-link.delete { color: var(--bad); }
+.hj-bar-link:hover { text-decoration: underline; }
+.hj-group-bar-body { padding: .5rem .8rem; border: 1px solid #eee; border-top: 0; background: #fff; }
+.hj-group-values { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .2rem; }
+.hj-filter-values th { width: 30%; text-align: left; }
+.muted-link { color: var(--muted) !important; }
+.hj-tags-intro { margin: 0; }
+
+/* Save footer for rate pages (A12). */
+.hj-save-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem; padding: .6rem 0; border-top: 1px solid var(--line); }
+.hj-save-bar-left, .hj-save-bar-right { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.hj-save-date { flex-direction: row; align-items: center; gap: .4rem; font-size: var(--fs-small); }
+.hj-save-date input { width: auto; }
+.hj-save-btn:disabled { opacity: .5; cursor: default; }
+.hj-save-row { display: flex; justify-content: flex-end; align-items: center; gap: .6rem; padding-top: .6rem; }
+
+/* Detail header (A12, B2). */
+.hj-detail-head { display: flex; flex-direction: column; gap: .2rem; }
+.hj-detail-edit-row { display: flex; justify-content: center; }
+.hj-detail-edit {
+  display: inline-flex; align-items: center; gap: .25rem; border: 1px solid var(--line); border-bottom: 0; background: #eee; color: var(--ink);
+  font: inherit; font-size: var(--fs-small); padding: .1rem .7rem; cursor: pointer; border-radius: var(--radius) var(--radius) 0 0;
+}
+.hj-detail-edit:hover { color: var(--primary); }
+.hj-detail-main { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .6rem; }
+.hj-detail-title { font-size: 18px; margin: 0; color: var(--ink-strong); }
+.hj-detail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .9rem; font-size: var(--fs-small); color: var(--ink); margin-top: .2rem; }
+.hj-detail-meta > span { display: inline-flex; align-items: center; gap: .3rem; }
+.hj-detail-status { color: var(--muted); }
+.hj-detail-status.on { color: var(--primary); font-weight: 700; }
+.hj-detail-right { display: flex; align-items: center; gap: .5rem; }
+.hj-version-select { width: auto; background: var(--action); border-color: var(--action); color: #fff; font-weight: 700; text-transform: uppercase; font-size: var(--fs-small); }
+
+/* Job detail Main tab (B3). */
+.hj-detail-section { padding: .4rem 0 .6rem; border-bottom: 1px solid var(--line-soft); }
+.hj-detail-section h3 { display: flex; align-items: center; gap: .4rem; font-size: var(--fs-grid); margin: 0 0 .4rem; color: var(--ink-strong); }
+.hj-section-icon { color: var(--primary); font-weight: 700; }
+.hj-detail-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .5rem 1.2rem; }
+.hj-detail-cols input.num { text-align: right; }
+.hj-chip-box { display: flex; flex-wrap: wrap; gap: .3rem; border: 1px solid var(--line); padding: .4rem; min-height: 2.2rem; background: #fff; }
+
+/* Job List Classic / Beta switch (B1). */
+.hj-view-switch { display: inline-flex; flex-direction: row; align-items: center; gap: .4rem; font-size: var(--fs-small); color: var(--muted); position: relative; }
+.hj-view-switch .on { color: var(--primary); font-weight: 700; }
+.hj-view-switch input { position: absolute; opacity: 0; width: 34px; height: 18px; left: 50%; margin-left: -17px; cursor: pointer; }
+.hj-view-switch .hj-switch-track { width: 30px; height: 14px; border-radius: 7px; background: var(--line); position: relative; }
+.hj-view-switch .hj-switch-track::after { content: ''; position: absolute; top: 1px; left: 1px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .15s; }
+.hj-view-switch input:checked + .hj-switch-track { background: var(--primary); }
+.hj-view-switch input:checked + .hj-switch-track::after { left: 17px; }
+
+/* Setup index: Allen Admin last, quieter (A14). */
+.hj-index-group.allen h2 { color: var(--muted); }
+.hj-index-sub { margin: -.3rem 0 .3rem; }

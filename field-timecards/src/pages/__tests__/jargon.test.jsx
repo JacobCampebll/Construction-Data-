@@ -29,7 +29,7 @@ vi.mock('../../lib/cardLinks.jsx', async (orig) => ({ ...(await orig()), lookupC
 
 const { IntegrationsHub } = await import('../Integrations.jsx');
 const { default: ExportAccounting } = await import('../setup/ExportAccounting.jsx');
-const { Jobs } = await import('../Admin.jsx');
+const { default: Jobs } = await import('../setup/JobList.jsx');
 const { default: Dashboard } = await import('../Dashboard.jsx');
 const { describe: describeAudit, changes, tableLabel, humanize } = await import('../../lib/audit.js');
 const { actorName, personName } = await import('../../lib/people.js');
