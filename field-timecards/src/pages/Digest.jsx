@@ -68,7 +68,7 @@ function Selector({ icon, value, change, children, label, onClick }) {
  * The hourly weather strip. Readings come from Open-Meteo for the job's saved location;
  * slots with no reading (no coordinates, service down, all-jobs view) show the gray "?".
  */
-function WeatherStrip({ date, days }) {
+export function WeatherStrip({ date, days }) {
   const slots = fillSlots(weatherSlots(date), days);
   const any = slots.some((s) => s.temp != null || s.icon !== 'cloudq');
   return (
@@ -92,7 +92,7 @@ function WeatherStrip({ date, days }) {
  * latitude and longitude). Returns { [date]: { [hour]: reading } }; {} until loaded, with no
  * job, no coordinates or on any failure. Never throws.
  */
-function useJobWeather(jobNo, dates, now) {
+export function useJobWeather(jobNo, dates, now) {
   const [loc, setLoc] = useState(null);
   const [wx, setWx] = useState({});
   useEffect(() => {

@@ -1,6 +1,8 @@
 // Field App (iPad) helpers: pure functions so they can be tested without a screen.
-import { parse, addDays, dow } from './dates.js';
+import { parse, addDays, dow, weekStartOf } from './dates.js';
 import { getSetupValue } from './setupStore.js';
+import { costCodeSummary, costExpectations } from './reportCalc.js';
+import { groupByForeman } from './digest.js';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -72,15 +74,40 @@ export function diaryTagList(settings = {}) {
   return Array.isArray(v) && v.length ? v.map(String) : DEFAULT_DIARY_TAGS;
 }
 
-// Photo date filter.
-export const FIELD_RANGES = [['today', 'Today'], ['week', 'This Week'], ['30', 'Last 30 Days']];
-export function fieldRange(key, date, weekStart = 1) {
-  if (key === 'week') {
-    const back = (dow(date) - weekStart + 7) % 7;
-    return { from: addDays(date, -back), to: date };
+// Photo date filter (Photos page segmented control).
+export const PHOTO_RANGES = [['today', 'Today'], ['week', 'This Week'], ['30', 'Last 30 Days']];
+
+/*
+ * HeavyJob's Date Range list (Job Analysis, Time Card Review, Daily Digest), in its order.
+ * fieldRange(key, today, weekStart, { start, custom }) -> { from, to }:
+ *   To-Date runs from the job's first card (start) to today; Custom uses custom { from, to }.
+ *   'week' and '30' are the Photos keys (This Week, Last 30 Days).
+ */
+export const FIELD_RANGES = [
+  ['yesterday', 'Yesterday'], ['today', 'Today'], ['last7', 'Last 7 Days'], ['last30', 'Last 30 Days'],
+  ['lastWeek', 'Last Week'], ['thisWeek', 'This Week'], ['toDate', 'To-Date'], ['custom', 'Custom'],
+];
+export const rangeLabel = (key) => (FIELD_RANGES.find(([k]) => k === key) || PHOTO_RANGES.find(([k]) => k === key) || [])[1] || 'Custom';
+
+export function fieldRange(key, date, weekStart = 1, { start = null, custom = null } = {}) {
+  const wk = weekStartOf(date, weekStart);
+  switch (key) {
+    case 'yesterday': { const y = addDays(date, -1); return { from: y, to: y }; }
+    case 'last7': return { from: addDays(date, -6), to: date };
+    case '30': case 'last30': return { from: addDays(date, -29), to: date };
+    case 'lastWeek': return { from: addDays(wk, -7), to: addDays(wk, -1) };
+    case 'week': case 'thisWeek': return { from: wk, to: date };
+    case 'toDate': return { from: start || null, to: date };
+    case 'custom': return { from: custom?.from || date, to: custom?.to || custom?.from || date };
+    default: return { from: date, to: date };
   }
-  if (key === '30') return { from: addDays(date, -29), to: date };
-  return { from: date, to: date };
+}
+
+// "Dec 5" for list rows.
+export function monthDay(date) {
+  if (!date) return '';
+  const d = parse(date);
+  return `${MONTHS[d.getUTCMonth()].slice(0, 3)} ${d.getUTCDate()}`;
 }
 
 export const WORD_LIMIT = 200;
@@ -199,3 +226,121 @@ export function addItemRow(item, line, cardId, sort = 0) {
     },
   };
 }
+
+// ---------------------------------------------------------------------------
+// Job Analysis (C3, C4): three gauges and the Performance Factor, from the job-to-date progress
+// rows (v_cost_code_progress) and the range's production rows (v_production).
+//   % of job completed  = Σ(min(qty to date / budget qty, 1) × budget hours) / Σ budget hours
+//   % of labor hours used = Σ hours to date / Σ budget hours
+//   % of budget spent   = Σ cost to date / Σ budget cost (budget cost derived per COST_NOTE;
+//                         office only, null for everyone else)
+//   Performance Factor  = expected hours / actual hours in the range (as Production Analysis)
+// jtd: costByCode() Map 'job|code' -> { total } of job-to-date cost lines (office only).
+// ---------------------------------------------------------------------------
+const nz = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+const r1 = (v) => Math.round(v * 10) / 10;
+const r2 = (v) => Math.round(v * 100) / 100;
+
+function gaugesOf(progress, prod, { jtd = null, office = false } = {}) {
+  let bh = 0; let done = 0; let used = 0; let cost = 0; let budget$ = 0; let expected = 0; let actual = 0;
+  for (const p of progress) {
+    const b = nz(p.budget_hours);
+    if (b <= 0) continue;
+    bh += b;
+    const bq = nz(p.budget_qty);
+    if (bq > 0) done += Math.min(nz(p.qty_to_date) / bq, 1) * b;
+    used += nz(p.hours_to_date);
+    if (office && jtd) {
+      const c = nz(jtd.get(`${p.job_number}|${p.code}`)?.total);
+      const e = costExpectations({ budget_qty: p.budget_qty, budget_hours: b, jtd_cost: c, jtd_hours: p.hours_to_date });
+      cost += c;
+      budget$ += e.budgetCost;
+    }
+  }
+  const byCode = new Map(progress.map((p) => [p.code, p]));
+  for (const r of prod) {
+    const p = byCode.get(r.code);
+    const bq = nz(p?.budget_qty);
+    const b = nz(p?.budget_hours);
+    actual += nz(r.labor_hours);
+    if (bq > 0 && b > 0) expected += (nz(r.quantity) * b) / bq;
+  }
+  return {
+    completed: bh > 0 ? r1((100 * done) / bh) : 0,
+    laborUsed: bh > 0 ? r1((100 * used) / bh) : 0,
+    budgetSpent: office ? (budget$ > 0 ? r1((100 * cost) / budget$) : 0) : null,
+    performance: actual > 0 ? r2(expected / actual) : null,
+    expectedHours: r2(expected),
+    actualHours: r2(actual),
+  };
+}
+
+export function jobAnalysis({ progress = [], prod = [], from = null, to = null, jtd = null, office = false } = {}) {
+  const inRange = prod.filter((r) => (!from || !r.work_date || r.work_date >= from) && (!to || !r.work_date || r.work_date <= to));
+  const summary = costCodeSummary(progress, inRange.map((r) => ({ ...r, job_number: r.job_number || progress[0]?.job_number || '' })));
+  const codes = summary.map((s) => {
+    const p = progress.filter((x) => x.code === s.code);
+    const g = gaugesOf(p.length ? p : [{ ...s }], inRange.filter((r) => r.code === s.code), { jtd, office });
+    return { code: s.code, description: s.description || '', unit: s.unit || '', budget_qty: s.budget_qty ?? null, qty_to_date: nz(s.qty_to_date), period_qty: s.period_qty, period_hours: s.period_hours, ...g };
+  });
+  return { ...gaugesOf(progress, inRange, { jtd, office }), codes, total: codes.length };
+}
+
+// ---------------------------------------------------------------------------
+// Time Card Review (C6): status choices and list grouping.
+// ---------------------------------------------------------------------------
+export const TCR_STATUS_OPTIONS = [
+  ['approved', 'Approved'], ['reviewed', 'Reviewed'], ['rejected', 'Include Rejected'], ['submitted', 'Submitted'], ['draft', 'Draft'],
+];
+export const TCR_STATUS_DEFAULT = { approved: true, reviewed: true, rejected: false, submitted: true, draft: false };
+
+// Reviewed = any sign-off stage set (superintendent, PM or accounting).
+export const cardReviewed = (c) => Boolean(c?.accounting_reviewed_at || c?.accounting_reviewed_by || c?.super_approved_by || c?.pm_approved_by);
+
+export function tcrFilter(cards = [], status = TCR_STATUS_DEFAULT) {
+  return cards.filter((c) => {
+    if (c.status === 'rejected') return Boolean(status.rejected);
+    if (status.reviewed && cardReviewed(c)) return true;
+    if (['approved', 'sent_to_payroll'].includes(c.status)) return Boolean(status.approved);
+    if (c.status === 'submitted') return Boolean(status.submitted);
+    if (c.status === 'draft') return Boolean(status.draft);
+    return false;
+  });
+}
+
+export function tcrStatusText(status = TCR_STATUS_DEFAULT) {
+  const on = TCR_STATUS_OPTIONS.filter(([k]) => status[k]).map(([, l]) => l.replace('Include ', ''));
+  return on.length ? on.join(', ') : 'None';
+}
+
+export const TCR_DISPLAY = [['date', 'Date'], ['foreman', 'Foreman'], ['job', 'Job']];
+
+// Cards (newest first) under Date, Foreman or Job headers.
+export function groupCards(cards = [], by = 'date') {
+  const keyOf = {
+    date: (c) => [c.work_date, monthDay(c.work_date)],
+    foreman: (c) => [String(c.foreman_name || '').toUpperCase(), String(c.foreman_name || 'No foreman').toUpperCase()],
+    job: (c) => [c.job_number, `${c.job_number} ${String(c.job_name || '').toUpperCase()}`.trim()],
+  }[by] || ((c) => [c.work_date, monthDay(c.work_date)]);
+  const m = new Map();
+  for (const c of cards) {
+    const [k, label] = keyOf(c);
+    if (!m.has(k)) m.set(k, { key: k, label, cards: [] });
+    m.get(k).cards.push(c);
+  }
+  const out = [...m.values()];
+  if (by !== 'date') out.sort((a, b) => String(a.label).localeCompare(String(b.label)));
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Daily Digest (C9): one entry per day and foreman, newest day first.
+// ---------------------------------------------------------------------------
+export function digestEntries(cards = []) {
+  const days = [...new Set(cards.map((c) => c.work_date))].sort().reverse();
+  return days.flatMap((d) => groupByForeman(cards.filter((c) => c.work_date === d), { byJob: true })
+    .map((g) => ({ ...g, key: `${d}|${g.key}`, date: d })));
+}
+
+// Next / previous index inside a list, or null at either end.
+export const stepIndex = (i, n, dir) => (i + dir >= 0 && i + dir < n ? i + dir : null);
