@@ -97,3 +97,40 @@ The existing `time_card.status` values (draft, submitted, approved, rejected, se
 
 - No new values in `app_user.role` (that would mean replacing its check constraint). Capabilities are a separate table instead.
 - Nothing changes Allen's `public` tables or their RLS. `po_orders`, `po_lines` and `plant_weather_daily` stay unreadable to TACCon until their owners decide otherwise.
+
+# Database Pass migrations (applied via SQL, do not `db push`)
+
+Three more migrations were applied as plain SQL to project `knaeexnlyfjgpowihcel`, in this order. **Applied via SQL, do not `db push`.** They are **not** recorded in `supabase_migrations.schema_migrations`, so `supabase db push` would try to run them again.
+
+| Order | File (in `supabase/migrations/`) | Covers | Status |
+|---|---|---|---|
+| 4 | `20261213120300_field_security_and_fk_indexes.sql` | Execute on `check_ticket_change_order()` revoked from public/anon, 17 foreign-key indexes, private `field-photos` bucket | applied via SQL, do not `db push` |
+| 5 | `20261213120400_field_payroll_lock_and_earn_codes.sql` | Server-enforced payroll lock (admins override), `card_hours.ot_hours` / `ot2_hours`, `pay_class.union_code`, `_payroll_rows_ext` (reg / OT / 2nd OT hours, earn codes, union code, department) | applied via SQL, do not `db push` |
+| 6 | `20261213120500_field_rates_job_setup_and_sync.sql` | `rate_set_rate` shift / `ot2_rate` / `ownership_rate` / `operating_rate`, Shift 4 on time cards, `field.job_setup`, settings moved into columns, `card_cost_code_tag`, `user_pref`, `report_template`, meeting status / agenda / signatures, Project Controls templates | applied via SQL, do not `db push` |
+
+Checked after the run: schema `field` has 74 tables, all with RLS enabled, `anon` has no grants and no execute, the 3 Project Controls templates are seeded, the private `field-photos` bucket exists, and no `TEST` row was touched.
+
+If the CLI is ever needed, mark them as applied first:
+
+```bash
+supabase migration repair --status applied 20261213120300 20261213120400 20261213120500
+```
+
+### What the app now reads and writes
+
+| Was (setting / local storage / packed note) | Now |
+|---|---|
+| `taccon_field_photo_labels` local storage | `card_photo.caption` (local storage kept only as an offline fallback) |
+| Client-only payroll lock | Server lock in `can_edit_card`, `_set_status` and `guard_time_card` (admins override; the app shows the server message) |
+| `job_setup` setting JSON | `field.job_setup` (one row per job) |
+| `pay_class_union` setting | `pay_class.union_code` |
+| `equipment_rental` setting | `equipment.is_rental` |
+| `vendor_extras` setting | `vendor.description`, `vendor.address`, `vendor.phone` |
+| `cost_adjustment_meta` setting | `cost_adjustment.description`, `cost_adjustment.cost_code` |
+| `equipment_hour_code_cost` setting | `hour_code.equipment_cost` |
+| `signoff_answer_types` setting | `signoff_question.answer_type`, `card_signoff.answer_text` |
+| Shift notes, `equipment_rate_split` setting (named sets) | `rate_set_rate.shift` (1-4), `ot2_rate`, `ownership_rate`, `operating_rate`. The global EQUIP set keeps its split in the setting: `equipment_rate` has no such columns |
+| Card OT (not recorded) | `card_hours.ot_hours`, `ot2_hours` (card OT / 2nd OT dialog, Employee Detail report) |
+| Transaction tag note | `card_cost_code_tag` |
+| `lib/templates.js` and `hj:*` local storage | `report_template`; `user_pref` for `hj:last-job`, `hj:qty-columns`, `hj:digest-collapsed`, `hj:digest-cc-options` (local storage kept as an offline fallback; device-only keys stay local) |
+| `FB-MEETSTATE`, `FB-AGENDA`, `FB-SIG` packed notes | `safety_meeting.status`, `safety_meeting.agenda`, `safety_meeting_attendee.signature_path` (old packed notes still read) |

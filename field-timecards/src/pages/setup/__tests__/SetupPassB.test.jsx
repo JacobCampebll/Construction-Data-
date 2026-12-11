@@ -125,7 +125,7 @@ describe('D2–D5 · Labor rate sets', () => {
     expect(arg(callsTo('rate_set', 'insert')[0], 'insert')).toEqual({ name: 'KY-SCALE', description: 'Prevailing wage', active: true });
   });
 
-  it('detail: header, version select, folder tabs, shifts, Shift 4 disabled (D3)', async () => {
+  it('detail: header, version select, folder tabs, shifts 1-3, Add Shift 4 (D3)', async () => {
     const { container } = open('/setup/employee-rates/set/PRIVATE');
     expect(await screen.findByRole('heading', { name: 'PRIVATE: All non-scale projects' })).toBeTruthy();
     expect(screen.getByText('Active')).toBeTruthy();
@@ -138,10 +138,15 @@ describe('D2–D5 · Labor rate sets', () => {
     expect(screen.getByRole('button', { name: /Add Pay Class/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Export All Shifts/ })).toBeTruthy();
     expect([...container.querySelectorAll('.hj-group-name')].map((n) => n.textContent)).toEqual(['Shift 1', 'Shift 2', 'Shift 3']);
-    expect(screen.getByRole('button', { name: 'Add Shift 4' }).disabled).toBe(true);
-    expect(heads(container.querySelector('.hj-rate-grid table'))).toEqual(['Pay Class', 'Description', 'Rate', 'OT Rate', 'Fringe']);
+    // Database Pass: rate_set_rate.shift (1-4), so Shift 4 can be added.
+    expect(screen.getByRole('button', { name: 'Add Shift 4' }).disabled).toBe(false);
+    expect(heads(container.querySelector('.hj-rate-grid table'))).toEqual(['Pay Class', 'Description', 'Rate', 'OT Rate', '2nd OT Rate', 'Fringe']);
     fireEvent.click(screen.getByRole('button', { name: /Shift 2/ }));
-    expect(screen.getByText('Same as Shift 1 (shift rates are not stored yet)')).toBeTruthy();
+    expect(screen.getByText('Blank rates use the Shift 1 rate.')).toBeTruthy();
+    expect(screen.getByRole('spinbutton', { name: 'Rate for OP1 (Shift 2)' }).placeholder).toBe('28.00');
+    fireEvent.click(screen.getByRole('button', { name: 'Add Shift 4' }));
+    expect([...container.querySelectorAll('.hj-group-name')].map((n) => n.textContent)).toEqual(['Shift 1', 'Shift 2', 'Shift 3', 'Shift 4']);
+    expect(screen.queryByRole('button', { name: 'Add Shift 4' })).toBeNull();
     // D5: overrides only on the global set.
     expect(screen.queryByText('Employee overrides (Allen)')).toBeNull();
   });
@@ -159,7 +164,7 @@ describe('D2–D5 · Labor rate sets', () => {
     fireEvent.click(save);
     await waitFor(() => expect(callsTo('rate_set_rate', 'insert')).toHaveLength(1));
     expect(arg(callsTo('rate_set_rate', 'insert')[0], 'insert')).toEqual([
-      { rate_set_id: 'rs1', kind: 'pay_class', pay_class_id: 'pc1', equipment_id: null, effective_from: '2026-12-14', rate: 31.5, ot_rate: 42, fringe: 3 },
+      { rate_set_id: 'rs1', kind: 'pay_class', pay_class_id: 'pc1', equipment_id: null, shift: 1, effective_from: '2026-12-14', rate: 31.5, ot_rate: 42, ot2_rate: null, fringe: 3 },
     ]);
     expect(callsTo('rate_set_rate', 'update')).toHaveLength(0);
   });
@@ -260,7 +265,7 @@ describe('D6, D7, E4 · T&M rate sets', () => {
 });
 
 describe('D8, D9 · Pay Classes and Cost Adjustments', () => {
-  it('Pay Classes: grid variant, Accounting band, Union Code saved to setting pay_class_union', async () => {
+  it('Pay Classes: grid variant, Accounting band, Union Code saved to pay_class.union_code', async () => {
     data.setting.push({ key: 'pay_class_union', value: { OP1: 'L-181' } });
     const { container } = open('/setup/pay-classes');
     expect(await screen.findByText('L-181')).toBeTruthy();
@@ -273,8 +278,9 @@ describe('D8, D9 · Pay Classes and Cost Adjustments', () => {
     const dlg = await screen.findByRole('dialog');
     fireEvent.change(within(dlg).getByRole('textbox', { name: 'Union code' }), { target: { value: 'L-369' } });
     fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(callsTo('setting', 'upsert')).toHaveLength(1));
-    expect(arg(callsTo('setting', 'upsert')[0], 'upsert')).toEqual([{ key: 'pay_class_union', value: { OP1: 'L-181', LAB: 'L-369' } }]);
+    await waitFor(() => expect(callsTo('pay_class', 'update')).toHaveLength(1));
+    expect(arg(callsTo('pay_class', 'update')[0], 'update')).toMatchObject({ code: 'LAB', union_code: 'L-369' });
+    expect(callsTo('setting', 'upsert')).toHaveLength(0);
   });
 
   it('Cost Adjustments: Type Dollar, description sentence until cost_adjustment_meta has one', async () => {
@@ -323,24 +329,29 @@ describe("D10 · Workers' Comp", () => {
 });
 
 describe('E1–E3, E5 · Equipment', () => {
-  it('Equipment List: Rental box upserts setting equipment_rental (E1)', async () => {
+  it('Equipment List: Rental box saves equipment.is_rental (E1)', async () => {
     const { container } = open('/setup/equipment');
     await screen.findByText('Excavator');
     expect(heads(container.querySelector('.hj-setup-grid table'))).toEqual(['Code', 'Description', 'Equipment Type', 'Rental', 'Accounting Code']);
     expect(screen.getByText('A-77')).toBeTruthy();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Rental for EX1' }));
-    await waitFor(() => expect(callsTo('setting', 'upsert')).toHaveLength(1));
-    expect(arg(callsTo('setting', 'upsert')[0], 'upsert')).toEqual([{ key: 'equipment_rental', value: ['EX1'] }]);
+    await waitFor(() => expect(callsTo('equipment', 'update')).toHaveLength(1));
+    const up = callsTo('equipment', 'update')[0];
+    expect(arg(up, 'update')).toEqual({ is_rental: true });
+    expect(up.ops.find(([o]) => o === 'eq')).toEqual(['eq', 'id', 'q1']);
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Rental for EX1' }).checked).toBe(true));
+    expect(callsTo('setting', 'upsert')).toHaveLength(0);
   });
 
-  it('Rental keeps the value in this browser when the setting write is refused', async () => {
-    data.setting = (ops) => (ops.some(([o]) => o === 'upsert') ? new Error('permission denied for table setting') : [{ key: 'pay_week_start', value: 1 }]);
+  it('Rental: a refused equipment update leaves the box unchecked and says why', async () => {
+    const rows = data.equipment;
+    data.equipment = (ops) => (ops.some(([o]) => o === 'update') ? new Error('new row violates row-level security policy') : rows);
     open('/setup/equipment');
     await screen.findByText('Excavator');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Rental for EX1' }));
-    expect(await screen.findByText('Saved on this computer only')).toBeTruthy();
-    expect(JSON.parse(localStorage.getItem('taccon.setup.equipment_rental'))).toEqual(['EX1']);
-    expect(screen.getByRole('checkbox', { name: 'Rental for EX1' }).checked).toBe(true);
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Rental for EX1' }).checked).toBe(false);
+    expect(localStorage.getItem('taccon.setup.equipment_rental')).toBeNull();
   });
 
   it('Equipment Rates: EQUIP first, Status column, 🔍 opens the set (E2)', async () => {
@@ -372,7 +383,7 @@ describe('E1–E3, E5 · Equipment', () => {
     fireEvent.click(screen.getByRole('button', { name: /Save/ }));
     await waitFor(() => expect(callsTo('rate_set_rate', 'insert')).toHaveLength(1));
     expect(arg(callsTo('rate_set_rate', 'insert')[0], 'insert')).toEqual([
-      { rate_set_id: 'rs1', kind: 'equipment', pay_class_id: null, equipment_id: 'q2', effective_from: '2026-12-14', rate: 80, ot_rate: null, fringe: null },
+      { rate_set_id: 'rs1', kind: 'equipment', pay_class_id: null, equipment_id: 'q2', shift: 1, effective_from: '2026-12-14', rate: 80, ot_rate: null, fringe: null, ownership_rate: null, operating_rate: null },
     ]);
   });
 
@@ -420,8 +431,10 @@ describe('F1, F2 · Vendors and Library Materials', () => {
     expect(within(dlg).getByRole('textbox', { name: 'Phone' }).value).toBe('859-555-0100');
     fireEvent.change(within(dlg).getByRole('textbox', { name: 'Address' }), { target: { value: '1 Main St' } });
     fireEvent.click(within(dlg).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(callsTo('setting', 'upsert')).toHaveLength(1));
-    expect(arg(callsTo('setting', 'upsert')[0], 'upsert')).toEqual([{ key: 'vendor_extras', value: { V1: { phone: '859-555-0100', address: '1 Main St' } } }]);
+    // vendor.description / address / phone columns; the legacy phone is carried into the column.
+    await waitFor(() => expect(callsTo('vendor', 'update')).toHaveLength(1));
+    expect(arg(callsTo('vendor', 'update')[0], 'update')).toMatchObject({ vendor_no: 'V1', phone: '859-555-0100', address: '1 Main St', description: null });
+    expect(callsTo('setting', 'upsert')).toHaveLength(0);
   });
 
   it('Library Materials: HeavyBid code, filter text, Import in the ⋯ menu', async () => {

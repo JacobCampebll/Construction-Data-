@@ -7,7 +7,8 @@ import { revisionCount } from '../../lib/reportCalc.js';
 import { needsGround } from '../../lib/fieldOps.js';
 import { WARN_KEY, templateForJob, evaluateWarnings } from '../../lib/cardWarnings.js';
 import { dailyReportPdf, showPdf } from '../../lib/pdf.js';
-import { LOCK_MESSAGE } from '../../lib/payrollLock.js';
+import { LOCK_MESSAGE, lockAwareError } from '../../lib/payrollLock.js';
+import { loadJobSetup } from '../setup/jobData.js';
 import { Modal, ErrorNote, PdfReady } from '../../components/ui.jsx';
 import Icon from '../../components/hj/Icon.jsx';
 import SelectForemanModal from '../../components/hj/SelectForemanModal.jsx';
@@ -129,15 +130,17 @@ export default function FieldTimeCard() {
 
   async function submitNow() {
     setBusy(true); setErr('');
-    try { await rpc('submit_card', { p_card: card.id }); setDialog(null); f.notify('Time card sent to the office'); await dc.reload(); } catch (e) { setErr(friendly(e)); }
+    try { await rpc('submit_card', { p_card: card.id }); setDialog(null); f.notify('Time card sent to the office'); await dc.reload(); } catch (e) { setErr(lockAwareError(e, { locked: dc.locked, fallback: friendly })); }
     setBusy(false);
   }
   async function submit() {
-    if (dc.locked) { setErr(LOCK_MESSAGE); return; }
+    if (dc.blocked) { setErr(LOCK_MESSAGE); return; }
     if (needsGround(full.card)) { setGroundFlag(true); setErr('Pick the ground conditions before submitting.'); return; }
     let found = [];
     try {
-      const template = templateForJob(settings?.[WARN_KEY], settings?.job_setup, card.job_number);
+      // The job's warning template comes from its field.job_setup row (the old setting is a fallback).
+      const setup = await loadJobSetup(card.job_number, settings?.job_setup);
+      const template = templateForJob(settings?.[WARN_KEY], setup ? { [card.job_number]: setup } : settings?.job_setup, card.job_number);
       found = evaluateWarnings(full.card, template, await warningContext(full.card, full, template));
     } catch { found = []; }
     if (found.length) { setWarnings(found); setDialog('warnings'); return; }
@@ -188,7 +191,7 @@ export default function FieldTimeCard() {
         trigger={<><Icon name="timecard" size={16} />Shift {dc.shift}</>} ariaLabel={`Shift ${dc.shift}`} buttonClass="fa-shift" up
         items={[
           ...(dc.cards || []).map((c) => ({ key: `s${c.id}`, label: `Shift ${c.shift}`, icon: c.shift === dc.shift ? 'check' : undefined, onClick: () => dc.setShift(c.shift) })),
-          { key: 'new', label: '+ New shift', onClick: async () => { try { await dc.create(nextShift); } catch (e) { setErr(friendly(e)); } } },
+          nextShift <= 4 && { key: 'new', label: '+ New shift', onClick: async () => { try { await dc.create(nextShift); } catch (e) { setErr(friendly(e)); } } },
           card && dc.editable && { key: 'change', label: 'Change shift number', onClick: () => setDialog('shift') },
         ]}
       />
@@ -240,7 +243,7 @@ export default function FieldTimeCard() {
       )}
       {dialog === 'sign' && full && (
         <FieldSheet title="Sign Time Card" onClose={() => setDialog(null)} side="bottom"
-          actions={dc.editable ? <button type="button" className="fa-btn primary" disabled={busy || dc.locked} onClick={submit}>Submit</button> : null}>
+          actions={dc.editable ? <button type="button" className="fa-btn primary" disabled={busy || dc.blocked} onClick={submit}>Submit</button> : null}>
           {'ground_conditions' in full.card && <p><GroundConditions card={full.card} editable={dc.editable} onSaved={dc.reload} setErr={setErr} flagged={groundFlag} /></p>}
           <SignoffTab full={full} refs={dc.refs} editable={dc.editable} setErr={setErr} />
           <ErrorNote error={err} />
@@ -262,7 +265,7 @@ export default function FieldTimeCard() {
         <Modal title="Delete this draft?" onClose={() => setDialog(null)}>
           <p>This removes the card and everything on it. It cannot be undone.</p>
           <div className="actions">
-            <button className="btn danger" onClick={async () => { try { must(await db.from('time_card').delete().eq('id', card.id)); setDialog(null); await dc.reload(); } catch (e) { setErr(friendly(e)); } }}>Delete card</button>
+            <button className="btn danger" onClick={async () => { try { must(await db.from('time_card').delete().eq('id', card.id)); setDialog(null); await dc.reload(); } catch (e) { setErr(lockAwareError(e, { locked: dc.locked, fallback: friendly })); } }}>Delete card</button>
             <button className="btn" onClick={() => setDialog(null)}>Cancel</button>
           </div>
         </Modal>

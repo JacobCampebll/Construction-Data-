@@ -8,7 +8,7 @@ import SetupList from '../../components/hj/SetupList.jsx';
 import FilterStrip from '../../components/hj/FilterStrip.jsx';
 import { jobTagsText } from '../Admin.jsx';
 import { loadFilterGroups, filterGroupValues, jobsForFilter } from '../../lib/setupFilters.js';
-import { jobExtras, readJobView, saveJobView, soft } from './jobData.js';
+import { jobExtras, readJobView, saveJobView, soft, jobSetupMap, JOB_SETUP_KEY, JOB_SETUP_TABLE } from './jobData.js';
 
 const day = (v) => (v ? niceDate(v) : '');
 
@@ -86,16 +86,19 @@ export default function JobList() {
   const tags = useLoad(async () => must(await db.from('tag').select('id,name').eq('active', true).in('applies_to', ['any', 'job']).order('name')), []);
   const groups = useLoad(() => loadFilterGroups(db, 'job'), []);
   const extras = useLoad(async () => {
-    const [codes, locs, rsj, sets, sheets, settingRows] = await Promise.all([
+    const [codes, locs, rsj, sets, sheets, settingRows, setupRows] = await Promise.all([
       soft(db.from('cost_code').select('job_number,created_at').order('created_at').limit(20000)),
       soft(db.from('job_location').select('job_number,kind,road_name,route_number,city,sort').eq('kind', 'job').order('sort')),
       soft(db.from('rate_set_job').select('job_number,rate_set_id,effective_from').order('effective_from')),
       soft(db.from('rate_set').select('id,name')),
       soft(db.from('tm_rate_sheet').select('id,name')),
-      soft(db.from('setting').select('key,value').in('key', ['job_setup', 'default_labor_rate_set', 'default_equipment_rate_set'])),
+      soft(db.from('setting').select('key,value').in('key', [JOB_SETUP_KEY, 'default_labor_rate_set', 'default_equipment_rate_set'])),
+      soft(db.from(JOB_SETUP_TABLE).select('*').limit(20000)),
     ]);
     const settings = Object.fromEntries((settingRows || []).map((r) => [r.key, r.value]));
-    return jobExtras({ codes, locs, rsj, sets, sheets, settings }, today());
+    // Per-job setup from field.job_setup; the old setting only fills jobs with no row yet.
+    const setups = jobSetupMap(setupRows || [], settings[JOB_SETUP_KEY]);
+    return jobExtras({ codes, locs, rsj, sets, sheets, settings, setups }, today());
   }, []);
   useEffect(() => {
     const t = setTimeout(async () => {

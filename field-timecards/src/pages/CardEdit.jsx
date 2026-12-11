@@ -23,7 +23,8 @@ import { JobNotesBanner } from './JobSetup.jsx';
 import { useMyCapabilities } from '../lib/capabilities.js';
 import { stageView, GROUND_CONDITIONS, needsGround } from '../lib/fieldOps.js';
 import { cardTitleDate, headerStatusLines, signoffFlags, signoffBadge, productionLink } from '../lib/timecards.js';
-import { isLocked, LOCK_MESSAGE, PAYROLL_LOCK_KEY } from '../lib/payrollLock.js';
+import { isLocked, lockBlocks, lockAwareError, LOCK_MESSAGE, PAYROLL_LOCK_KEY } from '../lib/payrollLock.js';
+import { loadJobSetup } from './setup/jobData.js';
 import { WARN_KEY, templateForJob, evaluateWarnings } from '../lib/cardWarnings.js';
 
 export async function loadRefs(job) {
@@ -36,7 +37,7 @@ export async function loadRefs(job) {
     q(db.from('hour_code').select('id,code,description').eq('active', true).order('sort')),
     q(db.from('material').select('id,code,description,unit,cost_type,default_vendor_id').eq('active', true).order('description')),
     q(db.from('vendor').select('id,vendor_no,name').eq('active', true).order('name')),
-    q(db.from('signoff_question').select('id,prompt,sort').eq('active', true).order('sort')),
+    q(db.from('signoff_question').select('id,prompt,sort,answer_type').eq('active', true).order('sort')),
     q(db.from('change_order').select('id,co_number,title,status').eq('job_number', job).order('co_number')),
   ]);
   return { employees, payClasses, equipment, costCodes, hourCodes, materials, vendors, questions, changeOrders };
@@ -114,9 +115,11 @@ export default function CardEdit() {
 
   const { card } = full;
   const mine = card.foreman_email === profile.email;
-  // Payroll lock (Preferences): the card still opens, but nothing on it can change.
+  // Payroll lock (Preferences): enforced by the database. For everyone but admins the card still
+  // opens and nothing on it can change; admins override, so the browser only shows the banner.
   const locked = isLocked(settings?.[PAYROLL_LOCK_KEY], card.work_date);
-  const editable = cardEditable(card, { isOffice, mine }) && !locked;
+  const blocked = lockBlocks(settings?.[PAYROLL_LOCK_KEY], card.work_date, { isAdmin });
+  const editable = cardEditable(card, { isOffice, mine }) && !blocked;
   const canSubmit = ['draft', 'rejected'].includes(card.status) && (isOffice || mine);
   const canApprove = isOffice && card.status === 'submitted';
   // Reject only shows where it works: submitted or approved cards, for the office.
@@ -131,7 +134,7 @@ export default function CardEdit() {
   async function act(fn, after) {
     setBusy(true); setErr('');
     try { await fn(); await (after ? after() : reload()); refreshList(); }
-    catch (e) { setErr(friendly(e)); }
+    catch (e) { setErr(lockAwareError(e, { locked, fallback: friendly })); }
     setBusy(false);
   }
 
@@ -158,11 +161,13 @@ export default function CardEdit() {
   const submitNow = () => act(() => rpc('submit_card', { p_card: card.id }), async () => { setDialog(null); await reload(); });
   // Submit: ground conditions first, then the job's Time Card Warnings template; any Warn asks first.
   async function submit() {
-    if (locked) { setErr(LOCK_MESSAGE); return; }
+    if (blocked) { setErr(LOCK_MESSAGE); return; }
     if (needsGround(card)) { setGroundFlag(true); setErr('Pick the ground conditions before submitting.'); return; }
     let found = [];
     try {
-      const template = templateForJob(settings?.[WARN_KEY], settings?.job_setup, card.job_number);
+      // The job's warning template comes from its field.job_setup row (the old setting is a fallback).
+      const setup = await loadJobSetup(card.job_number, settings?.job_setup);
+      const template = templateForJob(settings?.[WARN_KEY], setup ? { [card.job_number]: setup } : settings?.job_setup, card.job_number);
       found = evaluateWarnings(card, template, await warningContext(card, full, template));
     } catch { found = []; }
     if (found.length) { setWarnings(found); setDialog('warnings'); return; }
@@ -203,15 +208,15 @@ export default function CardEdit() {
         </div>
         <div className="tc-head-actions">
           <MenuButton label="More Actions" items={moreItems} variant="link" />
-          {canSubmit && <button className="btn primary" disabled={busy || locked} title={locked ? LOCK_MESSAGE : undefined} onClick={submit}>Submit</button>}
-          {canApprove && <ApproveButton disabled={busy || locked} onApprove={approve} onApproveNext={approveNext} />}
+          {canSubmit && <button className="btn primary" disabled={busy || blocked} title={locked ? LOCK_MESSAGE : undefined} onClick={submit}>Submit</button>}
+          {canApprove && <ApproveButton disabled={busy || blocked} onApprove={approve} onApproveNext={approveNext} />}
           <StageButtons card={card} me={me} busy={busy} onSet={(st) => setStage(st, true)} />
           {canReject && <RejectButton disabled={busy} title="Send back to the foreman with a reason" onClick={() => setDialog('reject')} />}
-          {canRevise && <ReviseButton disabled={busy || locked} onClick={() => setDialog('revise')} />}
+          {canRevise && <ReviseButton disabled={busy || blocked} onClick={() => setDialog('revise')} />}
         </div>
       </section>
 
-      {locked && <div className="banner warn tc-locked" role="status"><Icon name="ban" size={13} /> {LOCK_MESSAGE}</div>}
+      {locked && <div className="banner warn tc-locked" role="status"><Icon name="ban" size={13} /> {LOCK_MESSAGE}{!blocked && <span className="tc-lock-override"> · Admin override: you can still change this card.</span>}</div>}
       <JobNotesBanner job={card.job_number} date={card.work_date} />
       {card.status === 'rejected' && card.reject_reason && (
         <div className="banner bad">{byLine('Rejected', card.rejected_by, names)} {niceTime(card.rejected_at)}: <b>{card.reject_reason}</b></div>
@@ -331,7 +336,7 @@ export function GroundConditions({ card, editable, onSaved, setErr, flagged = fa
   const opts = GROUND_CONDITIONS.includes(v) || !v ? GROUND_CONDITIONS : [v, ...GROUND_CONDITIONS];
   async function save(next) {
     const { error } = await db.from('time_card').update({ ground_conditions: next || null }).eq('id', card.id);
-    if (error) setErr(friendly(error)); else { setErr(''); onSaved(); }
+    if (error) setErr(lockAwareError(error, { fallback: friendly })); else { setErr(''); onSaved(); }
   }
   return (
     <span className="tc-ground">

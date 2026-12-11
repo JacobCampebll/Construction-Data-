@@ -4,13 +4,14 @@ import { useLoad, ErrorNote, Modal } from '../../components/ui.jsx';
 import { AddButton } from '../../components/hj/Buttons.jsx';
 import Icon from '../../components/hj/Icon.jsx';
 import { useSettings } from '../Admin.jsx';
-import { putSetupValue, getSetupValue, LOCAL_NOTE } from '../../lib/setupStore.js';
+import { getSetupValue } from '../../lib/setupStore.js';
 
 /*
  * Non-Work Hour Codes (G1/G2): HeavyJob's "The hour code affects:" matrix.
  * Flags live in hour_code.affects_* (and applies_to_equipment). FB-HC: when a row lacks those
  * keys the database does not have them yet, so the defaults show read-only and Paid keeps working.
- * FB-HCEQ: Equipment Cost is kept in setting equipment_hour_code_cost.
+ * Equipment Cost is hour_code.equipment_cost; the old setting equipment_hour_code_cost
+ * ({ [code]: cost }) is read only when the column is empty.
  */
 export const AFFECTS = [
   ['affects_labor_cost', 'Labor Cost', false],
@@ -30,7 +31,11 @@ export const FLAGS_MISSING_NOTE = 'Flags are not stored in this database yet';
 export const hasFlags = (rows) => rows.length > 0 && rows.every((r) => 'affects_total_hours' in r);
 export const flagOf = (row, [k, , def]) => (k in row && row[k] != null ? Boolean(row[k]) : def);
 export const equipmentCodes = (rows) => (rows.some((r) => 'applies_to_equipment' in r) ? rows.filter((r) => r.applies_to_equipment === true) : rows);
-export const equipmentCost = (map, code) => (map && typeof map === 'object' && EQUIP_COSTS.includes(map[code]) ? map[code] : 'Total Rate');
+// The column first (row.equipment_cost), then the old setting map, then Total Rate.
+export const equipmentCost = (map, code, row) => {
+  if (row && EQUIP_COSTS.includes(row.equipment_cost)) return row.equipment_cost;
+  return map && typeof map === 'object' && EQUIP_COSTS.includes(map[code]) ? map[code] : 'Total Rate';
+};
 
 const TABS = [['employees', 'Employees', 'user'], ['equipment', 'Equipment', 'equipment']];
 
@@ -74,7 +79,7 @@ export function HourCodes() {
                 <tr key={r.id ?? r.code} className={r.active === false ? 'muted' : ''}>
                   <td>{r.code}</td>
                   <td>{r.description}</td>
-                  {eq && <td>{equipmentCost(costMap, r.code)}</td>}
+                  {eq && <td>{equipmentCost(costMap, r.code, r)}</td>}
                   {cols.map((c) => <td key={c[0]} className="hc-flag">{flagOf(r, c) ? <span aria-label={`${c[1]}: yes`}>✓</span> : ''}</td>)}
                   <td className="hc-edit"><button type="button" className="hj-link-btn" aria-label={`Edit ${r.code}`} onClick={() => setEdit({ row: r, eq })}><Icon name="pencil" size={12} />Edit</button></td>
                 </tr>
@@ -104,7 +109,7 @@ function HourCodeModal({ row, eq, flags, costMap, st, onClose, onSaved }) {
     paid: Boolean(row.paid), sort: row.sort ?? '', active: row.active ?? true,
     ...Object.fromEntries(cols.map((c) => [c[0], flagOf(row, c)])),
   }));
-  const [cost, setCost] = useState(equipmentCost(costMap, row.code));
+  const [cost, setCost] = useState(equipmentCost(costMap, row.code, row));
   const [err, setErr] = useState('');
   const set = (k, x) => setV((d) => ({ ...d, [k]: x }));
   async function save() {
@@ -116,15 +121,9 @@ function HourCodeModal({ row, eq, flags, costMap, st, onClose, onSaved }) {
     const out = { code, description, paid: Boolean(v.paid), sort: v.sort === '' || v.sort == null ? null : Number(v.sort), active: Boolean(v.active) };
     if (flags) for (const [k] of cols) out[k] = Boolean(v[k]);
     if (isNew && eq && flags) out.applies_to_equipment = true;
+    if (eq) out.equipment_cost = cost;
     const res = isNew ? await db.from('hour_code').insert({ ...out, source: 'manual' }) : await db.from('hour_code').update(out).eq('id', row.id);
     if (res.error) { setErr(friendly(res.error)); return; }
-    if (eq && (cost !== equipmentCost(costMap, row.code) || (row.code && row.code !== code))) {
-      const next = { ...(costMap && typeof costMap === 'object' ? costMap : {}) };
-      if (row.code && row.code !== code) delete next[row.code];
-      next[code] = cost;
-      const r = await putSetupValue(st.putMany, EQUIP_COST_KEY, next);
-      if (r.local) alert(LOCAL_NOTE);
-    }
     onSaved();
   }
   return (

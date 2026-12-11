@@ -6,7 +6,7 @@ import { today as todayFn } from '../../lib/dates.js';
 import { callFn } from '../../lib/files.js';
 import { MEETING_TYPES, empName } from '../../lib/safety.js';
 import { meetingAttendance, MEETING_DOC_CATEGORY, meetingDocNote, docMeetingId } from '../../lib/safetyData.js';
-import { formatAgenda, agendaTopic, meetingAgenda, newAttendees, longDate } from '../../lib/fieldSafety.js';
+import { meetingRow, meetingAgenda, attendeeSignatures, legacySignatureUpdates, sendStatus, newAttendees, longDate } from '../../lib/fieldSafety.js';
 import * as queue from '../../lib/fieldQueue.js';
 import { ErrorNote } from '../../components/ui.jsx';
 import Icon from '../../components/hj/Icon.jsx';
@@ -28,7 +28,10 @@ const dateChip = (d, today) => `${d === today ? 'Today, ' : ''}${longDate(d)}`;
 /*
  * Meeting Details (HeavyJob): date and job chips, then Agenda & Attendees (subjects with a
  * covered check, + Add Subject, Hold Meeting, + Add Attendees) and Notes, Photos & Attachments.
- * A new meeting is written on its first save. The agenda lives in topic + notes (FB-AGENDA).
+ * A new meeting is written on its first save (status open). The subjects are saved in the agenda
+ * column (the first one also in topic), signatures on the attendee rows (signature_path), and
+ * Review and Send sets status completed once someone attended. Older meetings that packed the
+ * agenda and signatures into notes are still read, and their signatures move to the rows.
  */
 export default function FieldMeetingDetail() {
   const f = useField();
@@ -47,7 +50,8 @@ export default function FieldMeetingDetail() {
     return (sp.get('subjects') || '').split('|').filter(Boolean).map((s) => ({ covered: false, type, subject: s }));
   });
   const [text, setText] = useState('');
-  const [sigs, setSigs] = useState({});
+  // Signature paths found in old packed notes (FB-SIG), by attendee id; moved to the rows on load.
+  const [legacySigs, setLegacySigs] = useState({});
   const [att, setAtt] = useState([]);
   const [tab, setTab] = useState('agenda');
   const [sheet, setSheet] = useState(null);
@@ -65,7 +69,7 @@ export default function FieldMeetingDetail() {
       if (!live) return;
       if (error || !data) { setMeeting(false); return; }
       const a = meetingAgenda(data);
-      setMeeting(data); setDate(data.meeting_date); setJob(data.job_number || null); setItems(a.items); setText(a.text); setSigs(a.sigs);
+      setMeeting(data); setDate(data.meeting_date); setJob(data.job_number || null); setItems(a.items); setText(a.text); setLegacySigs(a.sigs || {});
     })();
     return () => { live = false; };
   }, [param]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -78,21 +82,27 @@ export default function FieldMeetingDetail() {
     const rows = await soft(db.from('safety_meeting_attendee').select('*').eq('meeting_id', id).order('name'));
     if (n === loads.current) setAtt(rows);
   }
+  // Old meetings: copy signature paths from the notes onto the attendee rows (once).
+  useEffect(() => {
+    const ups = legacySignatureUpdates(att, legacySigs);
+    if (!ups.length || !canEditNow()) return;
+    setAtt((l) => l.map((x) => ({ ...x, signature_path: x.signature_path || legacySigs[x.id] || null })));
+    for (const u of ups) db.from('safety_meeting_attendee').update({ signature_path: u.signature_path }).eq('id', u.id).then(() => {}, () => {});
+  }, [att, legacySigs]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { loadAtt(); }, [mid, f.refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (meeting === null) return <div className="fa-page"><FieldPageHeader back={{ label: 'Back', to: '/field/meetings' }} title="Meeting Details" /><p className="fa-muted fa-pad">Loading…</p></div>;
   if (meeting === false) return <div className="fa-page"><FieldPageHeader back={{ label: 'Back', to: '/field/meetings' }} title="Meeting Details" /><p className="fa-muted fa-pad">This meeting was not found.</p></div>;
 
   const canEdit = !mid || isOffice || sameEmail(meeting.created_by, profile?.email);
-  const rowOf = (next = {}) => {
-    const its = next.items ?? items;
-    return {
-      meeting_date: next.date ?? date,
-      job_number: (next.job !== undefined ? next.job : job) || null,
-      topic: agendaTopic(its) || 'Safety meeting',
-      notes: formatAgenda(next.text ?? text, its, next.sigs ?? sigs) || null,
-    };
-  };
+  function canEditNow() { return Boolean(meeting) && (!mid || isOffice || sameEmail(meeting.created_by, profile?.email)); }
+  // topic = the first subject, agenda = every subject, notes = the free text only.
+  const rowOf = (next = {}) => meetingRow({
+    date: next.date ?? date,
+    job: next.job !== undefined ? next.job : job,
+    items: next.items ?? items,
+    text: next.text ?? text,
+  });
 
   // Write the meeting: insert the first time (the existing insert), update after that.
   async function persist(next = {}) {
@@ -102,9 +112,9 @@ export default function FieldMeetingDetail() {
       if (mid) { must(await db.from('safety_meeting').update(row).eq('id', mid)); return mid; }
       if (!creating.current) {
         creating.current = (async () => {
-          const data = must(await db.from('safety_meeting').insert(row).select('id').single());
+          const data = must(await db.from('safety_meeting').insert({ ...row, status: 'open' }).select('id').single());
           made.current = data.id;
-          setMid(data.id); setMeeting({ ...row, id: data.id, created_by: profile?.email });
+          setMid(data.id); setMeeting({ ...row, status: 'open', id: data.id, created_by: profile?.email });
           nav(`/field/meetings/${data.id}`, { replace: true });
           return data.id;
         })();
@@ -129,6 +139,11 @@ export default function FieldMeetingDetail() {
   const changeItems = (next) => { setItems(next); persist({ items: next }); };
   const changeDate = (d) => { setDate(d); if (mid) persist({ date: d }); };
   const changeJob = (j) => { const n = j?.job_number || null; setJob(n); if (mid) persist({ job: n }); };
+
+  async function cancelMeeting() {
+    if (!mid || !window.confirm('Cancel this meeting?')) return;
+    if (await setStatus(mid, 'cancelled')) { f.notify('Meeting cancelled'); nav('/field/meetings'); }
+  }
 
   async function addPeople(people) {
     const add = newAttendees(att, people);
@@ -169,27 +184,39 @@ export default function FieldMeetingDetail() {
   async function saveSig(a, blob) {
     try {
       const path = await uploadFieldFile(`meetings/${mid}`, new File([blob], `${a.id}.png`, { type: 'image/png' }));
-      const next = { ...sigs, [a.id]: path };
-      setSigs(next);
-      await persist({ sigs: next });
+      setAtt((l) => l.map((x) => (x.id === a.id ? { ...x, signature_path: path } : x)));
+      must(await db.from('safety_meeting_attendee').update({ signature_path: path }).eq('id', a.id));
     } catch { f.notify('The signature could not be stored. Attendance is kept.'); }
     if (!a.signed_at) setAttended(a, true);
+  }
+  // Status transitions: completed when someone attended (else it stays open); cancelled from the menu.
+  async function setStatus(id, status) {
+    try { must(await db.from('safety_meeting').update({ status }).eq('id', id)); setMeeting((m) => ({ ...m, status })); return true; } catch (e) {
+      if (queue.isNetworkError(e)) { queue.enqueue({ kind: 'meeting', job: job || '', date, payload: { id, row: { status } } }); return true; }
+      setErr(friendly(e)); return false;
+    }
   }
   async function send() {
     setBusy(true);
     const id = await persist();
+    const ok = id ? await setStatus(id, sendStatus(att)) : false;
     setBusy(false);
-    if (!id) return;
+    if (!id || !ok) return;
     f.notify('Meeting sent');
     nav('/field/meetings');
   }
 
   const a = meetingAttendance(att);
+  const sigOf = attendeeSignatures(att, legacySigs);
   const crewLabel = (x) => (x.employee_id ? 'Employee' : 'Visitor');
   return (
     <div className="fa-page fa-meeting">
       <FieldPageHeader back={{ label: 'Back', to: '/field/meetings' }} title="Meeting Details"
-        actions={[canEdit && { key: 'review', label: 'Review and Send', icon: 'plane', onClick: () => setSheet('review') }]} />
+        actions={[
+          canEdit && mid && meeting.status !== 'cancelled' && { key: 'cancel', label: 'Cancel Meeting', icon: 'x', onClick: cancelMeeting },
+          canEdit && { key: 'review', label: 'Review and Send', icon: 'plane', onClick: () => setSheet('review') },
+        ]} />
+      {meeting.status === 'cancelled' && <p className="fa-note" role="status">This meeting was cancelled.</p>}
       <div className="fa-body">
         <div className="fa-chip-row">
           <button type="button" className="fa-chip-btn" disabled={!canEdit} onClick={() => setSheet('date')} aria-label={`Meeting Date: ${dateChip(date, today)}`}>
@@ -242,7 +269,7 @@ export default function FieldMeetingDetail() {
                 <ul className="fa-list" aria-label="Attendees">
                   {att.map((x) => (
                     <li key={x.id} className="fa-row">
-                      <span className="fa-row-label"><b>{x.name}</b><span className="fa-muted">{crewLabel(x)}</span></span>
+                      <span className="fa-row-label"><b>{x.name}</b><span className="fa-muted">{crewLabel(x)}{sigOf[x.id] ? ' · Signed' : ''}</span></span>
                       {x.signed_at ? <span className="fa-ok"><Icon name="check" size={16} /> Attended</span>
                         : canEdit ? <button type="button" className="fa-link" onClick={() => setAttended(x, true)}>Mark attended</button> : <span className="fa-muted">Not signed</span>}
                       {canEdit && <button type="button" className="fa-icon-btn" aria-label={`Remove ${x.name}`} onClick={() => removeAtt(x)}><Icon name="trash" size={18} /></button>}
@@ -302,7 +329,8 @@ function CrewPicker({ job, date, onDone, onClose }) {
 
 /*
  * Hold Meeting: the sign-in roll, full screen. A big Attended toggle per person and an optional
- * finger signature (kept in the field photo bucket when storage allows, FB-SIG).
+ * finger signature (kept in the field photo bucket when storage allows; the path is saved on the
+ * attendee row, safety_meeting_attendee.signature_path).
  */
 function HoldMeeting({ att, onAttend, onSign, canSign, onClose }) {
   const [signing, setSigning] = useState(null);

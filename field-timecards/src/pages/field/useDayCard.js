@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { db, friendly } from '../../lib/supabase.js';
 import { useSession } from '../../lib/session.jsx';
 import { loadCard } from '../../lib/cards.js';
-import { PAYROLL_LOCK_KEY, isLocked } from '../../lib/payrollLock.js';
+import { PAYROLL_LOCK_KEY, isLocked, lockBlocks } from '../../lib/payrollLock.js';
 import { createCardRow } from '../timecards/useCreateCard.js';
 import { loadRefs, cardEditable } from '../CardEdit.jsx';
 import { useField } from '../../components/field/context.js';
@@ -13,7 +13,7 @@ import { useField } from '../../components/field/context.js';
  * withFull: also load the whole card and its pick lists (grid, materials).
  */
 export function useDayCard({ withFull = false, foreman = null, shift: wantShift = null } = {}) {
-  const { profile, isOffice, settings } = useSession();
+  const { profile, isOffice, isAdmin, settings } = useSession();
   const f = useField();
   const owner = foreman || { email: profile?.email, name: profile?.display_name };
   const [cards, setCards] = useState(null);
@@ -44,18 +44,20 @@ export function useDayCard({ withFull = false, foreman = null, shift: wantShift 
 
   const card = (cards || []).find((c) => c.shift === shift) || (cards || [])[0] || null;
   const mine = card && card.foreman_email === profile?.email;
+  // locked: visual hint. blocked: the lock stops this user (never an admin; the database lets admins override).
   const locked = card ? isLocked(settings?.[PAYROLL_LOCK_KEY], card.work_date) : false;
-  const editable = Boolean(card) && cardEditable(card, { isOffice, mine }) && !locked;
+  const blocked = card ? lockBlocks(settings?.[PAYROLL_LOCK_KEY], card.work_date, { isAdmin }) : false;
+  const editable = Boolean(card) && cardEditable(card, { isOffice, mine }) && !blocked;
 
   // Start the day's card (Start from Scratch's insert). Returns the new id.
   const create = useCallback(async (s = 1) => {
     const id = await createCardRow({
-      job: f.job, date: f.date, owner, linkSelf: owner.email === profile?.email, profile, lock: settings?.[PAYROLL_LOCK_KEY], shift: s,
+      job: f.job, date: f.date, owner, linkSelf: owner.email === profile?.email, profile, lock: settings?.[PAYROLL_LOCK_KEY], shift: s, isAdmin,
     });
     setShift(s);
     await reload();
     return id;
   }, [f.job, f.date, owner.email, profile, settings, reload]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { cards, card, full, refs, err, setErr, reload, create, editable, locked, shift: card?.shift || shift || 1, setShift, owner, job: f.job, date: f.date };
+  return { cards, card, full, refs, err, setErr, reload, create, editable, locked, blocked, shift: card?.shift || shift || 1, setShift, owner, job: f.job, date: f.date };
 }

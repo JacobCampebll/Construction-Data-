@@ -231,13 +231,15 @@ describe('Job detail (B2–B7)', () => {
     const row = arg(callsTo('rate_set_job', 'upsert')[0], 'upsert');
     expect(row).toMatchObject({ job_number: '100100', rate_set_id: 'rs1' });
     expect(row.effective_from).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    await waitFor(() => expect(callsTo('setting', 'upsert').length).toBe(1));
-    const saved = arg(callsTo('setting', 'upsert')[0], 'upsert');
-    expect(saved).toEqual([{ key: 'job_setup', value: { 100100: expect.objectContaining({ premium_factor: 1.15 }) } }]);
+    // Database Pass: one field.job_setup row per job (not the shared setting).
+    await waitFor(() => expect(callsTo('job_setup', 'upsert').length).toBe(1));
+    const saved = arg(callsTo('job_setup', 'upsert')[0], 'upsert');
+    expect(saved).toEqual([expect.objectContaining({ job_number: '100100', premium_factor: 1.15, updated_by: 'a@x.com' })]);
+    expect(callsTo('setting', 'upsert')).toHaveLength(0);
   });
 
-  it('Main: a refused settings write is kept on this computer', async () => {
-    data.setting = (ops) => (ops.some(([o]) => o === 'upsert') ? new Error('permission denied') : [{ key: 'pay_week_start', value: 1 }]);
+  it('Main: a refused job_setup write is kept on this computer', async () => {
+    data.job_setup = (ops) => (ops.some(([o]) => o === 'upsert') ? new Error('new row violates row-level security policy for table "job_setup"') : []);
     open('/setup/jobs/100100');
     fireEvent.change(await screen.findByRole('textbox', { name: 'HeavyBid Estimate Code' }), { target: { value: 'EST-9' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));

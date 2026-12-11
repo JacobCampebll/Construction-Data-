@@ -13,14 +13,14 @@ import DetailHeader from '../../components/hj/DetailHeader.jsx';
 import { useCrumbTail } from '../../components/hj/Breadcrumb.jsx';
 import { mapsLink, validateLocation, locationRow } from '../../lib/safety.js';
 import { activeJobNumbers, costByCode, costExpectations } from '../../lib/reportCalc.js';
-import { getSetupValue, putSetupValue, LOCAL_NOTE } from '../../lib/setupStore.js';
+import { getSetupValue, LOCAL_NOTE } from '../../lib/setupStore.js';
 import { TABLES, EditRow, ImportCsv, loadRefMaps, useSettings } from '../Admin.jsx';
 import { NotesTab, LocationsTab, CrewTab } from '../JobSetup.jsx';
 import {
   tagGroup, TagGroups, AddTagGroupModal, TagGroupModal, tagsCsv, TAG_CSV_COLS,
 } from '../admin/Tags.jsx';
 import {
-  GLOBAL_RATES, JOB_SETUP_KEY, jobSetupOf, currentRateSetId, addressLine, soft,
+  GLOBAL_RATES, JOB_SETUP_KEY, JOB_SETUP_TABLE, jobSetupOf, rowToSetup, saveJobSetups, currentRateSetId, addressLine, soft,
 } from './jobData.js';
 
 // Job detail tabs (HeavyJob 19, 20, 25, 26), then the Allen job setup tabs.
@@ -75,8 +75,9 @@ function LocationModal({ job, jobName, loc, onClose, onSaved }) {
 }
 
 // ---------------------------------------------------------------------------
-// Main tab (B3): rate sets, T&M sheets, general, job tags, notes. Labor → rate_set_job;
-// the rest → setting job_setup (FB-JOBSET), or this browser when that write is refused.
+// Main tab (B3): rate sets, T&M sheets, general, address, job tags, notes. Labor → rate_set_job;
+// the rest → the job's field.job_setup row (office writes, members read), or this browser when
+// that write is refused. A job with no row yet shows the old job_setup setting's values.
 // ---------------------------------------------------------------------------
 function Section({ icon, title, children }) {
   return (
@@ -89,16 +90,18 @@ function Section({ icon, title, children }) {
 
 export function MainTab({ job }) {
   const st = useSettings();
+  const { profile } = useSession() || {};
   const day = today();
   const lists = useLoad(async () => {
-    const [sets, sheets, rsj, tags, jobTags] = await Promise.all([
+    const [sets, sheets, rsj, tags, jobTags, setupRow] = await Promise.all([
       soft(db.from('rate_set').select('id,name,active').order('name')),
       soft(db.from('tm_rate_sheet').select('id,name').order('name')),
       soft(db.from('rate_set_job').select('job_number,rate_set_id,effective_from').eq('job_number', job)),
       soft(db.from('tag').select('id,name,applies_to,active').in('applies_to', ['job', 'any']).order('name')),
       soft(db.from('job_tag').select('tag_id,job_number').eq('job_number', job)),
+      soft(db.from(JOB_SETUP_TABLE).select('*').eq('job_number', job).maybeSingle()),
     ]);
-    return { sets: sets || [], sheets: sheets || [], rsj: rsj || [], tags: (tags || []).filter((t) => t.active !== false), jobTags: (jobTags || []).filter((r) => !r.job_number || r.job_number === job).map((r) => r.tag_id) };
+    return { setupRow: setupRow && setupRow.job_number === job ? setupRow : null, sets: sets || [], sheets: sheets || [], rsj: rsj || [], tags: (tags || []).filter((t) => t.active !== false), jobTags: (jobTags || []).filter((r) => !r.job_number || r.job_number === job).map((r) => r.tag_id) };
   }, [job]);
   const [draft, setDraft] = useState(null);
   const [labor, setLabor] = useState(null);
@@ -109,7 +112,8 @@ export function MainTab({ job }) {
   if (lists.loading || (!st.s && !st.error)) return <Spinner />;
   const L = lists.data || { sets: [], sheets: [], rsj: [], tags: [], jobTags: [] };
   const allSetup = getSetupValue(st.s, JOB_SETUP_KEY, {});
-  const saved = { ...jobSetupOf(allSetup, job), ...(getLocalJob(job) || {}) };
+  const fromDb = lists.data?.setupRow ? rowToSetup(lists.data.setupRow) : jobSetupOf(allSetup, job);
+  const saved = { ...fromDb, ...(getLocalJob(job) || {}) };
   const v = draft || saved;
   const curLabor = currentRateSetId(L.rsj, job, day) || '';
   const laborVal = labor ?? curLabor;
@@ -139,9 +143,15 @@ export function MainTab({ job }) {
       if (draft) {
         const pf = Number(v.premium_factor);
         const entry = { ...v, premium_factor: Number.isFinite(pf) && pf > 0 ? pf : 1 };
-        const next = { ...(allSetup && typeof allSetup === 'object' ? allSetup : {}), [job]: entry };
-        const r = await putSetupValue(st.putMany, JOB_SETUP_KEY, next, { localKey: `job.${job}`, localValue: entry });
-        if (r.local) { st.setErr(''); setMsg(LOCAL_NOTE); } else setMsg('Saved.');
+        try {
+          await saveJobSetups([job], entry, { current: { [job]: fromDb }, email: profile?.email });
+          dropLocalJob(job);
+          setMsg('Saved.');
+        } catch {
+          // Refused (not office) or offline: keep it in this browser until it can be saved.
+          setLocalJob(job, entry);
+          setMsg(LOCAL_NOTE);
+        }
         setDraft(null);
       } else setMsg('Saved.');
       lists.reload();
@@ -186,6 +196,13 @@ export function MainTab({ job }) {
           <input aria-label="HeavyBid Estimate Code" value={v.heavybid_code || ''} onChange={(e) => set('heavybid_code', e.target.value)} />
         </label>
       </Section>
+      <Section icon="⌂" title="Address">
+        {[['address1', 'Address 1'], ['address2', 'Address 2'], ['city', 'City'], ['state', 'State'], ['zip', 'Zip']].map(([k, l]) => (
+          <label key={k}>{l}
+            <input aria-label={l} value={v[k] || ''} maxLength={k === 'state' ? 20 : k === 'zip' ? 10 : undefined} onChange={(e) => set(k, e.target.value)} />
+          </label>
+        ))}
+      </Section>
       <section className="hj-detail-section">
         <h3>Job Tags</h3>
         <div className="hj-chip-box" role="group" aria-label="Job tags">
@@ -209,8 +226,15 @@ export function MainTab({ job }) {
   );
 }
 
+// Offline / refused fallback for one job's setup (taccon.setup.job.<job>).
 function getLocalJob(job) {
   try { const raw = localStorage.getItem(`taccon.setup.job.${job}`); return raw ? JSON.parse(raw) : null; } catch { return null; }
+}
+function setLocalJob(job, entry) {
+  try { localStorage.setItem(`taccon.setup.job.${job}`, JSON.stringify(entry)); } catch { /* private mode */ }
+}
+function dropLocalJob(job) {
+  try { localStorage.removeItem(`taccon.setup.job.${job}`); } catch { /* private mode */ }
 }
 
 // ---------------------------------------------------------------------------

@@ -3,7 +3,7 @@ import { Modal } from '../../../components/ui.jsx';
 import Icon from '../../../components/hj/Icon.jsx';
 import { presetRange } from '../../../components/hj/FilterPanel.jsx';
 import { today as todayFn } from '../../../lib/dates.js';
-import { loadTemplates, saveTemplate, deleteTemplate, renameTemplate } from '../../../lib/templates.js';
+import { loadTemplates, saveTemplate, deleteTemplate, renameTemplate, syncTemplates } from '../../../lib/templates.js';
 
 /*
  * Report template select plus its options menu (Save, Save as…, Rename, Delete).
@@ -19,6 +19,12 @@ export default function TemplateMenu({ report, builtIn, current, onPick, menuLab
   const [ask, setAsk] = useState(null);
   const ref = useRef();
   const isBuiltIn = name === builtIn;
+  // Saved templates live in report_template (follow the user across devices).
+  useEffect(() => {
+    let live = true;
+    syncTemplates(report).then((r) => { if (live) setAll(r.all); }, () => {});
+    return () => { live = false; };
+  }, [report]);
   useEffect(() => {
     if (!open) return undefined;
     const close = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };

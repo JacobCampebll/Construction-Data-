@@ -1,6 +1,7 @@
 // Field App (iPad) safety helpers: meetings, forms, inspections, near misses and incidents.
-// Pure functions so every rule can be tested on its own. No schema of its own: everything is
-// stored in existing columns (see the FB-* notes on each helper).
+// Pure functions so every rule can be tested on its own. Meetings use safety_meeting.status,
+// safety_meeting.agenda and safety_meeting_attendee.signature_path; older meetings packed the
+// same data into notes (FB-AGENDA / FB-SIG) and are still read.
 import { parse, addDays } from './dates.js';
 import { parseTopic, joinTopic, INCIDENT_TYPES, label as labelOf } from './safety.js';
 import { occurrences, scheduledDone } from './safetySchedule.js';
@@ -36,12 +37,17 @@ export function mmddyy(ts) {
 }
 
 // ---------------------------------------------------------------------------
-// Meeting agenda (FB-AGENDA): the first subject is the meeting's topic (so the desktop pages
-// keep working); every subject with its covered flag is a block at the end of the notes:
+// Meeting agenda: safety_meeting.agenda (jsonb) is the list of subjects,
+//   [{ type, subject, covered }]
+// and the topic column keeps the first subject (so the desktop pages keep working). The notes
+// column holds only the free notes text.
+// Older meetings (FB-AGENDA / FB-SIG) packed the agenda and the signature paths into notes:
 //   Agenda:
 //   [x] Allen Co Safety — Caught between
 //   [ ] Toolbox Talk — Ladders
-// Attendee signature paths (FB-SIG) follow as "Sig: <attendee id> <path>" lines.
+//   Sig: <attendee id> <path>
+// parseAgenda / formatAgenda still read and write that block for backward compatibility; new
+// saves never write it.
 // ---------------------------------------------------------------------------
 export const AGENDA_HEAD = 'Agenda:';
 const ITEM_RE = /^\[( |x|X)\]\s*(.*)$/;
@@ -63,6 +69,7 @@ export function parseAgenda(notes) {
   return { text: lines.slice(0, at).join('\n').trim(), items, sigs };
 }
 
+// The old packed notes (kept for reading tools and tests; the app no longer writes it).
 export function formatAgenda(text, items = [], sigs = {}) {
   const head = String(text || '').trim();
   const list = (items || []).filter((i) => String(i.subject || i.type || '').trim());
@@ -75,9 +82,33 @@ export function formatAgenda(text, items = [], sigs = {}) {
 // The meeting's topic column: the first subject.
 export const agendaTopic = (items = []) => (items[0] ? joinTopic(items[0].type, items[0].subject) : '');
 
-// The agenda of a saved meeting: the notes block, else the topic as the one subject.
+// Subjects -> the safety_meeting.agenda value (blank subjects dropped).
+export function agendaJson(items = []) {
+  return (items || [])
+    .filter((i) => String(i?.subject || i?.type || '').trim())
+    .map((i) => ({ type: String(i.type || ''), subject: String(i.subject || ''), covered: Boolean(i.covered) }));
+}
+
+// safety_meeting.agenda -> subjects (null when the column is empty or not a list).
+export function agendaFromJson(v) {
+  if (!Array.isArray(v)) return null;
+  return v.filter((i) => i && typeof i === 'object').map((i) => {
+    const p = i.subject == null && i.topic ? parseTopic(i.topic) : { type: i.type || '', subject: i.subject || '' };
+    return { covered: Boolean(i.covered), type: p.type || '', subject: p.subject || '' };
+  });
+}
+
+/*
+ * The agenda of a saved meeting: { text, items, sigs }.
+ *   items: the agenda column; else the old notes block; else the topic as the one subject.
+ *   text:  the free notes (an old packed block is left out).
+ *   sigs:  signature paths found in old notes (FB-SIG), by attendee id; new ones live on the
+ *          attendee row (see attendeeSignatures).
+ */
 export function meetingAgenda(meeting) {
   const a = parseAgenda(meeting?.notes);
+  const fromCol = agendaFromJson(meeting?.agenda);
+  if (fromCol) a.items = fromCol;
   if (!a.items.length && meeting?.topic) {
     const p = parseTopic(meeting.topic);
     a.items = [{ covered: false, type: p.type, subject: p.subject }];
@@ -85,26 +116,70 @@ export function meetingAgenda(meeting) {
   return a;
 }
 
+// The row fields a meeting save writes: date, job, topic (first subject), agenda and free notes.
+export function meetingRow({ date, job, items = [], text = '' } = {}) {
+  return {
+    meeting_date: date,
+    job_number: job || null,
+    topic: agendaTopic(items) || 'Safety meeting',
+    agenda: agendaJson(items),
+    notes: String(text || '').trim() || null,
+  };
+}
+
+// Signature path per attendee id: safety_meeting_attendee.signature_path, else an old notes line.
+export function attendeeSignatures(attendees = [], legacy = {}) {
+  const out = {};
+  for (const [id, p] of Object.entries(legacy || {})) if (p) out[id] = p;
+  for (const a of attendees || []) if (a?.id && a.signature_path) out[a.id] = a.signature_path;
+  return out;
+}
+
+// Attendees whose signature is only in old notes: [{ id, signature_path }] to write to the rows.
+export function legacySignatureUpdates(attendees = [], legacy = {}) {
+  return (attendees || [])
+    .filter((a) => a?.id && !a.signature_path && legacy?.[a.id])
+    .map((a) => ({ id: a.id, signature_path: legacy[a.id] }));
+}
+
 /*
- * Meetings Open / Scheduled / Completed (FB-MEETSTATE), with no status column:
- *   overdue    scheduled meeting events in the last 14 days with no meeting held ({ ev, on, days })
- *   inProgress meetings with no one signed in yet
- *   scheduled  scheduled meeting events today through the next 7 days, not yet held
- *   completed  meetings with at least one signature, newest first
- * events: the saved schedule (setting safety_schedule_events); held: every meeting in the window.
- * job: the job being worked on: events for other jobs are left out.
+ * Meeting state: safety_meeting.status when it is set ('open' | 'scheduled' | 'completed' |
+ * 'cancelled'). An 'open' or empty status reads as completed once someone has signed in
+ * (FB-MEETSTATE, which also covers meetings saved before the column).
+ */
+export const MEETING_STATUSES = ['open', 'scheduled', 'completed', 'cancelled'];
+export function meetingState(meeting, signed = false) {
+  const st = MEETING_STATUSES.includes(meeting?.status) ? meeting.status : null;
+  if (st && st !== 'open') return st;
+  return signed ? 'completed' : 'open';
+}
+// The status a send writes: completed once someone attended, else it stays open.
+export const sendStatus = (attendees = []) => ((attendees || []).some((a) => a?.signed_at) ? 'completed' : 'open');
+
+/*
+ * Meetings Open / Scheduled / Completed:
+ *   overdue           scheduled meeting events in the last 14 days with no meeting held ({ ev, on, days })
+ *   inProgress        meetings whose state is open (status open / empty with no one signed in)
+ *   scheduled         scheduled meeting events today through the next 7 days, not yet held
+ *   scheduledMeetings meetings saved with status scheduled
+ *   completed         completed meetings (status, or at least one signature), newest first
+ * Cancelled meetings are left out. events: the saved schedule (setting safety_schedule_events);
+ * held: every meeting in the window. job: the job being worked on: events for other jobs are left out.
  */
 export function meetingBuckets({ meetings = [], attendees = [], events = [], held = meetings, today, job = '' } = {}) {
   const signed = new Set(attendees.filter((a) => a.signed_at).map((a) => a.meeting_id));
   const forJob = (ev) => ev.event === 'meeting_company' || !ev.schedule_for || ev.schedule_for !== 'jobs' || !job || (ev.targets || []).includes(job);
+  const liveHeld = (held || []).filter((m) => m?.status !== 'cancelled');
   const occ = occurrences(schedOf(events).filter((e) => e.event !== 'inspection' && forJob(e)), addDays(today, -14), addDays(today, 7))
-    .filter((o) => !scheduledDone(o, o.on, held, parseTopic));
+    .filter((o) => !scheduledDone(o, o.on, liveHeld, parseTopic));
   const byDate = (a, b) => String(b.meeting_date).localeCompare(String(a.meeting_date)) || String(b.created_at || '').localeCompare(String(a.created_at || ''));
+  const state = (m) => meetingState(m, signed.has(m.id));
   return {
     overdue: occ.filter((o) => o.on < today).map((o) => ({ ...o, days: daysAgo(o.on, today) })).sort((a, b) => a.on.localeCompare(b.on)),
-    inProgress: meetings.filter((m) => !signed.has(m.id)).sort(byDate),
+    inProgress: meetings.filter((m) => state(m) === 'open').sort(byDate),
     scheduled: occ.filter((o) => o.on >= today).sort((a, b) => a.on.localeCompare(b.on)),
-    completed: meetings.filter((m) => signed.has(m.id)).sort(byDate),
+    scheduledMeetings: meetings.filter((m) => state(m) === 'scheduled').sort((a, b) => String(a.meeting_date).localeCompare(String(b.meeting_date))),
+    completed: meetings.filter((m) => state(m) === 'completed').sort(byDate),
   };
 }
 

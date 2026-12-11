@@ -1,12 +1,17 @@
 // Rate set pages (Setup › Employees / Equipment › Rates, D2–D7, E2–E5). Pure helpers, no database.
 import Papa from 'papaparse';
-import { jobSetupOf, JOB_SETUP_KEY } from './jobData.js';
+import { jobSetupOf, jobSetupMap, JOB_SETUP_KEY } from './jobData.js';
 
 export const GLOBAL_LABOR = 'GLOBAL';
 export const GLOBAL_EQUIP = 'EQUIP';
 export const BASE_DATE = '2000-01-01';
-export const SHIFT_NOTE = 'Same as Shift 1 (shift rates are not stored yet)';
-export const SHIFT4_TIP = 'Shift 4 rates need a database change; they are not stored yet.';
+// rate_set_rate.shift (1-4, default 1): a blank rate on Shift 2-4 uses the Shift 1 rate.
+export const SHIFTS = [1, 2, 3, 4];
+export const SHIFT_BLANK_NOTE = 'Blank rates use the Shift 1 rate.';
+export const GLOBAL_SHIFT_NOTE = 'The global rates are one rate for every shift. Use a named rate set for shift rates.';
+export const shiftOf = (r) => Number(r?.shift) || 1;
+export const shiftKey = (id, shift = 1) => `${id}|${Number(shift) || 1}`;
+export const splitShiftKey = (k) => { const [id, s] = String(k).split('|'); return [id, Number(s) || 1]; };
 
 const day = (v) => (v ? String(v).slice(0, 10) : BASE_DATE);
 export const usDate = (d) => {
@@ -49,9 +54,13 @@ export function laborJobCounts(jobs = [], rsj = []) {
   return { global, of: (id) => per[id]?.size || 0, jobsOf: (id) => [...(per[id] || [])].sort() };
 }
 
-// Jobs per equipment set: job_setup[job].equipment_rate_set (FB-JOBSET), by set id or name.
-export function equipmentJobCounts(jobs = [], settings = {}, sets = []) {
-  const all = settings?.[JOB_SETUP_KEY] || {};
+// setups: { [job]: setup } from the job_setup table (loadJobSetups). Old callers that pass the
+// settings object (with the job_setup blob) still work.
+const asSetups = (x) => (x && typeof x === 'object' && x[JOB_SETUP_KEY] && typeof x[JOB_SETUP_KEY] === 'object' ? jobSetupMap([], x[JOB_SETUP_KEY]) : x || {});
+
+// Jobs per equipment set: job_setup.equipment_rate_set (FB-JOBSET), by set id or name.
+export function equipmentJobCounts(jobs = [], setups = {}, sets = []) {
+  const all = asSetups(setups);
   const per = {};
   const withSet = new Set();
   for (const job of Object.keys(all)) {
@@ -66,8 +75,8 @@ export function equipmentJobCounts(jobs = [], settings = {}, sets = []) {
 }
 
 // T&M sheet jobs: job_setup T&M sheets plus change orders priced with the sheet.
-export function tmJobCounts(settings = {}, changeOrders = [], sheets = [], kind = 'labor') {
-  const all = settings?.[JOB_SETUP_KEY] || {};
+export function tmJobCounts(setups = {}, changeOrders = [], sheets = [], kind = 'labor') {
+  const all = asSetups(setups);
   const field = kind === 'equipment' ? 'tm_equipment_sheet' : 'tm_labor_sheet';
   const per = {};
   const add = (id, job) => { if (id && job) (per[id] ||= new Set()).add(job); };
@@ -104,22 +113,32 @@ export function ratesAsOf(rows = [], keyOf, asOf = 'current', dateKey = 'effecti
   return out;
 }
 
-// Rows to insert for a dated save: one per changed key, never touching older rows.
+// Rows to insert for a dated save: one per changed key, never touching older rows. A key is the
+// pay class / equipment id, or "id|shift" (shiftKey) for Shift 2-4; e.shift also sets the shift.
+// Labor rows carry rate, ot_rate, ot2_rate, fringe; equipment rows carry the Total rate and
+// Ownership (Rate 2) / Operating (Rate 3).
 export function datedRateRows({ setId, kind, edits = {}, date }) {
   const col = kind === 'equipment' ? 'equipment_id' : 'pay_class_id';
   return Object.entries(edits)
     .filter(([, e]) => numOrNull(e.rate) != null)
-    .map(([id, e]) => ({
-      rate_set_id: setId, kind, pay_class_id: null, equipment_id: null, [col]: id, effective_from: date,
-      rate: numOrNull(e.rate), ot_rate: numOrNull(e.ot_rate), fringe: numOrNull(e.fringe),
-    }));
+    .map(([key, e]) => {
+      const [id, keyShift] = splitShiftKey(key);
+      const base = {
+        rate_set_id: setId, kind, pay_class_id: null, equipment_id: null, [col]: id, shift: Number(e.shift) || keyShift, effective_from: date,
+        rate: numOrNull(e.rate), ot_rate: numOrNull(e.ot_rate), fringe: numOrNull(e.fringe),
+      };
+      return kind === 'equipment'
+        ? { ...base, ownership_rate: numOrNull(e.own ?? e.ownership_rate), operating_rate: numOrNull(e.op ?? e.operating_rate) }
+        : { ...base, ot2_rate: numOrNull(e.ot2_rate) };
+    });
 }
 
 // Copy: every row of the viewed version under the new set, dated as they were.
 export function copyRateRows(current = {}, newSetId) {
   return Object.values(current).map((r) => ({
     rate_set_id: newSetId, kind: r.kind, pay_class_id: r.pay_class_id || null, equipment_id: r.equipment_id || null,
-    effective_from: day(r.effective_from), rate: r.rate, ot_rate: r.ot_rate ?? null, fringe: r.fringe ?? null,
+    shift: shiftOf(r), effective_from: day(r.effective_from), rate: r.rate, ot_rate: r.ot_rate ?? null, ot2_rate: r.ot2_rate ?? null, fringe: r.fringe ?? null,
+    ownership_rate: r.ownership_rate ?? null, operating_rate: r.operating_rate ?? null,
   }));
 }
 
@@ -132,13 +151,16 @@ export const copyName = (name, taken = []) => {
 const norm = (s) => String(s ?? '').trim().toLowerCase();
 const parse = (text) => Papa.parse(String(text || ''), { header: true, skipEmptyLines: true, transformHeader: (h) => norm(h).replace(/[^a-z0-9]+/g, '_') }).data;
 
-// Import CSV pay_class,rate,ot_rate,fringe → { edits: { [pay_class_id]: {...} }, bad: [line] }.
+// Import CSV pay_class,rate,ot_rate,fringe[,ot2_rate][,shift] → { edits: { [pay_class_id or id|shift]: {...} }, bad: [line] }.
 export function parseLaborRateCsv(text, payClasses = []) {
   const edits = {}; const bad = [];
   parse(text).forEach((r, i) => {
     const pc = payClasses.find((p) => norm(p.code) === norm(r.pay_class ?? r.code));
     if (!pc || numOrNull(r.rate) == null) { bad.push(i + 2); return; }
-    edits[pc.id] = { rate: numOrNull(r.rate), ot_rate: numOrNull(r.ot_rate), fringe: numOrNull(r.fringe) };
+    const sh = Number(r.shift) || 1;
+    const row = { rate: numOrNull(r.rate), ot_rate: numOrNull(r.ot_rate), fringe: numOrNull(r.fringe) };
+    if (r.ot2_rate != null && r.ot2_rate !== '') row.ot2_rate = numOrNull(r.ot2_rate);
+    edits[sh > 1 && sh <= 4 ? shiftKey(pc.id, sh) : pc.id] = row;
   });
   return { edits, bad };
 }
@@ -157,7 +179,7 @@ export function parseEquipmentRateCsv(text, equipment = []) {
   return { edits, bad };
 }
 
-// Ownership + Operating = Total when both are given (FB-EQRATE).
+// Ownership (Rate 2) + Operating (Rate 3) = Total when both are given (rate_set_rate.ownership_rate / operating_rate).
 export function splitTotal(e = {}) {
   const own = numOrNull(e.own);
   const op = numOrNull(e.op);

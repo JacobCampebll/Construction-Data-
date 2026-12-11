@@ -7,7 +7,7 @@ import { Status, ErrorNote, STATUS_LABEL } from '../components/ui.jsx';
 import { Spinner } from '../components/hj/Feedback.jsx';
 import { useHideTestData, withoutTest } from '../lib/testData.js';
 import { useSession } from '../lib/session.jsx';
-import { isLocked, LOCK_MESSAGE, PAYROLL_LOCK_KEY } from '../lib/payrollLock.js';
+import { lockBlocks, lockAwareError, isLocked, LOCK_MESSAGE, PAYROLL_LOCK_KEY } from '../lib/payrollLock.js';
 
 // HeavyJob time card list order: Date, Foreman, Job, Job Description, Shift, Status, Hours.
 export const LIST_COLUMNS = [
@@ -22,7 +22,7 @@ export const LIST_COLUMNS = [
  */
 export default function CardList({ cards = null, loading = false, error = '', filter = {}, onRefresh }) {
   const [hideTest] = useHideTestData();
-  const { settings } = useSession() || {};
+  const { settings, isAdmin } = useSession() || {};
   const lock = settings?.[PAYROLL_LOCK_KEY];
   const rows = loading || cards === null ? null : withoutTest(cards, hideTest);
   const [sel, setSel] = useState(new Set());
@@ -40,8 +40,9 @@ export default function CardList({ cards = null, loading = false, error = '', fi
     setBusy(true); setErr('');
     const fails = [];
     for (const r of submittedSel) {
-      if (isLocked(lock, r.work_date)) { fails.push(`${r.job_number} ${r.work_date}: ${LOCK_MESSAGE}`); continue; }
-      try { await rpc('approve_card', { p_card: r.id }); } catch (e) { fails.push(`${r.job_number} ${r.work_date}: ${friendly(e)}`); }
+      // Admins override the payroll lock (the database lets them); everyone else is told at once.
+      if (lockBlocks(lock, r.work_date, { isAdmin })) { fails.push(`${r.job_number} ${r.work_date}: ${LOCK_MESSAGE}`); continue; }
+      try { await rpc('approve_card', { p_card: r.id }); } catch (e) { fails.push(`${r.job_number} ${r.work_date}: ${lockAwareError(e, { locked: isLocked(lock, r.work_date), fallback: friendly })}`); }
     }
     if (fails.length) setErr(fails.join('\n'));
     setBusy(false);

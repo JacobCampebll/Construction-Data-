@@ -1,6 +1,6 @@
 /*
  * Time Card Warnings (Preferences › Time Card Warnings, FB-WARN). Templates live in setting
- * timecard_warning_templates; a job picks one in job_setup[job].warning_template, else the
+ * timecard_warning_templates; a job picks one in field.job_setup.warning_template, else the
  * default template applies. evaluateWarnings runs in the browser when a card is submitted.
  */
 export const WARN_KEY = 'timecard_warning_templates';

@@ -7,7 +7,7 @@ import { loadCard } from '../../lib/cards.js';
 import { useMyCapabilities } from '../../lib/capabilities.js';
 import { parseDiary } from '../../lib/digest.js';
 import { signoffFlags, signoffBadge, STATUS_LINE } from '../../lib/timecards.js';
-import { isLocked, PAYROLL_LOCK_KEY } from '../../lib/payrollLock.js';
+import { isLocked, lockBlocks, lockAwareError, PAYROLL_LOCK_KEY } from '../../lib/payrollLock.js';
 import {
   TCR_STATUS_OPTIONS, TCR_STATUS_DEFAULT, TCR_DISPLAY, tcrFilter, tcrStatusText, groupCards, monthDay, seesManagerRow,
 } from '../../lib/fieldApp.js';
@@ -177,14 +177,16 @@ function ReviewDetail({ card, isOffice, me, ctl, master, onDone, onReload }) {
   useEffect(() => { reload(); }, [reload]);
 
   const c = full?.card || card;
+  // Visual hint only; the database enforces the lock and lets admins override it.
   const locked = isLocked(settings?.[PAYROLL_LOCK_KEY], c.work_date);
+  const blocked = lockBlocks(settings?.[PAYROLL_LOCK_KEY], c.work_date, { isAdmin });
   const canApprove = isOffice && c.status === 'submitted';
   const canReject = isOffice && ['submitted', 'approved'].includes(c.status);
   const canRevise = c.status !== 'draft' && ((c.status === 'sent_to_payroll' && isAdmin) || (c.status !== 'sent_to_payroll' && isOffice));
 
   async function act(fn, after) {
     setBusy(true); setErr('');
-    try { await fn(); setDialog(null); await after(); } catch (e) { setErr(friendly(e)); }
+    try { await fn(); setDialog(null); await after(); } catch (e) { setErr(lockAwareError(e, { locked, fallback: friendly })); }
     setBusy(false);
   }
   const approve = () => act(() => rpc('approve_card', { p_card: c.id }), onDone);
@@ -193,9 +195,9 @@ function ReviewDetail({ card, isOffice, me, ctl, master, onDone, onReload }) {
   const setStage = (s) => act(async () => must(await db.from('time_card').update({ [s.by]: me.email, [s.at]: new Date().toISOString() }).eq('id', c.id)), async () => { await reload(); onReload(); });
 
   const actions = [
-    canApprove && { key: 'approve', node: <ApproveButton disabled={busy || locked} onApprove={approve} onApproveNext={approve} /> },
+    canApprove && { key: 'approve', node: <ApproveButton disabled={busy || blocked} onApprove={approve} onApproveNext={approve} /> },
     canReject && { key: 'reject', label: 'Reject', icon: 'x', disabled: busy, onClick: () => setDialog('reject') },
-    canRevise && { key: 'revise', label: 'Revise', icon: 'pencil', disabled: busy || locked, onClick: () => setDialog('revise') },
+    canRevise && { key: 'revise', label: 'Revise', icon: 'pencil', disabled: busy || blocked, onClick: () => setDialog('revise') },
   ];
   const diary = parseDiary(c.diary);
   const flags = full && refs ? signoffFlags(full.emps, refs.questions, full.signs) : null;

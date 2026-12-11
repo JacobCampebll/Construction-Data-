@@ -1,5 +1,6 @@
 import Icon from '../../components/hj/Icon.jsx';
 import { q3, h2 } from '../reports/kit.jsx';
+import { pushPref, pullPrefs } from '../../lib/userPrefs.js';
 
 /*
  * The cost code table (HeavyJob's Progress and Planning grid). Order = the Show/Hide list:
@@ -40,10 +41,11 @@ export function tableColumns(onEdit = () => {}) {
 export const TABLE_COLUMNS = tableColumns();
 export const DEFAULT_HIDDEN = TABLE_COLUMNS.filter((c) => c.hidden).map((c) => c.key);
 
-// Show/Hide choice, kept per browser.
+// Show/Hide choice, kept in this browser and in user_pref (follows the user, lib/userPrefs.js).
 const COLS_KEY = 'hj:qty-columns';
 const local = () => (typeof localStorage === 'undefined' ? null : localStorage);
 export function loadHiddenColumns(storage = local()) {
+  if (storage && storage === local()) pullPrefs();
   try {
     const v = JSON.parse(storage?.getItem(COLS_KEY) || 'null');
     if (Array.isArray(v)) return new Set(v.filter((k) => TABLE_COLUMNS.some((c) => c.key === k && c.chooser !== false)));
@@ -52,4 +54,5 @@ export function loadHiddenColumns(storage = local()) {
 }
 export function saveHiddenColumns(set, storage = local()) {
   try { storage?.setItem(COLS_KEY, JSON.stringify([...set])); } catch { /* private mode */ }
+  if (storage && storage === local()) pushPref(COLS_KEY, [...set]);
 }

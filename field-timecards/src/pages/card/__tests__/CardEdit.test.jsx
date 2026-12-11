@@ -407,3 +407,48 @@ describe('Setup Pass C: payroll lock and Time Card Warnings on the card (I4, I6)
     expect(screen.queryByText('Submit anyway?')).toBeNull();
   });
 });
+
+describe('Database Pass: server payroll lock, admin override, OT / 2nd OT', () => {
+  const draft = { card: { status: 'draft', submitted_at: null, submitted_by: null, approved_at: null, approved_by: null, diary: 'Paved lane 1.' } };
+  const lockedDec = { payroll_lock: { enabled: true, from: '2026-12-01', to: '2026-12-07' } };
+  const adminSession = { profile: { email: 'admin@x.com', display_name: 'Pat Admin' }, isOffice: true, isAdmin: true, settings: lockedDec };
+
+  it('an admin is never blocked in the browser on a locked date: banner says override, card stays editable, Submit calls the RPC', async () => {
+    state.session = adminSession;
+    state.full = makeFull({ ...draft, rest: { hours: [{ id: 'H1', card_cost_code_id: 'K1', card_employee_id: 'CE1', hours: 8 }] } });
+    const { container } = open();
+    await ready();
+    expect(container.querySelector('.tc-locked').textContent).toMatch(/This date is payroll-locked \(Preferences\).*Admin override/);
+    expect(container.querySelector('.tc-card').className).not.toContain('tc-readonly');
+    const submit = screen.getByRole('button', { name: 'Submit' });
+    expect(submit.disabled).toBe(false);
+    fireEvent.click(submit);
+    await waitFor(() => expect(state.rpc).toHaveBeenCalledWith('submit_card', { p_card: 'C1' }));
+  });
+
+  it('the database lock error from an RPC is shown as the lock message', async () => {
+    state.session = { ...foremanSession, settings: {} };
+    state.full = makeFull({ ...draft, rest: { hours: [{ id: 'H1', card_cost_code_id: 'K1', card_employee_id: 'CE1', hours: 8 }] } });
+    state.rpc = vi.fn(async () => { throw Object.assign(new Error('This date is payroll-locked (Preferences)'), { code: 'P0001' }); });
+    const { container } = open();
+    await ready();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    await waitFor(() => expect(container.querySelector('.error, .err, [role="alert"]')?.textContent || container.textContent).toContain('This date is payroll-locked (Preferences)'));
+    expect(container.textContent).not.toContain('Error: This date');
+  });
+
+  it('OT / 2nd OT opens from the hours grid and shows Regular = Hours - OT - 2nd OT', async () => {
+    state.session = { ...foremanSession, settings: {} };
+    state.full = makeFull({ ...draft, rest: { hours: [{ id: 'H1', card_cost_code_id: 'K1', card_employee_id: 'CE1', hours: 10, ot_hours: 2, ot2_hours: 0.5 }] } });
+    const { container } = open();
+    await ready();
+    expect(container.querySelector('.tc-ot-tag').textContent).toBe('OT 2 · 2nd 0.5');
+    fireEvent.click(screen.getByRole('button', { name: /OT \/ 2nd OT/ }));
+    const table = screen.getByRole('table', { name: 'Overtime split' });
+    const cells = [...table.querySelectorAll('tbody td')].map((td) => td.querySelector('input')?.value ?? td.textContent);
+    expect(cells).toEqual(['Reed, Tom', '572100.01.10', '10', '7.5', '2', '0.5']);
+    fireEvent.change(screen.getByRole('textbox', { name: 'OT for Reed, Tom 572100.01.10' }), { target: { value: '9.75' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/OT plus 2nd OT cannot be more than the hours/)).toBeTruthy();
+  });
+});

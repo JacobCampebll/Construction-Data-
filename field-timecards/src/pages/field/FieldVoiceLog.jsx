@@ -138,7 +138,16 @@ export function PhotoStrip({ jobNo, date, readOnly }) {
   }, [jobNo, date]);
 
   function edit(p) { setEditing(p.id); setDraft(photoLabel(p)); }
-  function keep(id, label) { savePhotoLabel(id, label); setEditing(null); bump((n) => n + 1); }
+  const [note, setNote] = useState('');
+  // Writes card_photo.caption; the row in the strip takes the new caption at once. A label the
+  // database refused is kept on this iPad and the strip says so.
+  async function keep(id, label) {
+    setEditing(null);
+    const { label: caption, stored } = await savePhotoLabel(id, label);
+    setPhotos((list) => (list || []).map((p) => (p.id === id ? { ...p, caption } : p)));
+    setNote(stored === 'db' ? '' : 'Label kept on this iPad until it can be saved');
+    bump((n) => n + 1);
+  }
 
   return (
     <section className="fa-vl-photos" aria-label="Photos">
@@ -158,6 +167,7 @@ export function PhotoStrip({ jobNo, date, readOnly }) {
         </li>
       </ul>
       {photos !== null && photos.length === 0 && <p className="fa-muted">No photos for this day yet</p>}
+      {note && <p className="fa-muted" role="status">{note}</p>}
       {editing && (
         <form className="fa-vl-labeler" aria-label="Photo label" onSubmit={(e) => { e.preventDefault(); keep(editing, draft); }}>
           <input aria-label="Photo label text" value={draft} maxLength={40} autoFocus onChange={(e) => setDraft(e.target.value)} />
