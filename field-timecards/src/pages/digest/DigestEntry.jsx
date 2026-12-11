@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Icon from '../../components/hj/Icon.jsx';
-import { personName, isRealEmail } from '../../lib/people.js';
+import { changedByName, isRealEmail, lastChangedText } from '../../lib/people.js';
 import { inspectionCounts, preTripCounts, meetingAttendance, attendanceText } from '../../lib/safetyData.js';
 import {
   parseDiary, diaryChangedBy, stamp, timeCardLine, metricRows, contactInfo, uninspectedEquipment,
@@ -101,7 +101,8 @@ function Metric({ row }) {
  * contact, per card Diary / Time Card / Cost Codes, then Photos & Docs and Safety.
  */
 export default function DigestEntry({ group, date, day, extras, ccOptions, isOffice, showJob, onEditDiary, onPdf }) {
-  const nameOf = (who) => personName(who, extras.names);
+  // A raw database role (postgres, service_role …) reads "System", never the role name.
+  const nameOf = (who) => changedByName(who, extras.names);
   const contact = contactInfo(extras.contacts[lower(group.foreman_email)], isRealEmail);
   const safety = foremanSafety(group, date, extras, nameOf);
   const photos = group.cards.flatMap((c) => extras.photos[c.id] || []);
@@ -135,7 +136,7 @@ export default function DigestEntry({ group, date, day, extras, ccOptions, isOff
             <Fragment key={card.id}>
               {(d.conditions || d.notes || d.tags.length > 0) && (
                 <DigestSection type="diary" icon="book" title="Diary"
-                  extra={changed.who || changed.at ? `Last changed by ${changed.who || 'Someone'}${changed.at ? ` on ${stamp(changed.at)}` : ''}` : ''}>
+                  extra={lastChangedText(changed.who, changed.at ? stamp(changed.at) : '')}>
                   <div className="dg-diary-body">
                     <div className="dg-diary-text">
                       {d.conditions && <p className="dg-conditions">{d.conditions}</p>}

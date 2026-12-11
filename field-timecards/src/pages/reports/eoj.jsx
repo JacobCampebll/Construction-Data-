@@ -7,6 +7,7 @@ import { toCsv, download } from '../../lib/csv.js';
 import DataGrid from '../../components/hj/DataGrid.jsx';
 import Icon from '../../components/hj/Icon.jsx';
 import { loadAllJobs } from '../../components/hj/SelectJobModal.jsx';
+import { jobHeading } from '../../lib/jobsData.js';
 import { fetchAll, useRows, GroupTable, CsvButton, Loading, ResultTable, n2, h2, money, sum, rate } from './kit.jsx';
 import { useWidth, axisTicks } from './production.jsx';
 import {
@@ -252,7 +253,7 @@ export function EndOfJob({ f, codes = [], estimates = 'setup' }) {
     <Loading st={st}>
       {d && calc && (
         <div className="stack hj-eoj">
-          <h2 className="hj-eoj-title">{job}: {String(jobName).toUpperCase()}</h2>
+          <h2 className="hj-eoj-title">{jobHeading(job, String(jobName).toUpperCase())}</h2>
           <section className="hj-card hj-eoj-estimates" aria-label="Estimates">
             <h3>Estimates</h3>
             <table className="data small">

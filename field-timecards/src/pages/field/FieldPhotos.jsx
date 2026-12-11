@@ -110,7 +110,7 @@ export default function FieldPhotos() {
 
   return (
     <div className="fa-page fa-photos">
-      <FieldPageHeader back={{ label: '', to: '/field' }} title="Photos" actions={actions} />
+      <FieldPageHeader title="Photos" actions={actions} />
       <ErrorNote error={err} />
       <div className="fa-body">
         {photos === null ? <p className="fa-muted">Loading…</p> : shown.length === 0 ? <p className="fa-empty">No Photos</p> : (

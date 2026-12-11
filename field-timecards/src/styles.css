@@ -270,3 +270,7 @@ input.mini.num { width: 6.5rem; text-align: right; }
 .right { text-align: right; }
 .bad-text { color: var(--bad); }
 .price-in { width: 7rem; }
+
+/* Weather empty state: the job has no saved coordinates. Neutral card, Allen green pin. */
+.wx-hint { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0; padding: 6px 10px; border: 1px dashed var(--line); border-radius: var(--radius); background: var(--primary-tint); color: var(--primary-dark); font-size: var(--fs-small); font-weight: 500; }
+.wx-hint svg { color: var(--primary); flex: none; }

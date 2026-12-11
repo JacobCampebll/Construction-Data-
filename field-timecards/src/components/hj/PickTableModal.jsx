@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Modal } from '../ui.jsx';
 import Icon from './Icon.jsx';
 import { Spinner } from './Feedback.jsx';
@@ -37,15 +37,24 @@ export default function PickTableModal({
   const [pageText, setPageText] = useState('1');
   const textOf = (c, r) => String(c.text ? c.text(r) : r[c.key] ?? '');
 
-  const shown = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    const cf = Object.entries(colQ).map(([k, v]) => [columns.find((c) => c.key === k), v.trim().toLowerCase()]).filter(([c, v]) => c && v);
-    const list = (rows || []).filter((r) => (!s || columns.some((c) => textOf(c, r).toLowerCase().includes(s)))
-      && cf.every(([c, v]) => textOf(c, r).toLowerCase().includes(v)));
+  const colSig = columns.map((c) => c.key).join('|');
+  // Sort once per rows/sort change and keep a lower-cased text index per row, so each
+  // keystroke is one substring pass (no re-sort) even over ~2,000 jobs.
+  const sorted = useMemo(() => {
     const col = columns.find((c) => c.key === sort.key) || columns[0];
-    list.sort((a, b) => textOf(col, a).localeCompare(textOf(col, b), undefined, { numeric: true, sensitivity: 'base' }) * (sort.dir === 'asc' ? 1 : -1));
-    return list;
-  }, [rows, q, colQ, sort, columns]); // eslint-disable-line react-hooks/exhaustive-deps
+    const list = (rows || []).map((r) => ({ r, lower: columns.map((c) => textOf(c, r).toLowerCase()) }));
+    const ci = columns.indexOf(col);
+    const keys = list.map((x) => x.lower[ci]);
+    const order = list.map((_, i) => i).sort((a, b) => keys[a].localeCompare(keys[b], undefined, { numeric: true, sensitivity: 'base' }) * (sort.dir === 'asc' ? 1 : -1));
+    return order.map((i) => list[i]);
+  }, [rows, sort, colSig]); // eslint-disable-line react-hooks/exhaustive-deps
+  const qDeferred = useDeferredValue(q);
+  const shown = useMemo(() => {
+    const s = qDeferred.trim().toLowerCase();
+    const cf = Object.entries(colQ).map(([k, v]) => [columns.findIndex((c) => c.key === k), v.trim().toLowerCase()]).filter(([i, v]) => i >= 0 && v);
+    if (!s && !cf.length) return sorted.map((x) => x.r);
+    return sorted.filter((x) => (!s || x.lower.some((t) => t.includes(s))) && cf.every(([i, v]) => x.lower[i].includes(v))).map((x) => x.r);
+  }, [sorted, qDeferred, colQ, colSig]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pages = Math.max(1, Math.ceil(shown.length / pageSize));
   const cur = Math.min(page, pages);

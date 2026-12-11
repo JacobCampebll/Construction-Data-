@@ -34,6 +34,7 @@ export default function FieldApp() {
       <Routes>
         <Route index element={<WorkPlan />} />
         <Route path="time-card" element={<FieldTimeCard />} />
+        <Route path="timecard" element={<FieldTimeCard />} />
         <Route path="diary" element={<FieldDiary />} />
         <Route path="photos" element={<FieldPhotos />} />
         <Route path="materials" element={<FieldMaterials />} />

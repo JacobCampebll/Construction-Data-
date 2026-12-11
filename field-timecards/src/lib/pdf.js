@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { empName, hoursMap, hourKey } from './cards.js';
+import { coColumnLabel } from './coColumns.js';
 import { niceDate, niceTime } from './dates.js';
 import { STATUS_TEXT } from './status.js';
 import * as SAFETY_PDF from './safetyPdf.js';
@@ -107,7 +108,7 @@ export function dailyReportPdf(fulls, extra = {}) {
         if (on('equipment')) foot.push(['Equipment Hours', '', ...eq.map((x) => (x ? n(x) : '')), n(eq.reduce((a, c) => a + c, 0))]);
         foot.push(['Quantity', '', ...cols.map((c) => (c.hour_code_id || c.quantity == null ? '' : `${n(c.quantity)} ${(c.unit || '').toUpperCase()}`)), '']);
         table({
-          startY: y, head: [['Employee / Equipment', 'Class / Operator', ...cols.map(codeLabel), 'Total']], body, foot,
+          startY: y, head: [['Employee / Equipment', 'Class / Operator', ...cols.map((c) => coColumnLabel(codeLabel(c), c, extra.coNumbers)), 'Total']], body, foot,
           footStyles: { fillColor: [231, 242, 234], textColor: 0 },
         });
         after();

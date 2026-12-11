@@ -11,6 +11,7 @@ import {
   DAILY_DEFAULTS, IMAGE_SIZES, dailyOptions, dailyJobBlocks, dailyTitle, mdyDate, dailyMse, expectedHoursFor,
   costExpectations, round,
 } from '../../lib/reportCalc.js';
+import { coColumnLabel, coNumberMap } from '../../lib/coColumns.js';
 import { ErrorNote, PdfReady } from '../../components/ui.jsx';
 import StatusIcon from '../../components/hj/StatusIcon.jsx';
 import Icon from '../../components/hj/Icon.jsx';
@@ -55,7 +56,8 @@ async function loadDaily(f, isOffice, { pictures = false, expected = false } = {
   const codeIds = [...new Set(fulls.flatMap((x) => x.cols.map((c) => c.cost_code_id)).filter(Boolean))];
   const matIds = [...new Set(fulls.flatMap((x) => x.mats.map((m) => m.material_id)).filter(Boolean))];
   const keys = [...new Set(fulls.map((x) => String(x.card.foreman_name || '').trim().toUpperCase()).filter(Boolean))];
-  const [payClasses, questions, photoRows, codes, costs, materials, foremen, schedule, meetings, forms, jtd] = await Promise.all([
+  const coIds = [...new Set(fulls.flatMap((x) => x.cols.map((c) => c.change_order_id)).filter(Boolean))];
+  const [payClasses, questions, photoRows, codes, costs, materials, foremen, schedule, meetings, forms, jtd, coRows] = await Promise.all([
     db.from('pay_class').select('id,code').then(must),
     db.from('signoff_question').select('id,prompt,sort').eq('active', true).order('sort').then(must),
     shown.length ? db.from('card_photo').select('id,card_id,caption').in('card_id', shown).then(must) : [],
@@ -72,6 +74,8 @@ async function loadDaily(f, isOffice, { pictures = false, expected = false } = {
     jobs.length ? soft(db.from('safety_form').select('*').in('job_number', jobs).gte('work_date', lo).lte('work_date', hi)) : [],
     // D3: budgets (and, for office, job-to-date cost per hour, FB-1).
     expected && jobs.length ? loadJobToDate(jobs, { office: isOffice }).catch(() => null) : null,
+    // Change-order numbers, so a CO column reads "3020 Surface course (CO #1)".
+    coIds.length ? soft(db.from('change_order').select('id,co_number').in('id', coIds)) : [],
   ]);
   const costByCard = {};
   for (const c of costs) {
@@ -89,7 +93,7 @@ async function loadDaily(f, isOffice, { pictures = false, expected = false } = {
     total: ids.length, fulls, payClasses, questions, photos: photosBy, urls,
     accounting: Object.fromEntries(codes.map((c) => [c.id, c.accounting_code])),
     materials: Object.fromEntries(materials.map((m) => [m.id, m])),
-    foremanCodes: foremen, schedule, meetings, forms, jtd, costByCard,
+    foremanCodes: foremen, schedule, meetings, forms, jtd, costByCard, coNumbers: coNumberMap(coRows),
   };
 }
 
@@ -206,7 +210,7 @@ function TimeCardGrid({ full, opts, data }) {
             <thead>
               <tr>
                 <th>Employee / Equipment</th>
-                {cols.map((c) => <th key={c.id} className="num" title={c.description}>{codeLabel(c)}<br /><small>{c.description}</small></th>)}
+                {cols.map((c) => <th key={c.id} className={`num${c.change_order_id ? ' co-col' : ''}`} title={coColumnLabel(`${c.code} ${c.description || ''}`, c, data.coNumbers)}>{codeLabel(c)}<br /><small>{coColumnLabel(c.description, c, data.coNumbers)}</small></th>)}
                 <th className="num">Total</th>
               </tr>
             </thead>
@@ -455,7 +459,7 @@ export default function DailyReport({ title = 'Daily Report' }) {
       if (!chosen.length) { setErr('No time cards to print.'); return; }
       const doc = dailyReportPdf(chosen, {
         payClasses: d.payClasses, questions: d.questions, options: opts, materials: d.materials,
-        foremanCodes: d.foremanCodes, accounting: opts.includes('accounting') ? d.accounting : null, orientation, pageBreak,
+        foremanCodes: d.foremanCodes, coNumbers: d.coNumbers, accounting: opts.includes('accounting') ? d.accounting : null, orientation, pageBreak,
       });
       setPdf(showPdf(doc, `daily_report_${f.job ? `${f.job.job_number}_` : ''}${f.from}${f.to !== f.from ? `_${f.to}` : ''}.pdf`));
     } catch (e) { setErr(friendly(e)); }

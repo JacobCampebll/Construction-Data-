@@ -268,7 +268,7 @@ describe('Card lower page and action cluster (P1-04, P1-05, P1-06)', () => {
     expect(screen.queryByRole('button', { name: /Show all changes|Show every change/ })).toBeNull();
   });
 
-  it('H6: Contact shows a dark avatar, the name in caps and placeholders; real addresses are links', async () => {
+  it('H6: Contact shows a dark avatar, the name in caps and an em dash for empty fields; real addresses are links', async () => {
     state.session = officeSession;
     state.full = makeFull();
     const { container } = open();
@@ -277,7 +277,8 @@ describe('Card lower page and action cluster (P1-04, P1-05, P1-06)', () => {
     await waitFor(() => expect(contact.querySelector('.tc-contact-row')).toBeTruthy());
     expect(contact.querySelector('.tc-contact-avatar svg')).toBeTruthy();
     expect(contact.querySelector('.tc-contact-name').textContent).toBe('TOM REED');
-    expect(contact.textContent).toContain('[Mobile Phone]');
+    expect(contact.textContent).not.toContain('[Mobile Phone]');
+    expect(contact.querySelector('.tc-ph[aria-label="No mobile phone"]').textContent).toBe('—');
     const mail = contact.querySelector('a[href^="mailto:"]');
     expect(mail.getAttribute('href')).toBe('mailto:reed@x.com');
     expect(mail.textContent).toBe('reed@x.com');
@@ -293,7 +294,8 @@ describe('Card lower page and action cluster (P1-04, P1-05, P1-06)', () => {
     await waitFor(() => expect(contact.querySelector('.tc-contact-row')).toBeTruthy());
     expect(container.querySelector('a[href^="mailto:"]')).toBeNull();
     expect(container.innerHTML).not.toContain('.invalid');
-    expect(contact.textContent).toContain('[E-mail]');
+    expect(contact.textContent).not.toMatch(/\[(E-mail|Phone|Mobile Phone)\]/);
+    expect(contact.querySelector('.tc-ph[aria-label="No e-mail"]').textContent).toBe('—');
   });
 
   it('More Actions, Reject, Revise in that order; More Actions is a link', async () => {

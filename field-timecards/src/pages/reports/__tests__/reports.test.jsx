@@ -391,6 +391,19 @@ describe('report routes', () => {
     expect(screen.getByRole('dialog', { name: 'Select Job' })).toBeTruthy();
   });
 
+  it('End-Of-Job Review heading: just the code, no trailing colon, when the job has no description', async () => {
+    // The fake answers every job with the same rows: blank out the names for this job.
+    const mmr = data.v_mmr_jobs;
+    data.v_mmr_jobs = [];
+    try {
+      window.history.replaceState(null, '', '/reports/end-of-job-review?job=TEST01');
+      open('/reports/end-of-job-review?job=TEST01');
+      const h = await screen.findByRole('heading', { name: 'TEST01' });
+      expect(h.className).toContain('hj-eoj-title');
+      expect(h.textContent).toBe('TEST01');
+    } finally { data.v_mmr_jobs = mmr; }
+  });
+
   it('B10–B16: End-Of-Job Review for a job: title, estimates, summary, chart, totals, by code, unmatched', async () => {
     window.history.replaceState(null, '', '/reports/end-of-job-review?job=226436');
     const { container } = open('/reports/end-of-job-review?job=226436');

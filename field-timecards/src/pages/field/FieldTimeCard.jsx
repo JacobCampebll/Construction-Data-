@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { db, must, rpc, friendly } from '../../lib/supabase.js';
 import { useSession } from '../../lib/session.jsx';
 import { today as todayFn, addDays } from '../../lib/dates.js';
@@ -27,6 +27,51 @@ import { cardMoreItems, CopyDialog, GroundConditions, warningContext } from '../
 import { JobNotesBanner } from '../JobSetup.jsx';
 import { useDayCard } from './useDayCard.js';
 import { NoJob } from './FieldCommon.jsx';
+import { jobDashLabel } from '../../lib/jobsData.js';
+
+const isoDay = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '').trim()) && !Number.isNaN(Date.parse(String(v).trim())) ? String(v).trim() : '');
+
+/*
+ * Deep links: /field/time-card?job=<code>&d=<YYYY-MM-DD> (and the /field/timecard alias)
+ * open that job and day. Applied once per distinct link, before paint, so the page never
+ * flashes the wrong job; the job's name is looked up when the link only carries the code.
+ * Returns true while a linked job is still being switched in.
+ */
+export function useTimeCardLink(f) {
+  const [params] = useSearchParams();
+  const urlJob = String(params.get('job') || '').trim();
+  const urlDate = isoDay(params.get('d'));
+  const applied = useRef('');
+  const current = useRef(f.job?.job_number || '');
+  current.current = f.job?.job_number || '';
+  useLayoutEffect(() => {
+    const sig = `${urlJob}|${urlDate}`;
+    if (applied.current === sig) return;
+    applied.current = sig;
+    if (urlDate && urlDate !== f.date) f.setDate(urlDate);
+    if (urlJob && urlJob !== f.job?.job_number) {
+      f.setJob({ job_number: urlJob, job_name: '' });
+      db.from('v_jobs').select('job_number,job_name').eq('job_number', urlJob).maybeSingle()
+        .then(({ data }) => { if (data?.job_number && current.current === urlJob) f.setJob(data); }, () => {});
+    }
+  }, [urlJob, urlDate]); // eslint-disable-line react-hooks/exhaustive-deps
+  return Boolean(urlJob) && applied.current !== `${urlJob}|${urlDate}`;
+}
+
+// The job's description for headers: the one already known, else read once from v_jobs.
+export function useJobName(jobNo, known = '') {
+  const [name, setName] = useState(known || '');
+  useEffect(() => {
+    if (known) { setName(known); return undefined; }
+    setName('');
+    if (!jobNo) return undefined;
+    let live = true;
+    db.from('v_jobs').select('job_name').eq('job_number', jobNo).maybeSingle()
+      .then(({ data }) => { if (live) setName(data?.job_name || ''); }, () => {});
+    return () => { live = false; };
+  }, [jobNo, known]);
+  return name;
+}
 
 // Revisions on a card: audit rows where it went back to draft after it was sent in.
 export function useRevisions(cardId, key) {
@@ -70,8 +115,10 @@ export default function FieldTimeCard() {
   const full = dc.full && card && dc.full.card.id === card.id ? dc.full : null;
   const revisions = useRevisions(card?.id, f.refreshKey);
   const jobNo = f.job?.job_number || '';
+  const linking = useTimeCardLink(f);
+  const jobName = useJobName(jobNo, f.job?.job_name || '');
 
-  if (!f.job) return <NoJob title="Time Card" />;
+  if (!f.job) return linking ? <p className="fa-muted">Loading…</p> : <NoJob title="Time Card" />;
 
   const request = (what) => setAddReq({ what, n: Date.now() });
   async function ensureCard(then) {
@@ -161,7 +208,7 @@ export default function FieldTimeCard() {
 
   return (
     <div className="fa-page fa-timecard">
-      <FieldPageHeader title={`Time Card (${jobNo})`} actions={headerActions} />
+      <FieldPageHeader title={<span className="fa-tc-title" title={jobDashLabel(jobNo, jobName)}>Time Card ({jobDashLabel(jobNo, jobName)})</span>} actions={headerActions} />
       <JobNotesBanner job={jobNo} date={f.date} />
       {card && card.status !== 'draft' && <div className="fa-statusline" role="status">Status: {card.status.replace(/_/g, ' ')}{card.status === 'rejected' && card.reject_reason ? ` · ${card.reject_reason}` : ''}</div>}
       <ErrorNote error={err || dc.err} />

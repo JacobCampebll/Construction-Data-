@@ -15,7 +15,7 @@ import FieldPageHeader from '../../components/field/FieldPageHeader.jsx';
 import DateBadge from '../../components/field/DateBadge.jsx';
 import FieldSplit, { useMaster, FilterRow, SectionLabel, MasterPicker, MasterFooter } from '../../components/field/FieldSplit.jsx';
 import RangePicker, { useJobStart, makeRange, rangeValueText } from '../../components/field/RangePicker.jsx';
-import { WeatherStrip, useJobWeather } from '../Digest.jsx';
+import { WeatherStrip, useJobWeatherState } from '../Digest.jsx';
 import CostCodeOptions from '../digest/CostCodeOptions.jsx';
 import DiaryModal from '../digest/DiaryModal.jsx';
 import { loadDigestExtras, emptyExtras } from '../digest/data.js';
@@ -163,7 +163,7 @@ function useLocation(jobNo) {
  */
 export function DigestDetail({ entry, data, extras, isOffice, today, onStep, onSaved }) {
   const loc = useLocation(entry.job_number);
-  const weather = useJobWeather(entry.job_number, [entry.date], today);
+  const { days: weather, noLocation } = useJobWeatherState(entry.job_number, [entry.date], today);
   const [cc, setCc] = useState(() => loadCcOptions());
   const [ccOpen, setCcOpen] = useState(false);
   const [diaryCard, setDiaryCard] = useState(null);
@@ -215,8 +215,8 @@ export function DigestDetail({ entry, data, extras, isOffice, today, onStep, onS
       </div>
       <div className="fa-dd-right">
         <div className="fa-dd-weather">
-          <WeatherStrip date={entry.date} days={weather} />
-          {!hasWx && <p className="fa-muted"><Icon name="alert" size={14} /> Forecast cannot be loaded</p>}
+          <WeatherStrip date={entry.date} days={weather} noLocation={noLocation} />
+          {!hasWx && !noLocation && <p className="fa-muted"><Icon name="alert" size={14} /> Forecast cannot be loaded</p>}
         </div>
         <section className="fa-dd-sec" aria-label="Diary">
           <h3>DIARY

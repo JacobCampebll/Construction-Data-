@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { db, must, friendly } from '../../lib/supabase.js';
+import { fetchAllPages } from '../../lib/jobsData.js';
 import { useLoad, ErrorNote } from '../../components/ui.jsx';
 import DataGrid from '../../components/hj/DataGrid.jsx';
 import DetailHeader from '../../components/hj/DetailHeader.jsx';
@@ -41,7 +42,7 @@ export default function EquipmentRateSetDetail({ code }) {
       db.from('rate_set').select('*').order('name').then(must),
       db.from('equipment').select('id,equipment_no,description,category,active').order('equipment_no').limit(10000).then(must),
       soft(db.from('equipment_rate').select('*').limit(20000)),
-      soft(db.from('v_jobs').select('job_number,job_name,on_monday_report').limit(20000)),
+      fetchAllPages(() => db.from('v_jobs').select('job_number,job_name,on_monday_report').order('job_number')).catch(() => []),
     ]);
     const set = sets.find((s) => s.name === code) || null;
     const rates = set ? must(await db.from('rate_set_rate').select('*').eq('rate_set_id', set.id).eq('kind', 'equipment').order('effective_from')) : [];

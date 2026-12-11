@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { db, must, friendly } from '../lib/supabase.js';
+import { fetchAllPages } from '../lib/jobsData.js';
 import { useSession } from '../lib/session.jsx';
 import { today, addDays, niceDate } from '../lib/dates.js';
 import { digestPdf, showPdf } from '../lib/pdf.js';
@@ -64,13 +65,26 @@ function Selector({ icon, value, change, children, label, onClick }) {
   );
 }
 
+export const WEATHER_HINT = 'Set job location for weather';
+
+// Shown instead of empty weather slots when the job has no saved coordinates.
+export function WeatherHint({ className = '' }) {
+  return (
+    <p className={`wx-hint ${className}`.trim()} role="note">
+      <Icon name="mappin" size={14} /> {WEATHER_HINT}
+    </p>
+  );
+}
+
 /*
  * The hourly weather strip. Readings come from Open-Meteo for the job's saved location;
- * slots with no reading (no coordinates, service down, all-jobs view) show the gray "?".
+ * slots with no reading (service down, all-jobs view) show the gray "?". noLocation: the
+ * job has no coordinates, so the strip is replaced by the "Set job location for weather" hint.
  */
-export function WeatherStrip({ date, days }) {
+export function WeatherStrip({ date, days, noLocation = false }) {
   const slots = fillSlots(weatherSlots(date), days);
   const any = slots.some((s) => s.temp != null || s.icon !== 'cloudq');
+  if (noLocation && !any) return <div className="dg-weather-wrap"><WeatherHint className="dg-wx-hint" /></div>;
   return (
     <div className="dg-weather-wrap">
       <ol className="dg-weather" aria-label={any ? 'Hourly weather' : 'Hourly weather (no weather data)'}>
@@ -89,17 +103,25 @@ export function WeatherStrip({ date, days }) {
 
 /*
  * Hourly weather for the shown days at the job's first saved location (job_location with a
- * latitude and longitude). Returns { [date]: { [hour]: reading } }; {} until loaded, with no
- * job, no coordinates or on any failure. Never throws.
+ * latitude and longitude). Returns { days: { [date]: { [hour]: reading } }, noLocation };
+ * days is {} until loaded, with no job, no coordinates or on any failure. noLocation is true
+ * only once the job's locations were read and none has coordinates. Never throws.
  */
-export function useJobWeather(jobNo, dates, now) {
+export function useJobWeatherState(jobNo, dates, now) {
   const [loc, setLoc] = useState(null);
+  const [noLocation, setNoLocation] = useState(false);
   const [wx, setWx] = useState({});
   useEffect(() => {
     let live = true;
-    setLoc(null); setWx({});
+    setLoc(null); setWx({}); setNoLocation(false);
     if (!jobNo) return undefined;
-    jobLocations([jobNo]).then((m) => live && setLoc(m[jobNo] || null), () => {});
+    jobLocations([jobNo]).then((m) => {
+      if (!live) return;
+      const l = m?.[jobNo] || null;
+      const has = l && l.latitude != null && l.longitude != null && l.latitude !== '' && l.longitude !== '';
+      setLoc(has ? l : null);
+      setNoLocation(!has);
+    }, () => {});
     return () => { live = false; };
   }, [jobNo]);
   const key = dates.join(',');
@@ -111,7 +133,12 @@ export function useJobWeather(jobNo, dates, now) {
       .then((got) => live && setWx((cur) => ({ ...cur, ...got })), () => {});
     return () => { live = false; };
   }, [loc, key, now]); // eslint-disable-line react-hooks/exhaustive-deps
-  return wx;
+  return { days: wx, noLocation };
+}
+
+// The readings only (see useJobWeatherState).
+export function useJobWeather(jobNo, dates, now) {
+  return useJobWeatherState(jobNo, dates, now).days;
 }
 
 // Everything that happened, day by day (newest first), for one job.
@@ -144,8 +171,8 @@ export default function Digest() {
   const [jobList, setJobList] = useState(null);
   useEffect(() => {
     let live = true;
-    db.from('v_jobs').select('job_number,job_name,pm,superintendent').limit(5000)
-      .then(({ data: rows }) => { if (live) setJobList(rows || []); });
+    fetchAllPages(() => db.from('v_jobs').select('job_number,job_name,pm,superintendent').order('job_number'))
+      .then((rows) => { if (live) setJobList(rows || []); }, () => { if (live) setJobList([]); });
     return () => { live = false; };
   }, []);
   const personJobs = useMemo(() => (person ? jobsForPerson(jobList || [], role, person) : null), [jobList, role, person]);
@@ -233,7 +260,7 @@ export default function Digest() {
   const merged = useMemo(() => (data ? { ...data, cards: data.cards.map((c) => ({ ...c, ...(extras.full[c.id] || {}), diary: extras.full[c.id] ? extras.full[c.id].diary : c.diary })) } : null), [data, extras]);
   const byDay = useMemo(() => feedByDay(merged || {}), [merged]);
   const shownDays = feedDays(start, days);
-  const weather = useJobWeather(jobNo, shownDays, now);
+  const { days: weather, noLocation: wxNoLocation } = useJobWeatherState(jobNo, shownDays, now);
   const list = jobs.map((j) => j.job_number).filter((j) => !personJobs || personJobs.includes(j));
   const prevJob = jobNo ? stepJob(list, jobNo, -1) : null;
   const nextJob = jobNo ? stepJob(list, jobNo, 1) : null;
@@ -310,7 +337,7 @@ export default function Digest() {
         <div className="dg-feed">
           {feedDays(start, days).map((d, i) => (
             <FeedDay
-              key={d} date={d} now={now} day={byDay[d]} showJob={!jobNo} extras={extras} cc={cc} isOffice={isOffice} weather={weather}
+              key={d} date={d} now={now} day={byDay[d]} showJob={!jobNo} extras={extras} cc={cc} isOffice={isOffice} weather={weather} wxNoLocation={wxNoLocation}
               onEditDiary={(card) => setDiary({ mode: 'edit', card })} onPdf={setPdf}
               note={i === 0 && data.missing.length > 0 ? (
                 <div className="dg-nocard">
@@ -386,7 +413,7 @@ export function PersonPick({ jobs, role, person, onPick }) {
 }
 
 // One day in the feed: the date block and weather strip, then one ribbon per foreman.
-export function FeedDay({ date, now, day, showJob = false, extras = emptyExtras(), cc, isOffice, onEditDiary, onPdf, note = null, weather = {} }) {
+export function FeedDay({ date, now, day, showJob = false, extras = emptyExtras(), cc, isOffice, onEditDiary, onPdf, note = null, weather = {}, wxNoLocation = false }) {
   const b = dayBlock(date, now);
   const groups = groupByForeman(day?.cards || [], { byJob: showJob });
   return (
@@ -397,7 +424,7 @@ export function FeedDay({ date, now, day, showJob = false, extras = emptyExtras(
           <span className="dg-date-d">{b.day}</span>
           <span className="dg-date-l">{b.label}</span>
         </div>
-        <WeatherStrip date={date} days={weather} />
+        <WeatherStrip date={date} days={weather} noLocation={wxNoLocation} />
       </div>
       {note}
       {groups.length === 0 ? <p className="dg-empty">No entries found.</p> : (

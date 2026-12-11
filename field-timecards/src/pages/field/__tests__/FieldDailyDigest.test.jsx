@@ -83,7 +83,8 @@ describe('Daily Digest (C9–C12)', () => {
     expect(within(detail).getByText('800100: DRIVING')).toBeTruthy();
     expect(within(detail).getByText('0.80')).toBeTruthy();
     expect(within(detail).getByText(/DGA base/)).toBeTruthy();
-    expect(within(detail).getByText('Forecast cannot be loaded')).toBeTruthy();
+    expect(await within(detail).findByText('Set job location for weather')).toBeTruthy();
+    expect(within(detail).queryByText('Forecast cannot be loaded')).toBeNull();
   });
 
   it('empty states for an entry with no diary, photos, codes or materials; no location data', async () => {
