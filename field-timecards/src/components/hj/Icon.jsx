@@ -99,6 +99,14 @@ const P = {
   rain: <><path d="M7 15a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.5A3.8 3.8 0 0 1 17.5 15z" /><path d="M8 18l-1 3M12 18l-1 3M16 18l-1 3" /></>,
   snow: <><path d="M7 15a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.5A3.8 3.8 0 0 1 17.5 15z" /><path d="M8 18.5v.01M12 20v.01M16 18.5v.01M10 22v.01M14 22v.01" strokeWidth="2.6" /></>,
   thunder: <><path d="M7 15a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.5A3.8 3.8 0 0 1 17.5 15z" /><path d="M12.5 13l-2.5 4.5h3.5L11 22" /></>,
+  // Setup menu leaves (A3).
+  sitemap: <><rect x="9" y="3" width="6" height="5" /><rect x="3" y="16" width="6" height="5" /><rect x="15" y="16" width="6" height="5" /><path d="M12 8v4M6 16v-4h12v4" /></>,
+  medkit: <><rect x="3" y="7" width="18" height="13" rx="1" /><path d="M9 7V4h6v3M12 10.5v6M9 13.5h6" /></>,
+  handshake: <><path d="M2 11l4-4 4 2 3-2 4 1 5 3" /><path d="M6 7v6l5 5a1.5 1.5 0 0 0 2-2M10 16l2 2a1.5 1.5 0 0 0 2-2l-1-1M13 15l1.5 1.5a1.5 1.5 0 0 0 2-2L13 11M18 9v5" /></>,
+  power: <><path d="M12 3v8" /><path d="M6.3 6.3a8 8 0 1 0 11.4 0" /></>,
+  mappin: <><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></>,
+  move: <path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" />,
+  info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.01" /></>,
   grip: <><path d="M6 6h.01M12 6h.01M18 6h.01M6 12h.01M12 12h.01M18 12h.01M6 18h.01M12 18h.01M18 18h.01" strokeWidth="3.2" /></>,
 };
 

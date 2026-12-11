@@ -4,16 +4,16 @@ import { legacySetupPath } from '../lib/setupList.js';
 import Papa from 'papaparse';
 import { db, must, friendly } from '../lib/supabase.js';
 import { useSession } from '../lib/session.jsx';
-import { niceDate } from '../lib/dates.js';
 import { toCsv, download } from '../lib/csv.js';
 import { Modal, ErrorNote, useLoad } from '../components/ui.jsx';
 import SetupList from '../components/hj/SetupList.jsx';
-import FilterStrip from '../components/hj/FilterStrip.jsx';
 import Icon from '../components/hj/Icon.jsx';
 
 // Setup tables. key = natural key used for CSV upsert. ref = lookup by another table's key.
 /*
- * grid: the columns shown first, in HeavyJob order ({ k, label?, get?(row, refs), band? }).
+ * grid: the columns shown first, in HeavyJob order ({ k, label?, get?(row, refs), band?, keyCol?, inline? }).
+ *   keyCol: HeavyJob's gray frozen key column (Code, Full Name / Description).
+ *   inline: 'ref' | 'choice' - the cell is a small select that saves at once (Pay Class, Equipment Type).
  * Every other field stays available under Choose Columns.
  */
 const dash = (v) => (v == null || v === '' ? '—' : v);
@@ -21,11 +21,11 @@ export const TABLES = {
   employee: {
     label: 'Employees', key: 'employee_no', order: 'last_name',
     grid: [
-      { k: 'employee_no', label: 'Code' },
-      { k: 'full_name', label: 'Full Name', get: (r) => `${r.first_name || ''} ${r.last_name || ''}`.trim() },
+      { k: 'employee_no', label: 'Code', keyCol: true },
+      { k: 'full_name', label: 'Full Name', get: (r) => `${r.first_name || ''} ${r.last_name || ''}`.trim(), keyCol: true },
       { k: 'first_name', label: 'First Name' },
       { k: 'last_name', label: 'Last Name' },
-      { k: 'pay_class_id', label: 'Pay Class' },
+      { k: 'pay_class_id', label: 'Pay Class', inline: 'ref' },
       { k: 'accounting_code', label: 'Accounting Code', get: (r) => r.external_id || '' },
     ],
     fields: [
@@ -43,7 +43,7 @@ export const TABLES = {
   pay_class: {
     label: 'Pay classes', key: 'code', order: 'code',
     grid: [
-      { k: 'code', label: 'Code' },
+      { k: 'code', label: 'Code', keyCol: true },
       { k: 'description', label: 'Description' },
       { k: 'accounting_code', label: 'Accounting Code', band: 'Accounting' },
       { k: 'workers_comp_id', label: "Workers' Comp" },
@@ -67,9 +67,9 @@ export const TABLES = {
   equipment: {
     label: 'Equipment', key: 'equipment_no', order: 'equipment_no',
     grid: [
-      { k: 'equipment_no', label: 'Code' },
-      { k: 'description', label: 'Description' },
-      { k: 'category', label: 'Equipment Type' },
+      { k: 'equipment_no', label: 'Code', keyCol: true },
+      { k: 'description', label: 'Description', keyCol: true },
+      { k: 'category', label: 'Equipment Type', inline: 'choice' },
       { k: 'accounting_code', label: 'Accounting Code', get: (r) => r.external_id || '' },
     ],
     fields: [
@@ -255,6 +255,13 @@ export default function Admin() {
   return <Navigate to={legacySetupPath(loc.search)} replace />;
 }
 
+// HeavyJob's grid generation per rate list (A6): DataTables lists for rates and workers' comp,
+// the newer grid for cost adjustments and equipment rates.
+export const RATE_VARIANT = {
+  pay_class_rate: 'datatables', employee_rate: 'datatables', workers_comp: 'datatables',
+  cost_adjustment: 'grid', equipment_rate: 'grid',
+};
+
 // A Setup page made of one or more rate tables, picked with tabs.
 export function RatePage({ tables }) {
   const [t, setT] = useState(() => {
@@ -270,7 +277,7 @@ export function RatePage({ tables }) {
         </div>
       )}
       <p className="small">{RATE_TABLES[t].help}</p>
-      <TableAdmin key={t} name={t} cfg={RATE_TABLES[t]} />
+      <TableAdmin key={t} name={t} cfg={RATE_TABLES[t]} variant={RATE_VARIANT[t] || 'grid'} />
     </section>
   );
 }
@@ -311,7 +318,7 @@ export function gridColumns(cfg, refs = {}) {
   if (!cfg.grid) return [...fieldCols, source];
   const shown = cfg.grid.map((g) => {
     const base = fieldCols.find((c) => c.key === g.k) || { key: g.k };
-    return { ...base, key: g.k, label: g.label || base.label, band: g.band, get: g.get ? (r) => g.get(r, refs) : base.get };
+    return { ...base, key: g.k, label: g.label || base.label, band: g.band, keyCol: g.keyCol, inline: g.inline, get: g.get ? (r) => g.get(r, refs) : base.get };
   });
   const rest = [...fieldCols, source].filter((c) => !cfg.grid.some((g) => g.k === c.key)).map((c) => ({ ...c, hidden: true }));
   return [...shown, ...rest];
@@ -319,10 +326,51 @@ export function gridColumns(cfg, refs = {}) {
 
 const singular = (label) => (/equipment$/i.test(label) ? label : label.replace(/sses$/, 'ss').replace(/ies$/, 'y').replace(/([^s])s$/, '$1'));
 
-export function TableAdmin({ name, cfg, readOnly = false, head }) {
+// Employees HeavyJob flags in red: no first or last name, or an all-zero code (A9).
+export const employeeInvalid = (r) => !String(r?.first_name ?? '').trim() || !String(r?.last_name ?? '').trim() || /^0+$/.test(String(r?.employee_no ?? '').trim());
+const ROW_INVALID = { employee: employeeInvalid };
+
+/*
+ * Inline select cell (A8): a compact select bound to a ref list or choices. Saving updates the
+ * row at once and flashes it. Viewpoint rows keep Viewpoint's value (change it in Viewpoint).
+ */
+function InlineSelect({ name, field, label, row, options, onSaved }) {
+  const [v, setV] = useState(row[field] ?? '');
+  const [flash, setFlash] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => { setV(row[field] ?? ''); }, [row[field]]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!flash) return undefined;
+    const t = setTimeout(() => setFlash(false), 600);
+    return () => clearTimeout(t);
+  }, [flash]);
+  const locked = row.source === 'viewpoint';
+  async function change(next) {
+    setV(next); setErr('');
+    const { error } = await db.from(name).update({ [field]: next || null }).eq('id', row.id);
+    if (error) { setErr(friendly(error)); setV(row[field] ?? ''); return; }
+    setFlash(true);
+    onSaved?.(next || null);
+  }
+  return (
+    <span className={`hj-inline-cell${flash ? ' flash' : ''}`}>
+      <select
+        className="hj-inline-select" aria-label={`${label} for ${row.employee_no || row.equipment_no || row.code || ''}`.trim()} value={v ?? ''} disabled={locked}
+        title={locked ? 'This row comes from Viewpoint. Change it in Viewpoint; the next sync would replace it here.' : err || undefined}
+        onChange={(e) => change(e.target.value)}
+      >
+        <option value="">—</option>
+        {options.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+      </select>
+    </span>
+  );
+}
+
+export function TableAdmin({ name, cfg, readOnly = false, head, variant = 'classic' }) {
   const [job, setJob] = useState('');
   const [edit, setEdit] = useState(null);
   const [importing, setImporting] = useState(false);
+  const [patched, setPatched] = useState({});
   const data = useLoad(async () => {
     let qq = db.from(name).select('*').order(cfg.order).limit(5000);
     if (cfg.byJob && job) qq = qq.eq('job_number', job.trim());
@@ -331,7 +379,23 @@ export function TableAdmin({ name, cfg, readOnly = false, head }) {
   }, [name, job]);
 
   const refs = data.data?.refs || {};
-  const columns = useMemo(() => gridColumns(cfg, refs), [cfg, refs]);
+  const rowsRaw = data.data?.rows || [];
+  const rows = useMemo(() => rowsRaw.map((r) => (patched[r.id] ? { ...r, ...patched[r.id] } : r)), [rowsRaw, patched]);
+  const columns = useMemo(() => gridColumns(cfg, refs).map((c) => {
+    if (!c.inline || readOnly) return c;
+    const f = cfg.fields.find((x) => x.k === c.key) || {};
+    const options = c.inline === 'ref'
+      ? (refs[f.ref]?.list || []).map((r) => [r.id, r[f.refKey]])
+      : [...new Set(rowsRaw.map((r) => r[c.key]).filter(Boolean))].sort().map((x) => [x, x]);
+    return {
+      ...c,
+      render: (r) => (
+        <InlineSelect name={name} field={c.key} label={c.label} row={r} options={options}
+          onSaved={(val) => setPatched((p) => ({ ...p, [r.id]: { ...(p[r.id] || {}), [c.key]: val } }))} />
+      ),
+    };
+  }), [cfg, refs, rowsRaw, readOnly, name]);
+  const firstKey = cfg.grid?.[0]?.k || cfg.fields[0]?.k;
 
   function template() {
     download(`${name}_template.csv`, toCsv([], [...cfg.fields.map((f) => ({ label: f.csv || f.k })), { label: 'external_id' }]));
@@ -347,11 +411,15 @@ export function TableAdmin({ name, cfg, readOnly = false, head }) {
       onTemplate={readOnly ? undefined : template}
       activeFilter={cfg.fields.some((f) => f.k === 'active')}
       columns={columns}
-      rows={data.data?.rows || []}
+      rows={rows}
       loading={data.loading}
       error={data.error}
       onDetails={readOnly ? undefined : (r) => setEdit(r)}
+      rowAction={readOnly || variant !== 'datatables' ? undefined : { label: 'Edit', icon: 'pencil', onClick: (r) => setEdit(r) }}
       rowClassName={(r) => (r.active === false ? 'dim' : '')}
+      rowInvalid={ROW_INVALID[name]}
+      variant={variant}
+      initialSort={firstKey ? { key: firstKey, dir: 'asc' } : undefined}
       exportName={name}
       paging={cfg.pageSize ? { pageSize: cfg.pageSize, sizes: [10, 25, 50, 100] } : { pageSize: 50, sizes: [25, 50, 100, 500] }}
       head={head}
@@ -662,71 +730,6 @@ export function jobTagsText(tags, ids, empty = 'Click to select') {
   const names = tags.filter((t) => ids.includes(t.id)).map((t) => t.name);
   if (!names.length) return empty;
   return names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ');
-}
-
-// Jobs are read only here: the Monday Morning Report jobs (updated weekly in Supabase).
-export function Jobs() {
-  const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') || '');
-  const [status, setStatus] = useState('active');
-  const [tagIds, setTagIds] = useState([]);
-  const [rows, setRows] = useState(null);
-  const [err, setErr] = useState('');
-  const tags = useLoad(async () => must(await db.from('tag').select('id,name').eq('active', true).in('applies_to', ['any', 'job']).order('name')), []);
-  useEffect(() => {
-    const t = setTimeout(async () => {
-      setErr('');
-      try {
-        const tagged = tagIds.length ? [...new Set(must(await db.from('job_tag').select('job_number').in('tag_id', tagIds)).map((r) => r.job_number))] : null;
-        let qq = db.from('v_jobs').select('*').eq('on_monday_report', true).order('job_number').limit(500);
-        const s = q.trim().replace(/[%,()]/g, ' ');
-        if (s) qq = qq.or(`job_number.ilike.${s}%,job_name.ilike.%${s}%,customer.ilike.%${s}%`);
-        if (status === 'scheduled') qq = qq.not('last_scheduled', 'is', null);
-        if (tagged) qq = qq.in('job_number', tagged.length ? tagged : ['(none)']);
-        setRows(must(await qq));
-      } catch (e) { setErr(friendly(e)); setRows([]); }
-    }, 200);
-    return () => clearTimeout(t);
-  }, [q, status, tagIds.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
-  const tagName = jobTagsText(tags.data || [], tagIds, '');
-  const toggleTag = (id) => setTagIds(tagIds.includes(id) ? tagIds.filter((x) => x !== id) : [...tagIds, id]);
-  const columns = [
-    { key: 'job_number', label: 'Job', render: (j) => <b>{j.job_number}</b> },
-    { key: 'job_name', label: 'Name' },
-    { key: 'customer', label: 'Customer' },
-    { key: 'superintendent', label: 'Superintendent' },
-    { key: 'pm', label: 'PM' },
-    { key: 'last_scheduled', label: 'Last Scheduled', get: (j) => j.last_scheduled || '', render: (j) => (j.last_scheduled ? niceDate(j.last_scheduled) : '') },
-    { key: 'completion_date', label: 'Completion', get: (j) => j.completion_date || '', render: (j) => (j.completion_date ? niceDate(j.completion_date) : '') },
-  ];
-  return (
-    <SetupList
-      noun="Job" plural="Jobs" activeFilter={false} columns={columns} rows={rows || []} loading={rows === null}
-      error={err || tags.error} rowKey="job_number" exportName="jobs"
-      head={(
-        <FilterStrip
-          className="hj-setup-strip"
-          cells={[
-            { key: 'status', label: 'JOB STATUS', value: (
-              <select aria-label="Job status" value={status} onChange={(e) => setStatus(e.target.value)}>
-                <option value="active">Active</option><option value="scheduled">On the crew schedule</option>
-              </select>
-            ) },
-            { key: 'tags', label: 'JOB TAGS', value: jobTagsText(tags.data || [], tagIds), title: 'Pick job tags', popover: (
-              <fieldset className="hj-pop-checks" aria-label="Job tags">
-                {(tags.data || []).length === 0 && <p className="muted small">No job tags yet.</p>}
-                {(tags.data || []).map((t) => (
-                  <label key={t.id} className="check"><input type="checkbox" checked={tagIds.includes(t.id)} onChange={() => toggleTag(t.id)} /> {t.name}</label>
-                ))}
-                {tagIds.length > 0 && <button type="button" className="hj-link-btn" onClick={() => setTagIds([])}>Clear tags</button>}
-              </fieldset>
-            ) },
-          ]}
-        />
-      )}
-      toolbar={<input className="hj-grid-search" type="search" aria-label="Search jobs" placeholder="Search job number or name" value={q} onChange={(e) => setQ(e.target.value)} />}
-      notes={<p className="muted small">These are the Monday Morning Report jobs, updated weekly, so they are read only here. They are the jobs you can pick anywhere in the site{tagName ? `; showing jobs tagged ${tagName}` : ''}.</p>}
-    />
-  );
 }
 
 export function Signoff() {

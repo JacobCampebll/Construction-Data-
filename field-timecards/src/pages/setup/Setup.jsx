@@ -3,7 +3,7 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { db, must } from '../../lib/supabase.js';
 import { useLoad, ErrorNote } from '../../components/ui.jsx';
 import { toCsv, download } from '../../lib/csv.js';
-import { SETUP_TREE, findSetup, setupPath, setupTitle } from '../../lib/setupList.js';
+import { SETUP_TREE, ALLEN_ADMIN, findSetup, setupPath, setupTitle } from '../../lib/setupList.js';
 import DataGrid from '../../components/hj/DataGrid.jsx';
 import FilterStrip from '../../components/hj/FilterStrip.jsx';
 import { AddButton, ImportButton } from '../../components/hj/Buttons.jsx';
@@ -13,7 +13,7 @@ import ScheduleJobs from '../admin/ScheduleJobs.jsx';
 import Tags from '../admin/Tags.jsx';
 import ListSync from '../admin/ListSync.jsx';
 import {
-  TABLES, RatePage, TableAdmin, EditRow, ImportCsv, Users, Jobs, Signoff, loadRefMaps,
+  TABLES, RatePage, TableAdmin, EditRow, ImportCsv, Users, Signoff, loadRefMaps,
   TimeCardOptions, PayrollOptions, useSettings,
 } from '../Admin.jsx';
 import ExportAccounting from './ExportAccounting.jsx';
@@ -21,6 +21,9 @@ import { IntegrationsHub } from '../Integrations.jsx';
 import Capabilities from './Capabilities.jsx';
 import PhaseGroups from './PhaseGroups.jsx';
 import RateSets from './RateSets.jsx';
+import JobList from './JobList.jsx';
+import JobDetail from './JobDetail.jsx';
+import SetupFilters from './SetupFilters.jsx';
 
 // ---------------------------------------------------------------------------
 // Library Materials: big title, Add / Export to Excel, search and filters, a checkbox column.
@@ -98,17 +101,19 @@ export function HourCodes() {
   const [tab, setTab] = useState('employees');
   return (
     <section className="stack">
-      <div className="hj-tabs" role="tablist" aria-label="Hour code type">
-        {[['employees', 'Employees'], ['equipment', 'Equipment']].map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
+      <div className="hj-tabs folder" role="tablist" aria-label="Hour code type">
+        {[['employees', 'Employees', 'users'], ['equipment', 'Equipment', 'equipment']].map(([k, l, icon]) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><Icon name={icon} size={12} />{l}</button>
         ))}
       </div>
-      <p className="muted small">
-        {tab === 'employees'
-          ? 'Hours for time not spent on a cost code (weather, shop, holiday). Paid codes go to payroll.'
-          : 'Equipment uses the same non-work hour codes as employees, so they are listed here too.'}
-      </p>
-      <TableAdmin name="hour_code" cfg={TABLES.hour_code} />
+      <div className="hj-tab-body">
+        <p className="muted small">
+          {tab === 'employees'
+            ? 'Hours for time not spent on a cost code (weather, shop, holiday). Paid codes go to payroll.'
+            : 'Equipment uses the same non-work hour codes as employees, so they are listed here too.'}
+        </p>
+        <TableAdmin name="hour_code" cfg={TABLES.hour_code} variant="datatables" />
+      </div>
     </section>
   );
 }
@@ -173,12 +178,12 @@ export function Preferences() {
   const tab = PREF_TABS.some(([k]) => k === params.get('tab')) ? params.get('tab') : 'options';
   return (
     <section className="stack">
-      <div className="hj-tabs" role="tablist" aria-label="Preferences">
+      <div className="hj-tabs folder" role="tablist" aria-label="Preferences">
         {PREF_TABS.map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setParams({ tab: k }, { replace: true })}>{l}</button>
         ))}
       </div>
-      <div role="tabpanel" aria-label={PREF_TABS.find(([k]) => k === tab)[1]}>
+      <div className="hj-tab-body" role="tabpanel" aria-label={PREF_TABS.find(([k]) => k === tab)[1]}>
         {tab === 'options' && <TimeCardOptions />}
         {tab === 'payroll' && <PayrollOptions />}
         {tab === 'signatures' && <Signoff />}
@@ -193,19 +198,20 @@ export function Preferences() {
 // Pages by route slug.
 // ---------------------------------------------------------------------------
 export const SETUP_PAGES = {
-  jobs: () => <Jobs />,
+  jobs: () => <JobList />,
+  'setup-filters': () => <SetupFilters />,
   tags: () => <Tags />,
-  employees: () => <TableAdmin name="employee" cfg={TABLES.employee} />,
+  employees: () => <TableAdmin name="employee" cfg={TABLES.employee} variant="classic" />,
   'employee-rates': () => <RatePage tables={['pay_class_rate', 'employee_rate']} />,
   'employee-tm-rates': () => <RatePage tables={['tm_labor_rate', 'tm_employee_rate', 'tm_rate_sheet']} />,
-  'pay-classes': () => <TableAdmin name="pay_class" cfg={TABLES.pay_class} />,
+  'pay-classes': () => <TableAdmin name="pay_class" cfg={TABLES.pay_class} variant="grid" />,
   'cost-adjustments': () => <RatePage tables={['cost_adjustment']} />,
   'workers-comp': () => <RatePage tables={['workers_comp']} />,
   departments: () => <TableAdmin name="department" cfg={TABLES.department} />,
-  equipment: () => <TableAdmin name="equipment" cfg={TABLES.equipment} />,
+  equipment: () => <TableAdmin name="equipment" cfg={TABLES.equipment} variant="classic" />,
   'equipment-rates': () => <RatePage tables={['equipment_rate']} />,
   'equipment-tm-rates': () => <RatePage tables={['tm_equipment_rate', 'tm_rate_sheet']} />,
-  vendors: () => <TableAdmin name="vendor" cfg={TABLES.vendor} />,
+  vendors: () => <TableAdmin name="vendor" cfg={TABLES.vendor} variant="datatables" />,
   materials: () => <LibraryMaterials />,
   'material-costs': () => <RatePage tables={['material_rate']} />,
   'hour-codes': () => <HourCodes />,
@@ -221,16 +227,28 @@ export const SETUP_PAGES = {
   'cost-codes': () => <TableAdmin name="cost_code" cfg={TABLES.cost_code} />,
 };
 
-// /setup and /setup/:slug
+// Setup pages whose title HeavyJob shows in the page body (Library Materials, 15). On every
+// other page the breadcrumb is the visible title and the h1 stays for screen readers (A5).
+export const VISIBLE_TITLE = ['materials'];
+
+// /setup, /setup/:slug and /setup/jobs/:job
 export default function Setup() {
-  const { slug } = useParams();
+  const { slug: slugParam, job } = useParams();
+  const slug = slugParam || (job ? 'jobs' : undefined);
   const page = useMemo(() => (slug ? findSetup(slug) : null), [slug]);
   if (!slug) return <SetupIndex />;
+  if (slug === 'jobs' && job) {
+    return (
+      <div className="page hj-setup-page setup-jobs setup-job-detail">
+        <JobDetail key={job} job={job} />
+      </div>
+    );
+  }
   const Page = page && SETUP_PAGES[slug];
   if (!Page) return <Navigate to="/setup" replace />;
   return (
     <div className={`page hj-setup-page setup-${slug}`}>
-      <div className="page-head"><h1 className="hj-page-title">{setupTitle(page)}</h1></div>
+      <div className="page-head"><h1 className={`hj-page-title${VISIBLE_TITLE.includes(slug) ? '' : ' sr-only'}`}>{setupTitle(page)}</h1></div>
       <Page key={slug} />
     </div>
   );
@@ -243,8 +261,9 @@ export function SetupIndex() {
       <div className="page-head"><h1>Setup</h1></div>
       <div className="hj-index-grid">
         {SETUP_TREE.map((n) => (
-          <section key={n.group || n.leaf[0]} className="hj-index-group">
+          <section key={n.group || n.leaf[0]} className={`hj-index-group${n.group === ALLEN_ADMIN ? ' allen' : ''}`}>
             <h2>{n.group || n.leaf[1]}</h2>
+            {n.group === ALLEN_ADMIN && <p className="small muted hj-index-sub">Allen-only</p>}
             <ul>
               {(n.leaf ? [n.leaf] : n.items).map(([slug, label]) => <li key={slug}><Link to={setupPath(slug)}>{label}</Link></li>)}
             </ul>

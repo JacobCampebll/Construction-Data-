@@ -24,6 +24,14 @@ import { Modal } from '../ui.jsx';
  *   (text: contains / starts with / equals; number: = < > ≠).
  * col.chooser === false keeps a column out of the Show/Hide list. chooserModal shows that
  *   list in a modal with a Close button instead of a popover.
+ * Setup grids (SetupList variants):
+ *   col.keyCol    -> HeavyJob's gray frozen key column (Code, Full Name): sticky, shaded.
+ *   col.filterSelect -> the filter cell is a "Select… ▾" of the column's values (equals).
+ *   toolStyle 'classic' -> boxed toolbar buttons (red Clear Filters, Choose Columns, Export);
+ *   toolStyle 'grid'    -> gray header bar with link buttons: Export to Excel · Show/Hide Columns.
+ *   filterPlaceholder  -> filter cell placeholder ("Search", "Filter...").
+ *   paging.dt -> DataTables words: "Show [10] entries", "Search:", "« ‹ [n] of P › »".
+ *   rowAction { label, icon, onClick(row) } -> a right-hand link column (Details, Edit).
  */
 
 export const cellValue = (col, row) => (col.get ? col.get(row) : row?.[col.key]);
@@ -207,6 +215,7 @@ export default function DataGrid({
   initialSort, className = '', chooserLabel = 'Show/Hide Columns', keepTest = false, toolbarEnd, hiddenKeys, onHiddenKeys, rightTools = false, rowGroups = false,
   selectable = false, selected: selectedProp, onSelect, groupBy, onShown, isSelectable, onRowClick, groupHint = 'Drag here to set row groups',
   chooserModal = false, exportFile, variant, initialGroups, rowDetail, pdfTitle, pdfSubtitle, initialFilters, toolMode,
+  toolStyle, filterPlaceholder = 'Filter…', rowAction,
 }) {
   // variant="hjReport": HeavyJob's report grid (A12–A17): a right-aligned toolbar
   // (Show Totals · Expand All · Collapse All · export menu · copy · Search), header funnels,
@@ -306,6 +315,11 @@ export default function DataGrid({
     </td>
   ) : null);
   const hc = paging?.hcss;
+  const dt = paging?.dt;
+  const [pageInput, setPageInput] = useState('');
+  const keyCols = visible.filter((c) => c.keyCol).map((c) => c.key);
+  const keyClass = (c) => (c.keyCol ? ` hj-key-col${c.key === keyCols[keyCols.length - 1] ? ' last' : ''}` : '');
+  const selectOptions = (c) => [...new Set(rows.map((r) => text(cellValue(c, r))).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const hasTotals = columns.some((c) => c.total);
   const detailIds = rowDetail ? shown.map((r, i) => [keyOf(r, i), r]).filter(([, r]) => rowDetail(r) != null).map(([k]) => k) : [];
   const canFold = grouped || detailIds.length > 0;
@@ -479,29 +493,68 @@ export default function DataGrid({
           </td>
         )}
         {visible.map((c) => (
-          <td key={c.key} className={c.num ? 'num' : ''}>{c.render ? c.render(r) : text(cellValue(c, r))}</td>
+          <td key={c.key} className={`${c.num ? 'num' : ''}${keyClass(c)}`.trim() || undefined}>{c.render ? c.render(r) : text(cellValue(c, r))}</td>
         ))}
+        {rowAction && (
+          <td className="hj-action-col">
+            <button type="button" className="hj-row-action" onClick={() => rowAction.onClick(r)}>
+              {rowAction.icon && <Icon name={rowAction.icon} size={12} />}{rowAction.label}
+            </button>
+          </td>
+        )}
       </tr>
     )];
-    if (isOpen) out.push(<tr key={`${prefix}${k}:detail`} className="hj-row-detail"><td colSpan={lead + visible.length}>{detail}</td></tr>);
+    if (isOpen) out.push(<tr key={`${prefix}${k}:detail`} className="hj-row-detail"><td colSpan={lead + visible.length + (rowAction ? 1 : 0)}>{detail}</td></tr>);
     return out;
   }
 
   return (
     <div className={`hj-grid ${hj ? 'hj-grid-report ' : ''}${className}`}>
       {showToolbar && hj && hjToolbar}
-      {showToolbar && !hj && (
-        <div className={`hj-grid-toolbar${rightTools ? ' right' : ''}`}>
+      {showToolbar && !hj && toolStyle === 'grid' && (
+        <div className="hj-grid-toolbar hj-grid-headbar">
+          {toolbar}
+          <span className="hj-grow" />
+          {toolbarRight}
+          {exportName && (
+            <button type="button" className="hj-link-btn plain" onClick={exportCsv} disabled={!shown.length}>
+              <Icon name="excel" size={12} />{exportLabel}
+            </button>
+          )}
+          {columnChooser && (
+            <div className="hj-chooser" ref={chooserRef}>
+              <button type="button" className="hj-link-btn plain" aria-expanded={chooser} onClick={() => setChooser((x) => !x)}>
+                <Icon name="columns" size={12} />{chooserLabel}
+              </button>
+              {chooser && (
+                <div className="hj-chooser-menu right" role="menu">
+                  {columns.map((c) => (
+                    <label key={c.key} className="hj-radio">
+                      <input
+                        type="checkbox" checked={!hidden.has(c.key)}
+                        onChange={() => setHidden((h) => { const n = new Set(h); n.has(c.key) ? n.delete(c.key) : n.add(c.key); return n; })}
+                      />{c.label || c.key}
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          {toolbarEnd}
+        </div>
+      )}
+      {showToolbar && !hj && toolStyle !== 'grid' && (
+        <div className={`hj-grid-toolbar${rightTools ? ' right' : ''}${toolStyle === 'classic' ? ' classic' : ''}`}>
           {rightTools && <span className="hj-grow" />}
           {toolbar}
           {clearFilters && (
-            <button type="button" className="hj-link-btn" onClick={() => { setFilters({}); setOps({}); setSearch(''); }} disabled={!anyFilter}>
+            <button type="button" className={toolStyle === 'classic' ? 'hj-box-btn danger' : 'hj-link-btn'} onClick={() => { setFilters({}); setOps({}); setSearch(''); }} disabled={!anyFilter}>
               <Icon name="funnel" size={12} />Clear Filters
             </button>
           )}
           {columnChooser && (
             <div className="hj-chooser" ref={chooserRef}>
-              <button type="button" className="hj-link-btn" aria-expanded={chooser} onClick={() => setChooser((x) => !x)}>
+              <button type="button" className={toolStyle === 'classic' ? 'hj-box-btn' : 'hj-link-btn'} aria-expanded={chooser} onClick={() => setChooser((x) => !x)}>
                 <Icon name="columns" size={12} />{chooserLabel}
               </button>
               {chooserModalEl}
@@ -524,10 +577,10 @@ export default function DataGrid({
               <input type="checkbox" checked={showTotals} onChange={(e) => setShowTotals(e.target.checked)} />Show totals
             </label>
           )}
-          <span className="hj-grow" />
+          {toolStyle !== 'classic' && <span className="hj-grow" />}
           {toolbarRight}
           {exportName && (
-            <button type="button" className="hj-link-btn" onClick={exportCsv} disabled={!shown.length}>
+            <button type="button" className={toolStyle === 'classic' ? 'hj-box-btn' : 'hj-link-btn'} onClick={exportCsv} disabled={!shown.length}>
               <Icon name="excel" size={12} />{exportLabel}
             </button>
           )}
@@ -561,14 +614,14 @@ export default function DataGrid({
 
       {usePaging && paging.style !== 'grid' && (
         <div className="hj-dt-top">
-          <label className="hj-dt-length">{hc ? 'Display' : 'Show'}
+          <label className="hj-dt-length">{hc && !dt ? 'Display' : 'Show'}
             <select value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label="Rows per page">
               {(paging.sizes || [10, 25, 50, 100]).map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
-            {hc ? 'records' : 'entries'}
+            {hc && !dt ? 'records' : 'entries'}
           </label>
           {!hj && (
-            <label className="hj-dt-search">{hc ? 'Search:' : 'Search'}
+            <label className="hj-dt-search">{hc || dt ? 'Search:' : 'Search'}
               <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search" />
             </label>
           )}
@@ -601,7 +654,7 @@ export default function DataGrid({
                 return (
                   <th
                     key={c.key}
-                    className={`${c.num ? 'num' : ''} ${c.sortable === false ? '' : 'sortable'}`}
+                    className={`${c.num ? 'num' : ''} ${c.sortable === false ? '' : 'sortable'}${keyClass(c)}`}
                     style={c.width ? { width: c.width } : undefined}
                     title={c.title || (hj && c.sortable !== false ? 'Click to sort; Shift+click to add a sort' : undefined)}
                     aria-sort={at === 0 ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}
@@ -648,13 +701,22 @@ export default function DataGrid({
                   </th>
                 );
               })}
+              {rowAction && <th className="hj-action-col" aria-label={rowAction.label} />}
             </tr>
             {filterRow && (
               <tr className="hj-filter-row">
                 {lead > 0 && <th colSpan={lead} />}
                 {visible.map((c) => (
-                  <th key={c.key}>
-                    {c.filterable === false ? null : hj ? (
+                  <th key={c.key} className={keyClass(c).trim() || undefined}>
+                    {c.filterable === false ? null : c.filterSelect && !hj ? (
+                      <span className="hj-col-filter">
+                        <select aria-label={`Filter ${c.label}`} value={filters[c.key] || ''}
+                          onChange={(e) => { const v = e.target.value; setFilters((f) => ({ ...f, [c.key]: v })); setOps((x) => ({ ...x, [c.key]: 'equals' })); }}>
+                          <option value="">Select…</option>
+                          {selectOptions(c).map((v) => <option key={v} value={v}>{v}</option>)}
+                        </select>
+                      </span>
+                    ) : hj ? (
                       <span className="hj-col-filter">
                         <Icon name="search" size={10} />
                         <input
@@ -673,7 +735,7 @@ export default function DataGrid({
                             onPick={(o) => { setOps((x) => ({ ...x, [c.key]: o })); setOpMenu(''); }} />
                         ) : <Icon name="funnel" size={10} />}
                         <input
-                          placeholder="Filter…"
+                          placeholder={filterPlaceholder}
                           aria-label={`Filter ${c.label}`}
                           value={filters[c.key] || ''}
                           onChange={(e) => setFilters((f) => ({ ...f, [c.key]: e.target.value }))}
@@ -682,6 +744,7 @@ export default function DataGrid({
                     )}
                   </th>
                 ))}
+                {rowAction && <th />}
               </tr>
             )}
           </thead>
@@ -737,7 +800,28 @@ export default function DataGrid({
           </div>
         </div>
       )}
-      {pg && paging.style !== 'grid' && (
+      {pg && dt && (
+        <div className="hj-dt-bottom">
+          <span className="hj-dt-info">
+            {shown.length ? `Showing ${pg.start + 1} to ${pg.end} of ${shown.length} entries` : 'Showing 0 to 0 of 0 entries'}
+            {shown.length !== rows.length ? ` (filtered from ${rows.length} total entries)` : ''}
+          </span>
+          <div className="hj-pager hj-dt-pager" role="navigation" aria-label="Pages">
+            <button type="button" disabled={pg.page <= 1} onClick={() => setPage(1)} aria-label="First page">«</button>
+            <button type="button" disabled={pg.page <= 1} onClick={() => setPage(pg.page - 1)} aria-label="Previous page">‹</button>
+            <input
+              className="hj-page-input" aria-label="Page" inputMode="numeric" value={pageInput || String(pg.page)}
+              onChange={(e) => setPageInput(e.target.value.replace(/\D/g, ''))}
+              onBlur={() => { if (pageInput) setPage(Number(pageInput)); setPageInput(''); }}
+              onKeyDown={(e) => { if (e.key === 'Enter') { if (pageInput) setPage(Number(pageInput)); setPageInput(''); } }}
+            />
+            <span className="hj-pager-of">of {pg.pages}</span>
+            <button type="button" disabled={pg.page >= pg.pages} onClick={() => setPage(pg.page + 1)} aria-label="Next page">›</button>
+            <button type="button" disabled={pg.page >= pg.pages} onClick={() => setPage(pg.pages)} aria-label="Last page">»</button>
+          </div>
+        </div>
+      )}
+      {pg && paging.style !== 'grid' && !dt && (
         <div className="hj-dt-bottom">
           <span className="hj-dt-info">
             {shown.length ? `Showing ${pg.start + 1} to ${pg.end} of ${shown.length} entries` : 'Showing 0 to 0 of 0 entries'}

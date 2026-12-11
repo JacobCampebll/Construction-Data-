@@ -1,7 +1,7 @@
 // Left navigation tree, in HeavyJob order, plus the matching used for the
 // active item and the breadcrumb trail. Pure functions so they can be tested.
 import { REPORT_TREE, reportPath, navLabelOf } from './reportList.js';
-import { SETUP_TREE, ALLEN_ADMIN, setupPath } from './setupList.js';
+import { SETUP_TREE, ALLEN_ADMIN, setupPath, setupDetail } from './setupList.js';
 
 const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
@@ -20,9 +20,11 @@ function reportNodes() {
 
 function setupNodes() {
   const leaf = ([slug, label]) => ({ key: `s-${slug}`, label, to: setupPath(slug), role: 'admin' });
+  // Pages inside HeavyJob's groups carry a small icon (A3); Allen Admin pages stay plain.
+  const child = (allen) => (t) => ({ ...leaf(t), ...(!allen && t[2] ? { leafIcon: t[2] } : {}) });
   return SETUP_TREE.map((n) => (n.leaf
     ? leaf(n.leaf)
-    : { key: `sg-${slugify(n.group)}`, label: n.group, role: 'admin', crumb: n.group !== ALLEN_ADMIN, children: n.items.map(leaf) }));
+    : { key: `sg-${slugify(n.group)}`, label: n.group, role: 'admin', crumb: n.group !== ALLEN_ADMIN, children: n.items.map(child(n.group === ALLEN_ADMIN)) }));
 }
 
 export function buildNav({ isOffice = false, isAdmin = false } = {}) {
@@ -135,9 +137,19 @@ function groupsAbove(nodes, key, above = []) {
   return null;
 }
 
-// Returns { trail: [labels], activeKey, openKeys: [ancestor keys], icon }.
+// Returns { trail: [labels], links: [path or null per crumb], activeKey, openKeys: [ancestor keys], icon }.
 // opts.cardScope: 'all' | 'mine', the Time Cards list a card was opened from.
+// opts.tail: the last crumb a detail page names (a Setup record: Job List › 100100). Setup detail
+// routes (/setup/<slug>/…) get the parent page's trail, the parent as a link, then the tail.
 export function locate(tree, pathname, search = '', opts = {}) {
+  const detail = setupDetail(pathname);
+  if (detail) {
+    const parent = locate(tree, setupPath(detail.slug), '', {});
+    if (parent.trail.length) {
+      const links = parent.trail.map((_, i) => (i === parent.trail.length - 1 ? setupPath(detail.slug) : null));
+      return { ...parent, trail: [...parent.trail, opts.tail || detail.tail], links: [...links, null] };
+    }
+  }
   let best = null;
   const walk = (nodes, ancestors) => {
     for (const n of nodes) {

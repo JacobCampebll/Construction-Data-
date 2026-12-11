@@ -100,13 +100,15 @@ describe('Setup tree (I1)', () => {
     expect(labels(setup.children)).toEqual([
       'Jobs', 'Employees', 'Equipment', 'Materials', 'Non-Work Hour Codes', 'Export to Accounting', 'Preferences', 'Allen Admin',
     ]);
-    expect(labels(node(setup.children, 'Jobs').children)).toEqual(['Job List', 'Transaction Tags']);
+    expect(labels(node(setup.children, 'Jobs').children)).toEqual(['Job List', 'Setup Filters', 'Transaction Tags']);
     expect(labels(node(setup.children, 'Employees').children)).toEqual(['Employee List', 'Rates', 'T&M Rates', 'Pay Classes', 'Cost Adjustments', "Workers' Comp"]);
     expect(labels(node(setup.children, 'Allen Admin').children)).toEqual([
-      'Phase Groups', 'Rate Sets', 'Departments', 'List Sync', 'Integrations', 'Users', 'User Capabilities', 'Schedule Jobs', 'Cost Codes',
+      'Phase Groups', 'Rate Sets', 'Material Costs', 'Departments', 'List Sync', 'Integrations', 'Users', 'User Capabilities', 'Schedule Jobs', 'Cost Codes',
     ]);
     expect(labels(node(setup.children, 'Equipment').children)).toEqual(['Equipment List', 'Rates', 'T&M Rates']);
-    expect(labels(node(setup.children, 'Materials').children).slice(0, 2)).toEqual(['Vendor List', 'Library Materials']);
+    expect(labels(node(setup.children, 'Materials').children)).toEqual(['Vendor List', 'Library Materials']);
+    expect(findSetup('setup-filters').label).toBe('Setup Filters');
+    expect(findSetup('material-costs').group).toBe('Allen Admin');
   });
 
   it('gives every page its own route and a title', () => {
@@ -261,3 +263,30 @@ describe('Safety module menu (A1, A9, A10)', () => {
     expect(safetyMobileLinks(buildSafetyNav({})).map((l) => l.label)).not.toContain('Setup');
   });
 });
+
+describe('Setup Pass A navigation (A3, A4)', () => {
+  const tree = buildNav({ isOffice: true, isAdmin: true });
+  const setup = node(tree, 'Setup');
+
+  it('gives HeavyJob group pages a small icon; Allen Admin pages stay plain', () => {
+    const icons = (g) => node(setup.children, g).children.map((c) => c.leafIcon || null);
+    expect(icons('Jobs')).toEqual(['user', 'tag', 'tag']);
+    expect(icons('Employees')).toEqual(['user', 'dollar', 'dollar', 'sitemap', 'plus', 'medkit']);
+    expect(icons('Equipment')).toEqual(['equipment', 'dollar', 'dollar']);
+    expect(icons('Materials')).toEqual(['handshake', 'tag']);
+    expect(icons('Allen Admin').every((x) => x === null)).toBe(true);
+  });
+
+  it('detail routes end with the record and link their parent page', () => {
+    const job = locate(tree, '/setup/jobs/100100');
+    expect(job.trail).toEqual(['Setup', 'Jobs', 'Job List', '100100']);
+    expect(job.links).toEqual([null, null, '/setup/jobs', null]);
+    expect(job.activeKey).toBe('s-jobs');
+    expect(locate(tree, '/setup/employee-rates/set/PRIVATE').trail).toEqual(['Setup', 'Employees', 'Rates', 'PRIVATE']);
+    expect(locate(tree, '/setup/equipment-rates/set/EQUIP').trail).toEqual(['Setup', 'Equipment', 'Rates', 'EQUIP']);
+    expect(locate(tree, '/setup/jobs/100100', '', { tail: 'Boonesboro' }).trail.at(-1)).toBe('Boonesboro');
+    expect(locate(tree, '/setup/jobs').trail).toEqual(['Setup', 'Jobs', 'Job List']);
+    expect(locate(tree, '/setup/nope/1').trail).toEqual([]);
+  });
+});
+

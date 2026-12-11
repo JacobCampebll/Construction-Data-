@@ -143,6 +143,8 @@ function NavTree({ nodes, depth, activeKey, open, toggle, collapsed }) {
                 onClick={() => toggle(n.key)}
               >
                 {depth === 0 && <Icon name={n.icon} size={16} className="hj-nav-icon" />}
+                {/* HeavyJob marks the open Setup group with » (01b–01e). */}
+                {containsActive && n.key.startsWith('sg-') && <span className="hj-nav-mark" aria-hidden="true">» </span>}
                 <span className="hj-nav-label">{n.label}</span>
                 <Icon name={isOpen ? 'down' : 'right'} size={10} className="hj-chevron" />
               </button>
@@ -152,6 +154,7 @@ function NavTree({ nodes, depth, activeKey, open, toggle, collapsed }) {
                 aria-current={isActive ? 'page' : undefined} title={collapsed ? n.label : undefined}
               >
                 {depth === 0 && <Icon name={n.icon} size={16} className="hj-nav-icon" />}
+                {n.leafIcon && <Icon name={n.leafIcon} size={11} className="hj-nav-leaf-icon" />}
                 {/* HeavyJob marks the open report with » (A4). */}
                 {isActive && depth > 0 && n.key.startsWith('r-') && <span className="hj-nav-mark" aria-hidden="true">» </span>}
                 <span className="hj-nav-label">{n.label}</span>
@@ -239,7 +242,8 @@ export default function AppShell({ profile, isOffice, isAdmin, isSafety = false,
   // The Time Cards workspace remembers which list (All Cards / My Cards) a card was opened from.
   const where = useMemo(() => (safety
     ? locateSafety(tree, loc.pathname, loc.search, tail)
-    : locate(tree, loc.pathname, loc.search, { cardScope: lastCardScope(isOffice) })), [tree, loc.pathname, loc.search, isOffice, safety, tail]);
+    : locate(tree, loc.pathname, loc.search, { cardScope: lastCardScope(isOffice), tail })), [tree, loc.pathname, loc.search, isOffice, safety, tail]);
+  const crumbs = where.links ? where.trail.map((label, i) => (where.links[i] ? { label, to: where.links[i] } : label)) : where.trail;
   const links = useMemo(() => (safety ? safetyMobileLinks(tree) : undefined), [safety, tree]);
   // The phone-first quick observation page has no side menu.
   const bare = loc.pathname === '/safety/observe';
@@ -258,7 +262,7 @@ export default function AppShell({ profile, isOffice, isAdmin, isSafety = false,
         </div>
         {!bare && <Sidebar key={safety ? 'safety' : 'manager'} tree={tree} where={where} collapsed={collapsed} onToggleCollapsed={setColl} />}
         <div className="hj-body">
-          <Breadcrumb trail={where.trail} icon={where.icon} />
+          <Breadcrumb trail={crumbs} icon={where.icon} />
           <main className="hj-main">{children}</main>
         </div>
       </div>

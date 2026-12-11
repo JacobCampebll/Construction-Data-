@@ -32,7 +32,7 @@ vi.mock('../../../lib/session.jsx', () => ({ useSession: () => ({ weekStart: 1, 
 
 const { default: Setup, PREF_TABS } = await import('../Setup.jsx');
 const { default: Admin, TABLES, RATE_TABLES, gridColumns, prefDraft, prefChanges, prefIsLive, jobTagsText } = await import('../../Admin.jsx');
-const { tagGroup, tagLabel, groupTags } = await import('../../admin/Tags.jsx');
+const { tagGroup, tagLabel, groupTags, groupLabel } = await import('../../admin/Tags.jsx');
 
 function Where() {
   const l = useLocation();
@@ -99,20 +99,43 @@ describe('Transaction Tags groups (I5)', () => {
     expect(tagGroup(data.tag[0])).toBe('Paving');
     expect(tagLabel(data.tag[0])).toBe('Night work');
     expect(tagGroup(data.tag[1])).toBe('Job Tags');
-    expect(groupTags(data.tag).map(([g, l]) => [g, l.length])).toEqual([['Job Tags', 1], ['Paving', 2]]);
+    // C6: named groups first, then the ungrouped bars.
+    expect(groupTags(data.tag).map(([g, l]) => [g, l.length])).toEqual([['Paving', 2], ['Job Tags', 1]]);
+    expect(groupTags([{ id: 'a', name: 'General thing', applies_to: 'any' }, { id: 'b', name: 'Z: z', applies_to: 'job' }, { id: 'c', name: 'Cc', applies_to: 'cost_code' }, { id: 'd', name: 'Jj', applies_to: 'job' }])
+      .map(([g]) => g)).toEqual(['Z', 'Job Tags', 'Cost Code Tags', 'Job and Cost Code Tags']);
+    expect(groupLabel('Job and Cost Code Tags')).toBe('GENERAL');
+    expect(groupLabel('Paving')).toBe('PAVING');
   });
 
-  it('shows collapsible groups with Download All and Add Group', async () => {
-    open('/setup/tags');
+  it('HeavyJob look: intro, Download All, + Add Group first, Edit links, no Delete on bars (C5)', async () => {
+    const { container } = open('/setup/tags');
     expect(screen.getByRole('heading', { name: 'Transaction Tags' })).toBeTruthy();
+    expect(screen.getByText(/Tag your transactions to easily find what you need later \(in reports, accounting exports, etc\.\)\. To get started, set up your transaction tags below\./)).toBeTruthy();
     expect(screen.getByRole('button', { name: /DOWNLOAD ALL/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Add Group/ })).toBeTruthy();
-    const bar = await screen.findByRole('button', { name: /Paving/ });
-    expect(bar.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Night work' })).toBeTruthy();
-    fireEvent.click(bar);
+    const bar = await screen.findByRole('button', { name: /^PAVING/ });
+    const bars = container.querySelector('.hj-group-bars');
+    expect(bars.firstElementChild.textContent).toBe('Add Group');
+    expect([...bars.querySelectorAll('.hj-group-name')].map((n) => n.textContent)).toEqual(['PAVING', 'JOB TAGS']);
+    expect(screen.getAllByRole('button', { name: /^Edit / })).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /^Delete / })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: /New tag/ })).toBeNull();
     expect(bar.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByRole('button', { name: 'Night work' })).toBeNull();
+    fireEvent.click(bar);
+    expect(bar.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('Night work')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Add Group' }));
+    expect(screen.getByRole('textbox', { name: /New tag/ })).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Group name' })).toBeTruthy();
+  });
+
+  it('Edit opens the group editor with its tags (C5)', async () => {
+    open('/setup/tags');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit PAVING' }));
+    const dlg = screen.getByRole('dialog', { name: 'Edit PAVING' });
+    expect(within(dlg).getByRole('textbox', { name: 'Group name' }).value).toBe('Paving');
+    expect(within(dlg).getByRole('button', { name: 'Overlay' })).toBeTruthy();
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Night work' }));
+    expect(within(dlg).getByRole('heading', { name: 'Paving: Night work' })).toBeTruthy();
   });
 });
 
@@ -141,7 +164,7 @@ describe('Setup routes', () => {
   it('Job List has the JOB STATUS and JOB TAGS strip and no Add Job', async () => {
     const { container } = open('/setup/jobs');
     const strip = container.querySelector('.hj-setup-strip');
-    expect([...strip.querySelectorAll('.hj-strip-label')].map((l) => l.textContent)).toEqual(['JOB STATUS', 'JOB TAGS']);
+    await waitFor(() => expect([...strip.querySelectorAll('.hj-strip-label')].map((l) => l.textContent)).toEqual(['JOB STATUS', 'JOB TAGS', 'SETUP FILTERS']));
     expect(within(strip).getByRole('combobox', { name: 'Job status' }).value).toBe('active');
     expect(within(strip).getByText('Click to select')).toBeTruthy();
     expect(screen.getByRole('searchbox', { name: 'Search jobs' })).toBeTruthy();

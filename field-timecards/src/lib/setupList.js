@@ -1,29 +1,30 @@
 // Setup pages in HeavyJob's sidebar order. Each page has its own route: /setup/<slug>.
 export const ALLEN_ADMIN = 'Allen Admin';
 
-// A node is either a group { group, icon, items: [[slug, label]] } or a single page { leaf: [slug, label, icon] }.
+// A node is either a group { group, icon, items: [[slug, label, leafIcon?]] } or a single page { leaf: [slug, label, icon] }.
+// leafIcon: HeavyJob's small icon before a page in an open group (Jobs, Employees, Equipment, Materials).
 export const SETUP_TREE = [
   { group: 'Jobs', icon: 'jobs', items: [
-    ['jobs', 'Job List'],
-    ['tags', 'Transaction Tags'],
+    ['jobs', 'Job List', 'user'],
+    ['setup-filters', 'Setup Filters', 'tag'],
+    ['tags', 'Transaction Tags', 'tag'],
   ] },
   { group: 'Employees', icon: 'users', items: [
-    ['employees', 'Employee List'],
-    ['employee-rates', 'Rates'],
-    ['employee-tm-rates', 'T&M Rates'],
-    ['pay-classes', 'Pay Classes'],
-    ['cost-adjustments', 'Cost Adjustments'],
-    ['workers-comp', "Workers' Comp"],
+    ['employees', 'Employee List', 'user'],
+    ['employee-rates', 'Rates', 'dollar'],
+    ['employee-tm-rates', 'T&M Rates', 'dollar'],
+    ['pay-classes', 'Pay Classes', 'sitemap'],
+    ['cost-adjustments', 'Cost Adjustments', 'plus'],
+    ['workers-comp', "Workers' Comp", 'medkit'],
   ] },
   { group: 'Equipment', icon: 'equipment', items: [
-    ['equipment', 'Equipment List'],
-    ['equipment-rates', 'Rates'],
-    ['equipment-tm-rates', 'T&M Rates'],
+    ['equipment', 'Equipment List', 'equipment'],
+    ['equipment-rates', 'Rates', 'dollar'],
+    ['equipment-tm-rates', 'T&M Rates', 'dollar'],
   ] },
   { group: 'Materials', icon: 'file', items: [
-    ['vendors', 'Vendor List'],
-    ['materials', 'Library Materials'],
-    ['material-costs', 'Material Costs'],
+    ['vendors', 'Vendor List', 'handshake'],
+    ['materials', 'Library Materials', 'tag'],
   ] },
   { leaf: ['hour-codes', 'Non-Work Hour Codes', 'timecard'] },
   { leaf: ['export', 'Export to Accounting', 'download'] },
@@ -32,6 +33,7 @@ export const SETUP_TREE = [
   { group: ALLEN_ADMIN, icon: 'setup', items: [
     ['phase-groups', 'Phase Groups'],
     ['rate-sets', 'Rate Sets'],
+    ['material-costs', 'Material Costs'],
     ['departments', 'Departments'],
     ['list-sync', 'List Sync'],
     ['integrations', 'Integrations'],
@@ -47,7 +49,7 @@ export const setupPath = (slug) => `/setup/${slug}`;
 export function setupPages() {
   return SETUP_TREE.flatMap((n) => (n.leaf
     ? [{ slug: n.leaf[0], label: n.leaf[1], group: null }]
-    : n.items.map(([slug, label]) => ({ slug, label, group: n.group }))));
+    : n.items.map(([slug, label, icon]) => ({ slug, label, group: n.group, icon: icon || null }))));
 }
 
 export const findSetup = (slug) => setupPages().find((p) => p.slug === slug) || null;
@@ -75,4 +77,13 @@ export function legacySetupPath(search = '') {
   const slug = LEGACY_TABS[tab] || 'users';
   const q = p.get('q');
   return `${setupPath(slug)}${q ? `?q=${encodeURIComponent(q)}` : ''}`;
+}
+
+// Detail routes under a Setup page (/setup/jobs/100100, /setup/employee-rates/set/PRIVATE):
+// the page's slug and the record named in the last crumb.
+export function setupDetail(pathname = '') {
+  const m = /^\/setup\/([^/]+)\/(.+?)\/?$/.exec(pathname);
+  if (!m || !findSetup(m[1])) return null;
+  const rest = m[2].split('/').filter(Boolean);
+  return { slug: m[1], tail: decodeURIComponent(rest[rest.length - 1] || '') };
 }

@@ -38,7 +38,7 @@ export default function ExportAccounting() {
         </label>
         <span className="ea-primary" title="This template builds the payroll and cost export files."><Icon name="check" size={13} />Primary template</span>
       </div>
-      <div className="hj-tabs" role="tablist" aria-label="Mapping">
+      <div className="hj-tabs folder" role="tablist" aria-label="Mapping">
         {Object.entries(LAYOUTS).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l.label}</button>
         ))}
