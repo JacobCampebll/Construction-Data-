@@ -138,6 +138,8 @@ export const SAFETY_TILES = [
 ];
 // HeavyJob's third slot. Every tile stays inside the Field App (/field/*).
 export const PLANNING_TILES = [
+  { key: 'repairs', label: 'Repair Requests', icon: 'wrench', to: '/field/repair-requests' },
+  { key: 'trucks', label: 'Truck Orders', icon: 'equipment', to: '/field/truck-orders' },
   { key: 'job-notes', label: 'Job Notes', icon: 'editdoc', to: '/field/job-notes' },
 ];
 

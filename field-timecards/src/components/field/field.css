@@ -566,3 +566,33 @@ button.fa-chip { min-height: 36px; padding: 0 16px; border: 0; font: inherit; fo
 
 /* Field Time Card header: "Time Card (000918 — Job Name)", one line, ellipsis on narrow screens. */
 .fa-tc-title { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Repair Requests and Truck Orders (Field App): Allen green rows, orange accent for "down", 44 px taps. */
+.fa-req-filters { flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.fa-req-context { font-weight: 700; color: var(--primary-dark); margin-right: auto; }
+.fa-seg.fa-req-seg { width: auto; height: auto; box-sizing: border-box; }
+.fa-seg.fa-req-seg button { min-height: var(--tap); min-width: var(--tap); padding: 0 14px; font-weight: 600; }
+.fa-req-field { display: inline-flex; align-items: center; gap: 8px; }
+.fa-req-field input, .fa-requests .fa-group-col input { min-height: var(--tap); box-sizing: border-box; padding: 0 10px; border: 1px solid var(--fa-hair); border-radius: 6px; font: inherit; background: #fff; }
+.fa-req-list .fa-req-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; text-align: left; border-left: 4px solid var(--primary); }
+.fa-req-row.rq-down { border-left-color: var(--accent); }
+.fa-req-main { display: grid; gap: 4px; flex: 1; min-width: 0; }
+.fa-req-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fa-req-desc { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fa-req-meta { font-size: 14px; }
+.fa-req-chip { display: inline-flex; align-items: center; min-height: 24px; padding: 0 10px; border-radius: var(--radius-pill); background: var(--primary-tint); color: var(--primary-dark); font-size: 13px; font-weight: 700; }
+.fa-req-chip.p-down { background: var(--accent); color: #fff; }
+.fa-req-chip.p-high { background: var(--warn-tint); color: var(--ink-strong); }
+.fa-req-chip.s-done, .fa-req-chip.s-cancelled, .fa-req-chip.t-filled, .fa-req-chip.t-cancelled { background: #f2f2f2; color: var(--muted); }
+.fa-req-chip.s-open, .fa-req-chip.t-requested { background: var(--primary); color: #fff; }
+.fa-req-status { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; }
+.fa-req-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.fa-req-cols + .fa-req-cols, .fa-group-col + .fa-req-cols, .fa-req-cols + .fa-group-col { border-top: 1px solid var(--fa-hair); }
+.fa-req-steps { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+.fa-req-submit { width: 100%; }
+.fa-req-clear { justify-self: start; min-height: var(--tap); }
+.fa-req-search { width: 100%; min-height: var(--tap); box-sizing: border-box; padding: 0 12px; border: 1px solid var(--fa-hair); border-radius: 8px; font: inherit; }
+.fa-req-count { margin: 6px 0; }
+.fa-req-more { width: 100%; margin-top: 10px; }
+.fa-req-totals { margin: 0 0 8px; font-weight: 600; }
+.fa-req-note { font-size: 14px; margin-top: 16px; }

@@ -29,7 +29,7 @@ beforeEach(() => {
 });
 
 describe('Work Plan (A3–A8, A12–A15)', () => {
-  it('foreman: header bar, info band, no manager row, 10 field + safety rings and 1 planning tile', async () => {
+  it('foreman: header bar, info band, no manager row, 10 field + safety rings and 3 planning tiles', async () => {
     await go();
     expect(screen.getByRole('heading', { name: 'Work Plan' })).toBeTruthy();
     expect(screen.getByText('ALLENCO TRUCKING')).toBeTruthy();
@@ -46,9 +46,10 @@ describe('Work Plan (A3–A8, A12–A15)', () => {
     const safety = within(screen.getByRole('region', { name: 'Safety reporting' })).getAllByRole('link');
     expect(safety.map((a) => a.textContent)).toEqual(['Inspections', 'Near Miss', 'Incidents', 'Observations']);
     expect(hrefs(safety)).toEqual(['/field/inspections', '/field/near-miss', '/field/incidents', '/field/observations']);
-    expect(document.querySelectorAll('.fa-tile-ring')).toHaveLength(11);
+    expect(document.querySelectorAll('.fa-tile-ring')).toHaveLength(13);
     const planning = within(screen.getByRole('region', { name: 'Planning' })).getAllByRole('link');
-    expect(hrefs(planning)).toEqual(['/field/job-notes']);
+    expect(planning.map((a) => a.textContent)).toEqual(['Repair Requests', 'Truck Orders', 'Job Notes']);
+    expect(hrefs(planning)).toEqual(['/field/repair-requests', '/field/truck-orders', '/field/job-notes']);
     // Strict device routing: no Work Plan tile leaves the Field App.
     for (const a of document.querySelectorAll('.fa-workplan a')) expect(a.getAttribute('href')).toMatch(/^\/field(\/|$)/);
   });
@@ -172,9 +173,13 @@ describe('Work Plan (A3–A8, A12–A15)', () => {
   it('the Work Plan has no Desktop Manager links (strict device routing)', async () => {
     state.session = kit.session(kit.OFFICE);
     await go();
-    for (const name of ['Truck Orders', 'Repair Requests', 'Live Allen Data', 'Field Links', /Desktop/i, /Manager view/i]) {
+    for (const name of ['Live Allen Data', 'Field Links', /Desktop/i, /Manager view/i]) {
       expect(screen.queryByRole('link', { name })).toBeNull();
     }
+    // Repair Requests and Truck Orders are back, as native Field App screens.
+    expect(screen.getByRole('link', { name: 'Repair Requests' }).getAttribute('href')).toBe('/field/repair-requests');
+    expect(screen.getByRole('link', { name: 'Truck Orders' }).getAttribute('href')).toBe('/field/truck-orders');
+    for (const a of document.querySelectorAll('a[href]')) expect(a.getAttribute('href')).not.toMatch(/^\/(requests|live|field-links)/);
   });
 
   it('the safety tools open their Field App screens (Pass C), not the full page', async () => {

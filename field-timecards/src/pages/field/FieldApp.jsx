@@ -20,6 +20,8 @@ import FieldNearMiss from './FieldNearMiss.jsx';
 import FieldIncidents from './FieldIncidents.jsx';
 import FieldIncidentForm from './FieldIncidentForm.jsx';
 import FieldObservations from './FieldObservations.jsx';
+import FieldRepairRequests from './FieldRepairRequests.jsx';
+import FieldTruckOrders from './FieldTruckOrders.jsx';
 
 /*
  * The Field App (iPad), under /field. Its own frame (FieldShell): no sidebar, no breadcrumb.
@@ -50,6 +52,8 @@ export default function FieldApp() {
         <Route path="incidents" element={<FieldIncidents />} />
         <Route path="incidents/:id" element={<FieldIncidentForm />} />
         <Route path="observations" element={<FieldObservations />} />
+        <Route path="repair-requests/:id?" element={<FieldRepairRequests />} />
+        <Route path="truck-orders/:id?" element={<FieldTruckOrders />} />
         <Route path="*" element={<Navigate to="/field" replace />} />
       </Routes>
     </FieldShell>

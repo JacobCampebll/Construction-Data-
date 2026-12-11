@@ -7,7 +7,7 @@ import { useLoad, ErrorNote, JobPicker } from '../components/ui.jsx';
 import DataGrid from '../components/hj/DataGrid.jsx';
 import { Spinner } from '../components/hj/Feedback.jsx';
 import { label } from '../lib/safety.js';
-import { REPAIR_PRIORITY, REPAIR_STATUS, TRUCK_STATUS, repairNext, truckNext, sortRepairs } from '../lib/fieldOps.js';
+import { REPAIR_PRIORITY, REPAIR_STATUS, TRUCK_STATUS, repairNext, truckNext, sortRepairs, validateRepair, repairRow, repairMovePatch, truckRow, truckMovePatch } from '../lib/fieldOps.js';
 
 export const REQUEST_TABS = [['repairs', 'Repair Requests'], ['trucks', 'Truck Orders']];
 const sameEmail = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
@@ -39,10 +39,7 @@ function RepairsTab({ job, me }) {
   const rows = sortRepairs(list.data).filter((r) => show === 'all' || !['done', 'cancelled'].includes(r.status));
   async function move(r, status) {
     setErr('');
-    const closing = ['done', 'cancelled'].includes(status);
-    const patch = { status, closed_at: closing ? new Date().toISOString() : null, closed_by: closing ? me.email : null };
-    if (notes[r.id] != null) patch.shop_notes = blank(notes[r.id]);
-    const { error } = await db.from('equipment_repair_request').update(patch).eq('id', r.id);
+    const { error } = await db.from('equipment_repair_request').update(repairMovePatch(status, me.email, notes[r.id])).eq('id', r.id);
     if (error) setErr(friendly(error)); else list.reload();
   }
   async function saveNote(r) {
@@ -94,13 +91,9 @@ function RepairForm({ job, fleet, onDone }) {
   const [err, setErr] = useState('');
   async function save(e) {
     e.preventDefault();
-    if (!f.equipment_id && !f.equipment_no.trim()) { setErr('Pick the unit or type its number.'); return; }
-    if (!f.problem.trim()) { setErr('Describe the problem.'); return; }
-    const eq = fleet.find((x) => x.id === f.equipment_id);
-    const { error } = await db.from('equipment_repair_request').insert({
-      equipment_id: f.equipment_id || null, equipment_no: eq?.equipment_no || blank(f.equipment_no),
-      priority: f.priority, problem: f.problem.trim(), job_number: pick?.job_number || null,
-    });
+    const bad = validateRepair(f);
+    if (bad) { setErr(bad); return; }
+    const { error } = await db.from('equipment_repair_request').insert(repairRow(f, { fleet, jobNumber: pick?.job_number }));
     if (error) setErr(friendly(error)); else onDone();
   }
   return (
@@ -138,7 +131,7 @@ function TrucksTab({ job, me }) {
   }, [job?.job_number, from]);
   async function move(t, status) {
     setErr('');
-    const { error } = await db.from('truck_order').update({ status, ...(status === 'confirmed' ? { confirmed_by: me.email } : {}) }).eq('id', t.id);
+    const { error } = await db.from('truck_order').update(truckMovePatch(status, me.email)).eq('id', t.id);
     if (error) setErr(friendly(error)); else list.reload();
   }
   const cols = [
@@ -181,17 +174,9 @@ function TruckForm({ job, onDone }) {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   async function save(e) {
     e.preventDefault();
-    if (!pick) { setErr('Pick the job.'); return; }
-    const n = (v) => (v === '' ? null : Number(v));
-    const tons = n(f.tons); const trucks = n(f.truck_count);
-    if ((tons != null && (Number.isNaN(tons) || tons < 0)) || (trucks != null && (!Number.isInteger(trucks) || trucks < 0))) { setErr('Tons and trucks must be 0 or more (trucks a whole number).'); return; }
-    if (tons == null && trucks == null) { setErr('Enter tons, trucks or both.'); return; }
-    const { error } = await db.from('truck_order').insert({
-      job_number: pick.job_number, order_date: f.order_date,
-      needed_at: f.time ? new Date(`${f.order_date}T${f.time}`).toISOString() : null,
-      phase_code: blank(f.phase_code), plant_site: blank(f.plant_site), mix_code: blank(f.mix_code),
-      tons, truck_count: trucks, hauler: blank(f.hauler), notes: blank(f.notes),
-    });
+    const { row, error: bad } = truckRow(f, pick?.job_number);
+    if (bad) { setErr(bad); return; }
+    const { error } = await db.from('truck_order').insert(row);
     if (error) setErr(friendly(error)); else onDone();
   }
   return (
