@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { db, must, rpc, friendly } from '../../lib/supabase.js';
 import { useSession } from '../../lib/session.jsx';
 import { today as todayFn, addDays } from '../../lib/dates.js';
@@ -99,7 +99,6 @@ export function UnsentText({ job, date }) {
  */
 export default function FieldTimeCard() {
   const f = useField();
-  const nav = useNavigate();
   const { profile, isOffice, settings } = useSession();
   const [foreman, setForeman] = useState(null);
   const dc = useDayCard({ withFull: true, foreman });
@@ -255,7 +254,7 @@ export default function FieldTimeCard() {
         </Modal>
       )}
       {dialog === 'notes' && full && <Modal title="Cost code notes" onClose={() => setDialog(null)} wide><ProductionTab full={full} refs={dc.refs} editable={dc.editable} reload={dc.reload} reloadHeader={dc.reload} setErr={setErr} isOffice={isOffice} profile={profile} settings={settings} /></Modal>}
-      {dialog === 'copy' && card && <CopyDialog card={card} onClose={() => setDialog(null)} onDone={(id) => { setDialog(null); f.notify('Copied. The new card is on that day.'); nav(`/card/${id}`); }} />}
+      {dialog === 'copy' && card && <CopyDialog card={card} onClose={() => setDialog(null)} onDone={() => { setDialog(null); f.notify('Copied. The new card is on that day.'); }} />}
       {dialog === 'prev' && <CopyPrevious owner={dc.owner} date={f.date} onClose={() => setDialog(null)} onDone={async () => { setDialog(null); await dc.reload(); }} />}
       {dialog === 'pull' && full && <PullTickets full={full} onClose={() => setDialog(null)} onAdded={dc.reload} />}
       {dialog === 'shift' && card && <ShiftDialog card={card} onClose={() => setDialog(null)} onSaved={async () => { setDialog(null); await dc.reload(); }} />}

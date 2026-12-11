@@ -1,8 +1,6 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useSession } from '../../lib/session.jsx';
 import { useHideTestData } from '../../lib/testData.js';
-import { writeFieldMode } from '../../lib/fieldMode.js';
 import { db } from '../../lib/supabase.js';
 import { LOCAL_PREFIX, LOCAL_NOTE } from '../../lib/setupStore.js';
 import { DEFAULT_DIARY_TAGS, diaryTagList } from '../../lib/fieldApp.js';
@@ -16,13 +14,12 @@ export const readStartView = () => { try { return localStorage.getItem(VIEW_KEY)
 export const writeStartView = (v) => { try { localStorage.setItem(VIEW_KEY, v); } catch { /* private mode */ } };
 
 /*
- * Field App settings: default job, start view, hide test data, back to the desktop view, and
+ * Field App settings: default job, start view, hide test data, and
  * (office) the diary tag list. Tag edits go to the diary_tags setting; if the database refuses,
  * they stay on this computer (taccon.setup.diary_tags).
  */
 export default function FieldSettings({ onClose }) {
   const f = useField();
-  const nav = useNavigate();
   const { isOffice, settings, reload } = useSession();
   const [hide, setHide] = useHideTestData();
   const [picking, setPicking] = useState(false);
@@ -55,10 +52,6 @@ export default function FieldSettings({ onClose }) {
           <span>Hide test data</span>
           <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} />
         </label>
-        <div className="fa-group-row">
-          <span>Desktop view</span>
-          <button type="button" className="fa-link" onClick={() => { writeFieldMode('desktop'); onClose(); nav('/'); }}>Use desktop view</button>
-        </div>
       </div>
       {isOffice && (
         <div className="fa-group">

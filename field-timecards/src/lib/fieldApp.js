@@ -136,12 +136,8 @@ export const SAFETY_TILES = [
   { key: 'incidents', label: 'Incidents', icon: 'medkit', to: '/field/incidents' },
   { key: 'observations', label: 'Observations', icon: 'eye', to: '/field/observations' },
 ];
-// Allen tools in HeavyJob's third slot. They open the existing pages.
+// HeavyJob's third slot. Every tile stays inside the Field App (/field/*).
 export const PLANNING_TILES = [
-  { key: 'repairs', label: 'Repair Requests', icon: 'wrench', to: '/requests/repairs', leaves: true },
-  { key: 'trucks', label: 'Truck Orders', icon: 'equipment', to: '/requests/trucks', leaves: true },
-  { key: 'live', label: 'Live Allen Data', icon: 'gauge', to: '/live/ils', leaves: true },
-  { key: 'field-links', label: 'Field Links', icon: 'globe', to: '/field-links', leaves: true },
   { key: 'job-notes', label: 'Job Notes', icon: 'editdoc', to: '/field/job-notes' },
 ];
 
@@ -155,20 +151,6 @@ export function workPlanSections({ isOffice = false, caps = [] } = {}) {
   out.push({ key: 'planning', label: 'PLANNING', variant: 'ring', tiles: PLANNING_TILES });
   return out;
 }
-
-// Pages HeavyJob has that open the existing full TACCon page in this pass.
-export const FIELD_BRIDGES = {
-  'job-analysis': { title: 'Job Analysis', to: '/reports/cost-code-summary', text: 'Cost code budgets, quantities and hours for the job.' },
-  'time-card-review': { title: 'Time Card Review', to: '/cards', text: 'Review, approve and reject submitted time cards.' },
-  'daily-digest': { title: 'Daily Digest', to: '/digest', text: 'Every foreman\'s day on the job: hours, diary, photos and safety.' },
-  'project-controls': { title: 'Project Controls', to: '/change-orders', text: 'Change orders, T&M tickets and job setup.' },
-  meetings: { title: 'Meetings', to: '/safety/meetings', text: 'Safety meetings, attendees and sign-in.' },
-  forms: { title: 'Forms', to: '/safety/inspections', text: 'Fill in company forms for the job.' },
-  inspections: { title: 'Inspections', to: '/safety/inspections', text: 'Inspections and their follow-ups.' },
-  'near-miss': { title: 'Near Miss', to: '/safety/observations', text: 'Report a near miss as an observation.' },
-  incidents: { title: 'Incidents', to: '/safety/incidents', text: 'Report and follow up on incidents.' },
-  observations: { title: 'Observations', to: '/safety/observe', text: 'Quick safety observation.' },
-};
 
 /*
  * Add Items pick list (FB-JOBMAT). source 'job': materials and subs already used on this job

@@ -16,7 +16,6 @@ import QrScanner from '../../components/field/QrScanner.jsx';
 import { inspectionRows } from '../safety/Inspections.jsx';
 import { Segmented } from './FieldPhotos.jsx';
 import { Group, jobLine } from './FieldMeetings.jsx';
-import { markLeftField } from './WorkPlan.jsx';
 import { NoJob } from './FieldCommon.jsx';
 import { soft, loadSchedule } from './safetyCommon.js';
 
@@ -76,25 +75,27 @@ export default function FieldInspections() {
   }).filter((x) => x.job_number === jobNo) : [];
   const canFollow = isOffice || caps.isSafety;
 
-  const open = (r) => {
-    if (r.source === 'form') nav(`/field/forms/${r.id}?from=inspections`);
-    else { markLeftField(); nav(`/safety/inspections/${r.id}`); }
+  // Forms open in the Field App; other rows (pre-trips) are read-only here.
+  const card = (r) => {
+    const form = r.source === 'form';
+    const Row = form ? 'button' : 'div';
+    const rowProps = form ? { type: 'button', onClick: () => nav(`/field/forms/${r.id}?from=inspections`) } : {};
+    return (
+      <li key={r.id} className={`fa-mcard${r.status === 'draft' || r.counts.failed ? ' bad' : ''}`}>
+        <Row className="fa-mcard-btn" {...rowProps}>
+          <span className="fa-mcard-icon" aria-hidden="true"><Icon name="clipboard" size={22} /></span>
+          <span className="fa-mcard-main">
+            <b className="fa-mcard-date">{cardDate(r.work_date || easternDay(r.date), today)}</b>
+            <span className="fa-mcard-subject">{r.formName}{r.equipment ? ` · ${r.equipment}` : ''}</span>
+            <span className="fa-mcard-line"><Icon name="tag" size={14} /> {jobLine(r.job_number, f)}</span>
+            <span className="fa-mcard-line"><Icon name="user" size={14} /> {recorderName(r.recorder, names)}
+              {r.status === 'draft' ? ' · Draft' : ` · ${r.counts.inspected} inspected, ${r.counts.failed} failed`}</span>
+          </span>
+          {form && <Icon name="right" size={18} />}
+        </Row>
+      </li>
+    );
   };
-  const card = (r) => (
-    <li key={r.id} className={`fa-mcard${r.status === 'draft' || r.counts.failed ? ' bad' : ''}`}>
-      <button type="button" className="fa-mcard-btn" onClick={() => open(r)}>
-        <span className="fa-mcard-icon" aria-hidden="true"><Icon name="clipboard" size={22} /></span>
-        <span className="fa-mcard-main">
-          <b className="fa-mcard-date">{cardDate(r.work_date || easternDay(r.date), today)}</b>
-          <span className="fa-mcard-subject">{r.formName}{r.equipment ? ` · ${r.equipment}` : ''}</span>
-          <span className="fa-mcard-line"><Icon name="tag" size={14} /> {jobLine(r.job_number, f)}</span>
-          <span className="fa-mcard-line"><Icon name="user" size={14} /> {recorderName(r.recorder, names)}
-            {r.status === 'draft' ? ' · Draft' : ` · ${r.counts.inspected} inspected, ${r.counts.failed} failed`}</span>
-        </span>
-        <Icon name="right" size={18} />
-      </button>
-    </li>
-  );
   const evCard = (o) => (
     <li key={`${o.id}-${o.on}`} className="fa-mcard primary">
       <button type="button" className="fa-mcard-btn" onClick={() => nav('/field/forms/new?inspect=1')}>

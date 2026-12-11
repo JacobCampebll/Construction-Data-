@@ -237,7 +237,6 @@
 .fa-note { flex-direction: column; align-items: flex-start; }
 
 /* Foreman home banner (desktop view) */
-.fa-offer { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px; }
 
 /* ---- Pass B: review, analysis and Project Controls ---- */
 .fa-bad { color: var(--bad); }

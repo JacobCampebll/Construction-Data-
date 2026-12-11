@@ -60,7 +60,7 @@ describe('no assistant wording on any Field page (F2)', () => {
   it('no assistant wording in the Field App source either', () => {
     const dirs = ['src/components/field', 'src/pages/field'];
     const files = dirs.flatMap((d) => readdirSync(resolve(process.cwd(), d)).filter((f) => /\.(jsx?|css)$/.test(f)).map((f) => join(d, f)));
-    files.push('src/lib/fieldApp.js', 'src/lib/fieldMode.js', 'src/lib/fieldQueue.js', 'src/lib/projectControls.js', 'src/lib/fieldSafety.js', 'src/lib/qr.js',
+    files.push('src/lib/fieldApp.js', 'src/lib/deviceMode.js', 'src/lib/fieldQueue.js', 'src/lib/projectControls.js', 'src/lib/fieldSafety.js', 'src/lib/qr.js',
       'src/lib/voiceLog.js', 'src/lib/voiceLogKeywords.js', 'src/lib/voiceDictation.js');
     for (const f of files) {
       const src = readFileSync(resolve(process.cwd(), f), 'utf8');

@@ -19,8 +19,9 @@ describe('buildNav', () => {
     // B9: one Time Cards entry with no children, as in HeavyJob.
     expect(tree[0].children).toBeUndefined();
     expect(tree[0].to).toBe('/mine');
-    expect(labels(tree[1].children)).toEqual(['Photos & Docs', 'Field App', 'Allen Tools']);
-    expect(node(tree[1].children, 'Field App').to).toBe('/field');
+    // Desktop Manager only: no Field App entry (the iPad gets the Field App by device).
+    expect(labels(tree[1].children)).toEqual(['Photos & Docs', 'Allen Tools']);
+    expect(JSON.stringify(tree)).not.toMatch(/"to":"\/field(\/|")/);
     const allen = node(tree[1].children, 'Allen Tools');
     expect(labels(allen.children)).toEqual(['Diary Notes', 'Live Allen Data', 'Repair Requests', 'Truck Orders', 'Field Links']);
     expect(labels(node(allen.children, 'Live Allen Data').children)).toEqual(['Live ILS', 'Live QC Data', 'Purchase Orders', 'Plant Weather']);
