@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSession } from '../../lib/session.jsx';
 import { niceTime } from '../../lib/dates.js';
-import { FIELD_RANGES, fieldRange } from '../../lib/fieldApp.js';
+import { PHOTO_RANGES, fieldRange } from '../../lib/fieldApp.js';
 import * as queue from '../../lib/fieldQueue.js';
 import { ErrorNote } from '../../components/ui.jsx';
 import Icon from '../../components/hj/Icon.jsx';
@@ -137,7 +137,7 @@ export default function FieldPhotos() {
       {filterOpen && (
         <FieldSheet title="Filter" onClose={() => setFilterOpen(false)}>
           <div className="fa-group">
-            <div className="fa-group-col"><span>Date</span><Segmented label="Date" options={FIELD_RANGES} value={range} onChange={setRange} /></div>
+            <div className="fa-group-col"><span>Date</span><Segmented label="Date" options={PHOTO_RANGES} value={range} onChange={setRange} /></div>
             {isOffice && <div className="fa-group-col"><span>Foreman</span><Segmented label="Foreman" options={[['me', 'Me'], ['all', 'All on job']]} value={who} onChange={setWho} /></div>}
           </div>
         </FieldSheet>

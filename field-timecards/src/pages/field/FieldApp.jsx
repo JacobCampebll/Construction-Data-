@@ -8,9 +8,13 @@ import FieldMaterials from './FieldMaterials.jsx';
 import FieldAddItems from './FieldAddItems.jsx';
 import FieldJobNotes from './FieldJobNotes.jsx';
 import FieldBridge from './FieldBridge.jsx';
+import FieldJobAnalysis from './FieldJobAnalysis.jsx';
+import FieldTimeCardReview from './FieldTimeCardReview.jsx';
+import FieldDailyDigest from './FieldDailyDigest.jsx';
+import FieldProjectControls from './FieldProjectControls.jsx';
 
 // Pages whose iPad screens come in a later pass: they open the full page for now.
-export const BRIDGED = ['job-analysis', 'time-card-review', 'daily-digest', 'meetings', 'forms', 'inspections', 'near-miss', 'incidents', 'observations'];
+export const BRIDGED = ['meetings', 'forms', 'inspections', 'near-miss', 'incidents', 'observations'];
 
 /*
  * The Field App (iPad), under /field. Its own frame (FieldShell): no sidebar, no breadcrumb.
@@ -26,7 +30,10 @@ export default function FieldApp() {
         <Route path="materials" element={<FieldMaterials />} />
         <Route path="materials/add" element={<FieldAddItems />} />
         <Route path="job-notes" element={<FieldJobNotes />} />
-        <Route path="project-controls/:section?" element={<FieldBridge slug="project-controls" />} />
+        <Route path="job-analysis" element={<FieldJobAnalysis />} />
+        <Route path="time-card-review" element={<FieldTimeCardReview />} />
+        <Route path="daily-digest" element={<FieldDailyDigest />} />
+        <Route path="project-controls/:section?" element={<FieldProjectControls />} />
         <Route path="meetings/:id" element={<FieldBridge slug="meetings" />} />
         <Route path="forms/new" element={<FieldBridge slug="forms" />} />
         <Route path="forms/:id" element={<FieldBridge slug="forms" />} />

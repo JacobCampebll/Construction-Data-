@@ -290,10 +290,10 @@ function Docs({ job }) {
   );
 }
 
-function AddDocs({ job: startJob, onClose, onDone }) {
+export function AddDocs({ job: startJob, onClose, onDone, category: startCategory = 'Plans' }) {
   const [job, setJob] = useState(startJob);
   const [files, setFiles] = useState([]);
-  const [category, setCategory] = useState('Plans');
+  const [category, setCategory] = useState(startCategory);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');

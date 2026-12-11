@@ -56,7 +56,7 @@ describe('no assistant wording on any Field page (F2)', () => {
   it('no assistant wording in the Field App source either', () => {
     const dirs = ['src/components/field', 'src/pages/field'];
     const files = dirs.flatMap((d) => readdirSync(resolve(process.cwd(), d)).filter((f) => /\.(jsx?|css)$/.test(f)).map((f) => join(d, f)));
-    files.push('src/lib/fieldApp.js', 'src/lib/fieldMode.js', 'src/lib/fieldQueue.js');
+    files.push('src/lib/fieldApp.js', 'src/lib/fieldMode.js', 'src/lib/fieldQueue.js', 'src/lib/projectControls.js');
     for (const f of files) {
       const src = readFileSync(resolve(process.cwd(), f), 'utf8');
       for (const re of [/\bAI\b/, /ask anything/i, /HCSS AI/i, /✦/]) expect(re.test(src), `${f} matches ${re}`).toBe(false);
@@ -100,7 +100,8 @@ describe('touch and accessibility (F3)', () => {
 
   it('every button and link on the field pages has an accessible name', async () => {
     state.session = kit.session(kit.OFFICE);
-    for (const path of ['/field', '/field/diary', '/field/photos', '/field/time-card', '/field/materials', '/field/materials/add']) {
+    for (const path of ['/field', '/field/diary', '/field/photos', '/field/time-card', '/field/materials', '/field/materials/add',
+      '/field/job-analysis', '/field/time-card-review', '/field/daily-digest', '/field/project-controls', '/field/project-controls/pcos']) {
       await kit.renderField(path, FieldApp);
       await settle();
       for (const el of document.querySelectorAll('.fa-app button, .fa-app a, .fa-app label.fa-fab')) {

@@ -14,6 +14,7 @@ import {
 import { SafetyPage, useRecorders, useJobs, useEmployees, employeeOptions, sameEmail, filterLine } from './common.jsx';
 import { loadPreTrips } from './preTrips.js';
 import { formPhotos, formNotes, equipmentText, formReport, tripReport, jobLocations } from './InspectionDetail.jsx';
+import { isPcTemplate } from '../../lib/projectControls.js';
 
 export { InspectionDetail } from './InspectionDetail.jsx';
 
@@ -71,6 +72,8 @@ export default function Inspections({ me }) {
   const canManage = me.isOffice || me.isSafety;
   const all = [
     ...(forms.data || [])
+      // Project Controls items (Field App Issues, RFIs, Dig Permits) are not inspections.
+      .filter((r) => !r.answers?._pc)
       // Drafts show only to their author and the office.
       .filter((r) => r.status !== 'draft' || me.isOffice || sameEmail(r.submitted_by, me.email))
       .map((r) => {
@@ -101,7 +104,7 @@ export default function Inspections({ me }) {
       && (!v.equipment.length || v.equipment.includes(r.equipmentId))
       && (!v.operators.length || r.operators.some((o) => v.operators.includes(o)))
       && matchesStatus(r, v.status));
-  const active = (templates.data || []).filter((t) => t.active);
+  const active = (templates.data || []).filter((t) => t.active && !isPcTemplate(t));
   const jobQ = v.jobs.length === 1 ? `&job=${encodeURIComponent(v.jobs[0])}` : '';
   const formText = (r) => `${r.formName}${r.version > 1 ? ` (${r.version})` : ''}`;
 

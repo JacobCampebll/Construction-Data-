@@ -6,12 +6,12 @@ import Icon from '../hj/Icon.jsx';
  * (Refresh, Send …). onToggleMaster adds the split-pane list button left of the back link.
  * actions: [{ key, label, icon, onClick, disabled, node }] (node: a custom element such as a menu).
  */
-export default function FieldPageHeader({ back = { label: 'Home', to: '/field' }, title, actions = [], onToggleMaster }) {
+export default function FieldPageHeader({ back = { label: 'Home', to: '/field' }, title, actions = [], onToggleMaster, toggleLabel = 'Show list' }) {
   return (
     <header className="fa-pagehead">
       <div className="fa-pagehead-left">
         {onToggleMaster && (
-          <button type="button" className="fa-icon-btn" aria-label="Show list" onClick={onToggleMaster}><Icon name="columns" size={20} /></button>
+          <button type="button" className="fa-icon-btn" aria-label={toggleLabel} onClick={onToggleMaster}><Icon name="columns" size={20} /></button>
         )}
         {back && <Link to={back.to} className="fa-back" aria-label={back.label ? undefined : 'Back to Work Plan'}><Icon name="left" size={18} />{back.label}</Link>}
       </div>
