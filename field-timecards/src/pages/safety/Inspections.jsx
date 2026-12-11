@@ -34,6 +34,43 @@ export function matchesStatus(row, picked = []) {
   return true;
 }
 
+/*
+ * Inspection History rows: filled forms (not Project Controls items; drafts only for their
+ * author and the office) and pre-trips. Shared with the Field App Inspections page.
+ */
+export function inspectionRows({ forms = [], trips = [], templates = [], equipment = [], users = [], me = {} } = {}) {
+  const tById = Object.fromEntries((templates || []).map((t) => [t.id, t]));
+  const eqById = Object.fromEntries((equipment || []).map((e) => [e.id, e]));
+  const empOf = Object.fromEntries((users || []).filter((u) => u.employee_id).map((u) => [String(u.email).toLowerCase(), u.employee_id]));
+  return [
+    ...(forms || [])
+      // Project Controls items (Field App Issues, RFIs, Dig Permits) are not inspections.
+      .filter((r) => !r.answers?._pc)
+      // Drafts show only to their author and the office.
+      .filter((r) => r.status !== 'draft' || me.isOffice || sameEmail(r.submitted_by, me.email))
+      .map((r) => {
+        const t = tById[r.template_id];
+        const ph = formPhotos(r);
+        return {
+          id: r.id, source: 'form', form: r, template: t, date: r.submitted_at || r.created_at, work_date: r.work_date, job_number: r.job_number || '',
+          formId: r.template_id, formName: t?.name || label(FORM_KINDS, r.kind), version: t?.version || 1, type: 'Facility', equipment: '',
+          status: r.status, recorder: r.submitted_by, counts: inspectionCounts(t?.fields, r.answers), operators: [], equipmentId: '',
+          photos: ph.all.length, notes: formNotes(r),
+        };
+      }),
+    ...(trips || []).map((p) => {
+      const e = eqById[p.equipment_id];
+      return {
+        id: `pt-${p.id}`, source: 'trip', trip: p, equipmentRow: e, date: p.created_at, work_date: p.work_date, job_number: p.job_number || '',
+        formId: 'pretrip', formName: 'Pre-Trip Inspection', version: 1, type: 'Equipment', equipment: equipmentText(e),
+        status: 'submitted', recorder: p.inspector, counts: preTripCounts(p.items), equipmentId: p.equipment_id,
+        operators: [e?.default_operator_id, empOf[String(p.inspector || '').toLowerCase()]].filter(Boolean),
+        photos: 0, notes: String(p.notes || '').trim(),
+      };
+    }),
+  ];
+}
+
 // /safety/inspections: Inspection History, with TACCon's "New Inspection".
 export default function Inspections({ me }) {
   const nav = useNavigate();
@@ -66,37 +103,11 @@ export default function Inspections({ me }) {
   }, [v.from, v.to]);
   const trips = useLoad(() => loadPreTrips(v.from, v.to), [v.from, v.to]);
   const rec = useRecorders();
-  const tById = Object.fromEntries((templates.data || []).map((t) => [t.id, t]));
-  const eqById = Object.fromEntries([...(equipment.data || []), ...(trips.data?.equipment || [])].map((e) => [e.id, e]));
-  const empOf = Object.fromEntries((users.data || []).filter((u) => u.employee_id).map((u) => [String(u.email).toLowerCase(), u.employee_id]));
+  const all = inspectionRows({
+    forms: forms.data || [], trips: trips.data?.trips || [], templates: templates.data || [],
+    equipment: [...(equipment.data || []), ...(trips.data?.equipment || [])], users: users.data || [], me,
+  });
   const canManage = me.isOffice || me.isSafety;
-  const all = [
-    ...(forms.data || [])
-      // Project Controls items (Field App Issues, RFIs, Dig Permits) are not inspections.
-      .filter((r) => !r.answers?._pc)
-      // Drafts show only to their author and the office.
-      .filter((r) => r.status !== 'draft' || me.isOffice || sameEmail(r.submitted_by, me.email))
-      .map((r) => {
-        const t = tById[r.template_id];
-        const ph = formPhotos(r);
-        return {
-          id: r.id, source: 'form', form: r, template: t, date: r.submitted_at || r.created_at, work_date: r.work_date, job_number: r.job_number || '',
-          formId: r.template_id, formName: t?.name || label(FORM_KINDS, r.kind), version: t?.version || 1, type: 'Facility', equipment: '',
-          status: r.status, recorder: r.submitted_by, counts: inspectionCounts(t?.fields, r.answers), operators: [], equipmentId: '',
-          photos: ph.all.length, notes: formNotes(r),
-        };
-      }),
-    ...(trips.data?.trips || []).map((p) => {
-      const e = eqById[p.equipment_id];
-      return {
-        id: `pt-${p.id}`, source: 'trip', trip: p, equipmentRow: e, date: p.created_at, work_date: p.work_date, job_number: p.job_number || '',
-        formId: 'pretrip', formName: 'Pre-Trip Inspection', version: 1, type: 'Equipment', equipment: equipmentText(e),
-        status: 'submitted', recorder: p.inspector, counts: preTripCounts(p.items), equipmentId: p.equipment_id,
-        operators: [e?.default_operator_id, empOf[String(p.inspector || '').toLowerCase()]].filter(Boolean),
-        photos: 0, notes: String(p.notes || '').trim(),
-      };
-    }),
-  ];
   const jobs = useJobs(all.map((r) => r.job_number));
   const rows = filterHistory(all, v, { date: (r) => r.work_date, job: (r) => r.job_number, recorder: (r) => r.recorder })
     .filter((r) => (!v.forms.length || v.forms.includes(r.formId))

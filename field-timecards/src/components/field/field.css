@@ -415,3 +415,91 @@ button.fa-chip { min-height: 36px; padding: 0 16px; border: 0; font: inherit; fo
 @media (min-width: 1024px) and (orientation: landscape) {
   .fa-app { --fa-circle-lg: 120px; --fa-circle-md: 96px; }
 }
+
+/* ---- Pass C: safety reporting and field forms ---------------------------------------- */
+.fa-seg-row { display: flex; justify-content: center; padding: 8px 16px; background: #fff; border-bottom: 1px solid var(--fa-hair); }
+.fa-list-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.fa-grow { flex: 1; }
+.fa-link.danger { color: var(--bad); }
+.fa-link.danger:disabled { color: var(--muted); }
+.fa-badge { display: inline-block; min-width: 20px; height: 20px; margin-left: 4px; padding: 0 6px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 12px; line-height: 20px; text-align: center; box-sizing: border-box; }
+.fa-ok { display: inline-flex; align-items: center; gap: 4px; color: var(--primary); font-weight: 600; white-space: nowrap; }
+.fa-draft { color: var(--accent-dark); font-weight: 600; }
+.fa-wide { width: 100%; margin-top: 12px; }
+.fa-file-btn { display: inline-flex; align-items: center; gap: 4px; }
+.fa-file-btn.off { color: var(--muted); }
+.fa-notes-box { width: 100%; box-sizing: border-box; font: inherit; padding: 10px; border: 1px solid var(--fa-hair); border-radius: 8px; }
+
+/* Meeting / inspection cards */
+.fa-mgroup { margin-bottom: 12px; }
+.fa-mgroup-empty { padding: 4px 8px 8px; }
+.fa-mcards { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.fa-mcard { position: relative; background: #fff; border: 1px solid var(--fa-hair); border-radius: 10px; }
+.fa-mcard-btn { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; padding: 10px 14px; border: 0; background: none; color: var(--ink-strong); font: inherit; text-align: left; cursor: pointer; }
+.fa-mcard-icon { flex: none; width: 40px; height: 40px; border-radius: 8px; display: flex; align-items: center; justify-content: center; background: var(--fa-group-bg); color: var(--muted); }
+.fa-mcard-main { flex: 1; display: grid; gap: 2px; }
+.fa-mcard-date { font-size: 15px; }
+.fa-mcard-line { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
+.fa-mcard.bad { border-color: var(--bad); }
+.fa-mcard.bad .fa-mcard-date { color: var(--bad); }
+.fa-mcard.bad .fa-mcard-icon { background: var(--bad-tint, var(--fa-group-bg)); color: var(--bad); }
+.fa-mcard.primary { border-color: var(--primary); }
+.fa-mcard.primary .fa-mcard-date { color: var(--primary); }
+.fa-mcard.primary .fa-mcard-icon { background: var(--primary-tint); color: var(--primary); }
+.fa-mcard-edit { position: absolute; right: 44px; top: 50%; transform: translateY(-50%); }
+
+/* Meeting details */
+.fa-chip-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
+.fa-chip-btn { display: grid; gap: 2px; min-height: 52px; padding: 6px 16px; border: 1px solid var(--primary); border-radius: 10px; background: #fff; color: var(--primary); font: inherit; text-align: left; cursor: pointer; }
+.fa-chip-btn small { color: var(--muted); font-size: 12px; }
+.fa-chip-btn:disabled { border-color: var(--fa-hair); color: var(--ink); cursor: default; }
+.fa-msec { margin: 12px 0; }
+.fa-msec-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fa-round-check { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--primary); background: #fff; color: #fff; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
+.fa-round-check.on { background: var(--primary); }
+.fa-hold .fa-hold-row { min-height: 64px; }
+.fa-attend { min-width: 140px; }
+.fa-sig { width: 100%; height: 200px; background: #fff; border: 1px dashed var(--fa-hair); border-radius: 8px; touch-action: none; }
+.fa-emp-source { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.fa-emp-list { margin: 0; max-height: 60vh; overflow: auto; }
+.fa-qr-video { width: 100%; max-height: 50vh; background: #000; border-radius: 8px; margin-bottom: 12px; }
+
+/* Bottom tab bar (Inspections | Follow-ups) */
+.fa-tabbar { flex: none; display: flex; height: 56px; background: #fff; border-top: 1px solid var(--fa-hair); }
+.fa-tabbar button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.fa-tabbar button.on { color: var(--primary); }
+.fa-tab-icon { position: relative; display: inline-flex; }
+.fa-tab-icon .fa-badge { position: absolute; top: -6px; right: -16px; background: var(--bad); }
+
+/* Near Miss / Incident forms */
+.fa-form-body { max-width: 900px; margin: 0 auto; width: 100%; box-sizing: border-box; }
+.fa-report-top { display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: center; margin-bottom: 12px; }
+.fa-time-pick { position: relative; display: flex; align-items: center; justify-content: center; }
+.fa-time-pick input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.fa-cat-card { display: grid; gap: 12px; margin-bottom: 16px; }
+.fa-cat-group { display: grid; gap: 10px; padding: 12px; background: #fff; border: 1px solid var(--fa-hair); border-radius: 10px; }
+.fa-cat-field { display: grid; gap: 4px; }
+.fa-pad-group { display: grid; gap: 10px; padding: 12px; }
+.fa-group-head { padding: 10px 14px 0; font-weight: 600; color: var(--ink-strong); }
+.fa-subform { margin-bottom: 12px; }
+.fa-has-pills { padding-bottom: 72px; }
+.fa-pillbar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; gap: 8px; padding: 10px 16px; background: #fff; border-top: 1px solid var(--fa-hair); }
+.fa-pill.solid { background: var(--primary); border-color: var(--primary); color: #fff; }
+.fa-inc-admin { margin-top: 24px; }
+
+/* Incidents list */
+.fa-inc-group { margin-bottom: 12px; }
+.fa-group-bar { display: flex; align-items: center; gap: 6px; width: 100%; min-height: var(--tap); padding: 0 12px; border: 0; border-radius: 8px; background: var(--primary-tint); color: var(--primary-dark); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.fa-inc-list { margin: 6px 0 0; }
+.fa-inc-row { align-items: flex-start; }
+.fa-inc-left { flex: none; width: 240px; display: grid; gap: 2px; }
+.fa-inc-chip { display: inline-flex; align-items: center; gap: 2px; color: var(--primary); font-weight: 600; font-size: 14px; }
+.fa-inc-chip.locked, .fa-inc-chip.closed { color: var(--muted); }
+.fa-inc-desc { flex: 1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--ink); }
+
+@media (max-width: 767px) {
+  .fa-report-top { grid-template-columns: 1fr; }
+  .fa-inc-row { flex-direction: column; }
+  .fa-inc-left { width: auto; }
+  .fa-pillbar .fa-pill { padding: 0 10px; }
+}

@@ -28,8 +28,8 @@ export function AnswerInput({ f, value, onChange, disabled }) {
   return <input aria-label={f.label} type={f.type === 'number' ? 'number' : 'text'} value={value ?? ''} disabled={disabled} onChange={(e) => onChange(e.target.value)} />;
 }
 
-export function FormFill({ template, form, job, me, onBack }) {
-  const [answers, setAnswers] = useState(form?.answers || {});
+export function FormFill({ template, form, job, me, onBack, initialAnswers }) {
+  const [answers, setAnswers] = useState(form?.answers || initialAnswers || {});
   const [date, setDate] = useState(form?.work_date || today());
   const [pick, setPick] = useState(form?.job_number ? { job_number: form.job_number } : job);
   const [err, setErr] = useState('');
