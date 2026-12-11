@@ -785,24 +785,25 @@ describe('Export to Accounting mapping (I17)', () => {
     });
   });
 
-  it('Hours tab maps the cost export layout, starting from the standard layout', async () => {
+  it('Cost Export (Allen) tab maps the cost export layout, starting from the standard layout', async () => {
     show('/setup/export', <ExportAccounting />);
-    fireEvent.click(await screen.findByRole('tab', { name: 'Hours' }));
-    const table = screen.getByRole('table', { name: 'Hours mapping' });
+    fireEvent.click(await screen.findByRole('tab', { name: 'Cost Export (Allen)' }));
+    const table = screen.getByRole('table', { name: 'Cost Export (Allen) mapping' });
     const groups = [...table.querySelectorAll('.ea-group')].map((r) => r.textContent);
     expect(groups).toEqual(['Job', 'Cost Codes', 'Hours', 'Costs']);
     expect(within(table).getAllByText('Labor Hours').length).toBeGreaterThan(0);
   });
 
-  it('fields read as plain text; # / Order columns and arrows only show under Edit order', async () => {
+  it('Accounting Field reads as text, Description is an input; # / Order and arrows only show under Change order…', async () => {
     show('/setup/export', <ExportAccounting />);
     const table = await screen.findByRole('table', { name: 'Accounting Fields mapping' });
     expect(within(table).queryByText('#')).toBeNull();
     expect(within(table).queryByText('Order')).toBeNull();
-    expect(within(table).queryAllByRole('textbox')).toHaveLength(0);
+    expect(within(table).getAllByRole('textbox')).toHaveLength(table.querySelectorAll('tr.ea-field-row').length);
     expect(within(table).queryByRole('button', { name: /earlier/ })).toBeNull();
     expect(within(table).getByRole('button', { name: 'Remove Class' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Edit order/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'More layout actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Change order/ }));
     expect(within(table).getByText('#')).toBeTruthy();
     expect(within(table).getByText('Order')).toBeTruthy();
     expect(within(table).getAllByRole('button', { name: /earlier/ }).length).toBeGreaterThan(0);

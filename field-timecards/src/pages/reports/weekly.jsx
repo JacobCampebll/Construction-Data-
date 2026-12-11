@@ -8,6 +8,7 @@ import { inBatches, loadForemanCodes } from './data.js';
 import { ReportPage, useReportFilter, useForemen, useKit, sec, matchesPeople } from './panel.jsx';
 import {
   weeklySheet, weeklySheetTotal, weeklyHoursGrid, personLabel, accountingCode, sortPeople, dateList, round,
+  hourCodeCounts,
 } from '../../lib/reportCalc.js';
 
 const WEEK_PRESETS = [['thisPayWeek', 'This Pay Week'], ['lastPayWeek', 'Last Pay Week'], ['custom', 'Custom']];
@@ -29,7 +30,8 @@ export function weekCell(day = {}) {
 
 // Hour codes that are paid (hour_code.paid), as a Set of codes.
 function usePaidCodes() {
-  const st = useRows(async () => new Set(must(await db.from('hour_code').select('code,paid')).filter((h) => h.paid).map((h) => h.code)), []);
+  // G3: the hour code's Total Hours flag when stored, else paid.
+  const st = useRows(async () => new Set(must(await db.from('hour_code').select('*')).filter((h) => hourCodeCounts(h, 'total_hours')).map((h) => h.code)), []);
   return st.rows || EMPTY;
 }
 const EMPTY = new Set();

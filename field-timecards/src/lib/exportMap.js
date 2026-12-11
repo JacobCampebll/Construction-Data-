@@ -8,14 +8,20 @@ import { COST_FIELDS, checkFormat as checkCostFormat } from './costExport.js';
 export const PAYROLL_FIELDS = [
   { field: 'accounting_code', label: 'Accounting Code', group: 'Pay Classes', help: 'Pay class accounting code' },
   { field: 'pay_class', label: 'Craft', group: 'Pay Classes', help: 'Pay class (craft / class)' },
+  // H3: HeavyJob fields the database payroll function does not fill yet [DB-DEFERRED].
+  // fixedOnly: picking one adds a Fixed Value column with that heading.
+  { field: 'union_code', label: 'Union Code', group: 'Pay Classes', help: 'Union code (fixed value)', fixedOnly: true },
   { field: 'employee_no', label: 'Employee', group: 'Labor', help: 'Employee number' },
   { field: 'employee_name', label: 'Name', group: 'Labor', help: 'Employee name' },
+  { field: 'company', label: 'Company', group: 'Labor', help: 'Company (fixed value)', fixedOnly: true },
+  { field: 'department', label: 'Department', group: 'Labor', help: 'Employee department (fixed value)', fixedOnly: true },
   { field: 'job_number', label: 'Job', group: 'Labor', help: 'Job number' },
   { field: 'cost_code', label: 'Phase', group: 'Labor', help: 'Cost code (phase)' },
   { field: 'hour_code', label: 'Earn Code', group: 'Labor', help: 'Hour code (earn code)' },
   { field: 'work_date', label: 'Date', group: 'Labor', help: 'Work date' },
   { field: 'shift', label: 'Shift', group: 'Labor', help: 'Shift number' },
   { field: 'hours', label: 'Hours', group: 'Labor', help: 'Hours' },
+  { field: 'pay_rate_level', label: 'Pay Rate Level', group: 'Labor', help: 'Pay rate level (fixed value)', fixedOnly: true },
 ];
 export const PAYROLL_GROUPS = ['Pay Classes', 'Labor'];
 
@@ -54,8 +60,12 @@ export function groupColumns(columns = [], defs = PAYROLL_FIELDS, groups = PAYRO
 }
 
 // Append the picked fields as new columns (header defaults to the field's label).
+// Catalog entries flagged fixedOnly become a Fixed Value column ({ header, value: '' }).
 export function addFields(columns = [], fields = [], defs = PAYROLL_FIELDS) {
-  return [...columns, ...fields.map((f) => ({ header: defOf(defs, f)?.label || f, field: f }))];
+  return [...columns, ...fields.map((f) => {
+    const d = defOf(defs, f);
+    return d?.fixedOnly ? { header: d.label, value: '' } : { header: d?.label || f, field: f };
+  })];
 }
 
 export const addFixed = (columns = [], header, value) => [...columns, { header, value }];
@@ -77,7 +87,7 @@ export function checkPayrollFormat(f) {
   for (const c of f.columns) {
     if (!c.header || !String(c.header).trim()) return 'Every field needs an accounting field name.';
     if (!c.field && !('value' in c)) return `"${c.header}" needs a field or a fixed value.`;
-    if (c.field && !defOf(PAYROLL_FIELDS, c.field)) return `Unknown field "${c.field}".`;
+    if (c.field && (!defOf(PAYROLL_FIELDS, c.field) || defOf(PAYROLL_FIELDS, c.field).fixedOnly)) return `Unknown field "${c.field}".`;
   }
   return '';
 }

@@ -23,6 +23,8 @@ import { JobNotesBanner } from './JobSetup.jsx';
 import { useMyCapabilities } from '../lib/capabilities.js';
 import { stageView, GROUND_CONDITIONS, needsGround } from '../lib/fieldOps.js';
 import { cardTitleDate, headerStatusLines, signoffFlags, signoffBadge, productionLink } from '../lib/timecards.js';
+import { isLocked, LOCK_MESSAGE, PAYROLL_LOCK_KEY } from '../lib/payrollLock.js';
+import { WARN_KEY, templateForJob, evaluateWarnings } from '../lib/cardWarnings.js';
 
 async function loadRefs(job) {
   const q = (p) => p.then(must);
@@ -71,6 +73,7 @@ export default function CardEdit() {
   const [pdfOut, setPdfOut] = useState(null);
   const [names, setNames] = useState({});
   const [groundFlag, setGroundFlag] = useState(false);
+  const [warnings, setWarnings] = useState([]);
   const me = useMyCapabilities();
 
   const reload = useCallback(async () => {
@@ -111,7 +114,9 @@ export default function CardEdit() {
 
   const { card } = full;
   const mine = card.foreman_email === profile.email;
-  const editable = cardEditable(card, { isOffice, mine });
+  // Payroll lock (Preferences): the card still opens, but nothing on it can change.
+  const locked = isLocked(settings?.[PAYROLL_LOCK_KEY], card.work_date);
+  const editable = cardEditable(card, { isOffice, mine }) && !locked;
   const canSubmit = ['draft', 'rejected'].includes(card.status) && (isOffice || mine);
   const canApprove = isOffice && card.status === 'submitted';
   // Reject only shows where it works: submitted or approved cards, for the office.
@@ -158,6 +163,19 @@ export default function CardEdit() {
     canDelete && { key: 'delete', label: 'Delete', icon: 'trash', danger: true, disabled: busy, title: 'Delete this draft', onClick: () => setDialog('delete') },
   ].filter(Boolean);
 
+  const submitNow = () => act(() => rpc('submit_card', { p_card: card.id }), async () => { setDialog(null); await reload(); });
+  // Submit: ground conditions first, then the job's Time Card Warnings template; any Warn asks first.
+  async function submit() {
+    if (locked) { setErr(LOCK_MESSAGE); return; }
+    if (needsGround(card)) { setGroundFlag(true); setErr('Pick the ground conditions before submitting.'); return; }
+    let found = [];
+    try {
+      const template = templateForJob(settings?.[WARN_KEY], settings?.job_setup, card.job_number);
+      found = evaluateWarnings(card, template, await warningContext(card, full, template));
+    } catch { found = []; }
+    if (found.length) { setWarnings(found); setDialog('warnings'); return; }
+    submitNow();
+  }
   const approve = () => act(() => rpc('approve_card', { p_card: card.id }));
   // Approve, then open the next card waiting for approval (newest first).
   const approveNext = () => act(async () => {
@@ -193,14 +211,15 @@ export default function CardEdit() {
         </div>
         <div className="tc-head-actions">
           <MenuButton label="More Actions" items={moreItems} variant="link" />
-          {canSubmit && <button className="btn primary" disabled={busy} onClick={() => { if (needsGround(card)) { setGroundFlag(true); setErr('Pick the ground conditions before submitting.'); } else act(() => rpc('submit_card', { p_card: card.id })); }}>Submit</button>}
-          {canApprove && <ApproveButton disabled={busy} onApprove={approve} onApproveNext={approveNext} />}
+          {canSubmit && <button className="btn primary" disabled={busy || locked} title={locked ? LOCK_MESSAGE : undefined} onClick={submit}>Submit</button>}
+          {canApprove && <ApproveButton disabled={busy || locked} onApprove={approve} onApproveNext={approveNext} />}
           <StageButtons card={card} me={me} busy={busy} onSet={(st) => setStage(st, true)} />
           {canReject && <RejectButton disabled={busy} title="Send back to the foreman with a reason" onClick={() => setDialog('reject')} />}
-          {canRevise && <ReviseButton disabled={busy} onClick={() => setDialog('revise')} />}
+          {canRevise && <ReviseButton disabled={busy || locked} onClick={() => setDialog('revise')} />}
         </div>
       </section>
 
+      {locked && <div className="banner warn tc-locked" role="status"><Icon name="ban" size={13} /> {LOCK_MESSAGE}</div>}
       <JobNotesBanner job={card.job_number} date={card.work_date} />
       {card.status === 'rejected' && card.reject_reason && (
         <div className="banner bad">{byLine('Rejected', card.rejected_by, names)} {niceTime(card.rejected_at)}: <b>{card.reject_reason}</b></div>
@@ -238,6 +257,18 @@ export default function CardEdit() {
           </div>
         </Modal>
       )}
+      {dialog === 'warnings' && (
+        <Modal title="Time Card Warnings" onClose={() => setDialog(null)}>
+          <ul className="tc-warn-list" aria-label="Time card warnings">
+            {warnings.map((w) => <li key={w.key}><Icon name="alert" size={13} /> {w.message}</li>)}
+          </ul>
+          <p>Submit anyway?</p>
+          <div className="actions">
+            <button className="btn primary" disabled={busy} onClick={submitNow}>Submit anyway</button>
+            <button className="btn" onClick={() => setDialog(null)}>Cancel</button>
+          </div>
+        </Modal>
+      )}
       {dialog === 'notes' && (
         <Modal title="Cost code notes" onClose={() => setDialog(null)} wide>
           <ProductionTab {...ctx} />
@@ -255,6 +286,36 @@ export default function CardEdit() {
       )}
     </div>
   );
+}
+
+/*
+ * What the warning rules need beyond the loaded card (FB-WARN). Only the rules set to Warn read
+ * anything; a refused or missing table leaves that piece out, so its rule stays quiet.
+ */
+export async function warningContext(card, full, template) {
+  const r = template?.rules || {};
+  const on = (k) => r[k]?.level === 'warn';
+  const ctx = { cols: full.cols, emps: full.emps, eqs: full.eqs, hours: full.hours };
+  const soft = async (q) => { try { const res = await q; return res.error ? null : res.data || []; } catch { return null; } };
+  const jobs = [];
+  if (on('safety_meeting')) {
+    jobs.push(soft(db.from('safety_meeting').select('id').eq('job_number', card.job_number).eq('meeting_date', card.work_date).limit(1))
+      .then((rows) => { if (rows) ctx.safetyMeeting = rows.length > 0; }));
+  }
+  if (on('jha')) {
+    jobs.push(soft(db.from('safety_form').select('id').eq('kind', 'jsa').eq('job_number', card.job_number).eq('work_date', card.work_date).limit(1))
+      .then((rows) => { if (rows) ctx.jha = rows.length > 0; }));
+  }
+  if (on('equip_inspection') && (full.eqs || []).length) {
+    jobs.push(soft(db.from('pre_trip_inspection').select('equipment_id').eq('work_date', card.work_date).in('equipment_id', full.eqs.map((q) => q.equipment_id).filter(Boolean)))
+      .then((rows) => { if (rows) ctx.inspected = new Set(rows.map((x) => x.equipment_id)); }));
+  }
+  if (on('over_100')) {
+    jobs.push(soft(db.from('v_cost_code_progress').select('code,pct_complete').eq('job_number', card.job_number))
+      .then((rows) => { if (rows) ctx.progress = Object.fromEntries(rows.map((x) => [x.code, x])); }));
+  }
+  await Promise.all(jobs);
+  return ctx;
 }
 
 // Ground conditions for the day, inline in the header; Submit asks for it.

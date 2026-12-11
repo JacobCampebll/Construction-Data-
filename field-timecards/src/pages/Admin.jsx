@@ -9,6 +9,7 @@ import { Modal, ErrorNote, useLoad } from '../components/ui.jsx';
 import SetupList from '../components/hj/SetupList.jsx';
 import Icon from '../components/hj/Icon.jsx';
 import { getSetupValue, putSetupValue, getLocalSetupValue, LOCAL_NOTE } from '../lib/setupStore.js';
+import { PAYROLL_LOCK_KEY, normalizeLock } from '../lib/payrollLock.js';
 
 // Setup tables. key = natural key used for CSV upsert. ref = lookup by another table's key.
 /*
@@ -502,6 +503,7 @@ export function TableAdmin({ name, cfg, readOnly = false, head, variant = 'class
       {edit && (
         <EditRow
           name={name} cfg={cfg} row={edit} refs={refs}
+          defaults={name === 'employee' && st.s?.default_pay_class_id ? { pay_class_id: st.s.default_pay_class_id } : undefined}
           extra={cfg.extra && !readOnly ? { value: refs.$s?.[cfg.extra.key] || {}, putMany: st.putMany } : undefined}
           onClose={() => setEdit(null)} onSaved={() => { setEdit(null); setLocalTick((t) => t + 1); data.reload(); }}
         />
@@ -532,12 +534,13 @@ export function extraNext(ex, value, oldId, id, xv) {
   return next;
 }
 
-export function EditRow({ name, cfg, row, refs, onClose, onSaved, extra }) {
+// defaults: values for a new row (Setup Defaults, I7: an employee's pay class).
+export function EditRow({ name, cfg, row, refs, onClose, onSaved, extra, defaults }) {
   const isNew = !row.id;
   const ex = extra && cfg.extra;
   const [v, setV] = useState(() => {
     const o = {};
-    for (const f of cfg.fields) o[f.k] = row[f.k] ?? (f.type === 'bool' ? (f.k === 'active' ? true : false) : '');
+    for (const f of cfg.fields) o[f.k] = row[f.k] ?? (isNew ? defaults?.[f.k] : undefined) ?? (f.type === 'bool' ? (f.k === 'active' ? true : false) : '');
     return o;
   });
   const [xv, setXv] = useState(() => (ex ? extraInitial(ex, extra.value, row[ex.id]) : {}));
@@ -902,19 +905,21 @@ export function useSettings() {
  */
 export const PREF_APPROVALS = [
   ['approvals_approve', 'Approve', true],
-  ['approvals_review', 'Review', false],
+  ['approvals_review', 'Review', true],
   ['approvals_accept', 'Accept', false],
 ];
 export const PREF_CHECKS = [
-  ['accept_field_revisions_approved', 'Accept revisions of approved time cards from the field', false, false],
-  ['accept_field_revisions_after_payroll', 'Accept revisions of approved time cards from the field after being sent to payroll', false, false],
-  ['unapprove_only_on_total_change', "Time cards only marked unapproved if employee total hours change", false, false],
-  ['restrict_last_editor_approve', "Restrict the last user who changed an employee's total hours from approving", false, false],
+  ['accept_field_revisions_approved', 'Accept revisions of approved time cards from the field', true, false],
+  ['accept_field_revisions_after_payroll', 'Accept revisions of time cards from the field after being sent to payroll', true, false],
+  ['unapprove_only_on_total_change', 'Time cards are only marked as unapproved if employee total hours change', false, false],
+  ['restrict_last_editor_approve', "Restrict the last user who changed an employee's total hours from approving the time card", false, false],
   ['keep_pay_classes_on_copy', 'Keep pay classes when copying time cards', true, false],
   ['default_equipment_pay_class', 'Always use the default equipment pay class', false, false],
   ['require_signoff', 'Require every sign-off answer before a card can be submitted', true, true],
 ];
 const PREF_LIVE = new Set(['clear_approval_on_edit', 'require_signoff', 'pay_week_start']);
+// Allen's own checks, shown under a small Allen sub-header below HeavyJob's six.
+const PREF_ALLEN = new Set(['require_signoff']);
 
 // Form values from stored settings, with defaults.
 export function prefDraft(s = {}) {
@@ -956,20 +961,22 @@ export function TimeCardOptions() {
           <h3>Approvals</h3>
           {PREF_APPROVALS.map(check)}
           <h3>Time Card Adjustments</h3>
-          <p className="small muted">When hours change on an approved time card:</p>
+          <p className="small muted">If hours are changed on an approved, reviewed, or accepted Time Card:</p>
           <div role="radiogroup" aria-label="Time Card Adjustments">
             <label className="check pref-check"><input type="radio" name="pref-adjust" checked={draft.clear_approval_on_edit} onChange={() => set('clear_approval_on_edit', true)} /> Clear Approvals</label>
             <label className="check pref-check"><input type="radio" name="pref-adjust" checked={!draft.clear_approval_on_edit} onChange={() => set('clear_approval_on_edit', false)} /> Keep Approvals</label>
           </div>
         </div>
         <div className="pref-col">
-          <h3>Preferences</h3>
+          <h3 className="pref-rule">Preferences</h3>
           <label className="pref-select">First Day of Pay Week
             <select value={draft.pay_week_start} onChange={(e) => set('pay_week_start', Number(e.target.value))}>
               {DAYS.map((d, i) => <option key={i} value={i}>{d}</option>)}
             </select>
           </label>
-          {PREF_CHECKS.map(check)}
+          {PREF_CHECKS.filter(([k]) => !PREF_ALLEN.has(k)).map(check)}
+          <h4 className="pref-sub">Allen</h4>
+          {PREF_CHECKS.filter(([k]) => PREF_ALLEN.has(k)).map(check)}
         </div>
       </div>
       <div className="pref-foot">
@@ -982,20 +989,42 @@ export function TimeCardOptions() {
   );
 }
 
-// Preferences → Payroll and Exports
+// Preferences → Payroll and Exports = Payroll Lock (I4). Setting payroll_lock { enabled, from, to };
+// the browser blocks creating, revising and approving cards on locked dates (FB-LOCK).
 export function PayrollOptions() {
   const st = useSettings();
-  if (!st.s) return <section className="panel"><ErrorNote error={st.error} /></section>;
-  const { s, put } = st;
+  const [draft, setDraft] = useState(null);
+  const [msg, setMsg] = useState('');
+  useEffect(() => { if (st.s) setDraft(normalizeLock(getSetupValue(st.s, PAYROLL_LOCK_KEY, null))); }, [st.s]);
+  if (!st.s || !draft) return <section className="panel"><ErrorNote error={st.error} /></section>;
+  const saved = normalizeLock(getSetupValue(st.s, PAYROLL_LOCK_KEY, null));
+  const dirty = JSON.stringify(saved) !== JSON.stringify(draft);
+  const set = (k, v) => { setMsg(''); setDraft((d) => ({ ...d, [k]: v })); };
+  async function save() {
+    if (draft.enabled && draft.from && draft.to && draft.from > draft.to) { setMsg('The first date must be on or before the second.'); return; }
+    const res = await putSetupValue(st.putMany, PAYROLL_LOCK_KEY, draft);
+    setMsg(res.local ? LOCAL_NOTE : res.ok ? 'Saved.' : 'Could not save.');
+  }
   return (
-    <section className="panel stack">
-      <label>Pay week starts on
-        <select value={Number(s.pay_week_start ?? 1)} onChange={(e) => put('pay_week_start', Number(e.target.value))}>
-          {DAYS.map((d, i) => <option key={i} value={i}>{d}</option>)}
-        </select>
-      </label>
+    <section className="stack">
+      <div className="panel pref-card">
+        <h3 className="pref-rule">Payroll Lock Settings</h3>
+        <label className="check pref-check">
+          <input type="checkbox" checked={draft.enabled} onChange={(e) => set('enabled', e.target.checked)} />
+          {' '}Payroll Lock: Prevent users from creating, revising, or approving time cards between the following dates
+        </label>
+        <div className="pl-dates">
+          <input type="date" aria-label="Payroll lock from" disabled={!draft.enabled} value={draft.from} onChange={(e) => set('from', e.target.value)} />
+          <span>-</span>
+          <input type="date" aria-label="Payroll lock to" disabled={!draft.enabled} value={draft.to} onChange={(e) => set('to', e.target.value)} />
+        </div>
+        <div className="pref-foot">
+          <ErrorNote error={st.err || st.error} />
+          {msg && <span className={msg === 'Saved.' ? 'ok' : 'small warn-text'}>{msg}</span>}
+          <button type="button" className="btn hj-btn primary" disabled={!dirty} onClick={save}><Icon name="check" size={13} /> Save</button>
+        </div>
+      </div>
       <p className="small muted">The payroll file and cost export column layouts are set in <Link to="/setup/export">Setup → Export to Accounting</Link>.</p>
-      <Saved st={st} />
     </section>
   );
 }
