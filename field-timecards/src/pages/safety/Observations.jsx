@@ -157,12 +157,15 @@ function Comments({ obs, rows, me, onChange }) {
 const nowTime = () => new Date().toLocaleTimeString('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit' });
 const RATE_LABEL = ['', 'Very poor', 'Poor', 'Fair', 'Good', 'Very good'];
 
-export function QuickObservation() {
+export function QuickObservation({ job: startJob = null, bare = false, formId, onAll, onSent } = {}) {
   const nav = useNavigate();
   const [params] = useSearchParams();
   const start = () => ({ positive: false, body: '', date: today(), time: nowTime(), rating: 0, cause: OBS_CAUSES[0], type: OBS_TYPES[0] });
   const [f, setF] = useState(start);
-  const [job, setJob] = useState(params.get('job') ? { job_number: params.get('job') } : null);
+  const [job, setJob] = useState(params.get('job') ? { job_number: params.get('job') } : startJob);
+  // bare: inside the Field App (no Safety page title); onAll replaces the All observations link.
+  const Page = bare ? BarePage : SafetyPage;
+  const all = () => (onAll ? onAll() : nav('/safety/observations'));
   const [err, setErr] = useState('');
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -179,24 +182,24 @@ export function QuickObservation() {
       kind: quickKind(f.positive, f.type), body, job_number: job.job_number, observed_at: new Date(`${f.date}T${f.time}`).toISOString(),
     });
     setBusy(false);
-    if (error) setErr(friendly(error)); else setDone(true);
+    if (error) setErr(friendly(error)); else { setDone(true); onSent?.(); }
   }
   if (done) {
     return (
-      <SafetyPage title="Safety Observation" className="sf-quick">
+      <Page title="Safety Observation" className="sf-quick">
         <section className="panel sf-quick-done" role="status">
           <h2>Thanks — observation sent</h2>
           <div className="actions">
             <button type="button" className="btn primary" onClick={() => { setF(start()); setDone(false); }}>Send another</button>
-            <button type="button" className="btn" onClick={() => nav('/safety/observations')}>All observations</button>
+            <button type="button" className="btn" onClick={all}>All observations</button>
           </div>
         </section>
-      </SafetyPage>
+      </Page>
     );
   }
   return (
-    <SafetyPage title="Safety Observation" className="sf-quick">
-      <form className="panel stack sf-form" onSubmit={post} aria-label="Quick observation">
+    <Page title="Safety Observation" className="sf-quick">
+      <form id={formId} className="panel stack sf-form" onSubmit={post} aria-label="Quick observation">
         <label>Job <i className="sf-req-text">(required)</i> <JobPicker value={job} onChange={setJob} placeholder="Select a Job" /></label>
         <div className="sf-row">
           <label>Date <i className="sf-req-text">(required)</i><input type="date" value={f.date} onChange={(e) => set({ date: e.target.value })} /></label>
@@ -228,9 +231,13 @@ export function QuickObservation() {
         <ErrorNote error={err} />
         <div className="actions">
           <button className="btn primary sf-big-btn" disabled={busy}>{busy ? 'Sending…' : 'Send observation'}</button>
-          <button type="button" className="btn" onClick={() => nav('/safety/observations')}>All observations</button>
+          <button type="button" className="btn" onClick={all}>All observations</button>
         </div>
       </form>
-    </SafetyPage>
+    </Page>
   );
+}
+
+function BarePage({ className = '', children }) {
+  return <div className={`sf-page ${className}`.trim()}>{children}</div>;
 }

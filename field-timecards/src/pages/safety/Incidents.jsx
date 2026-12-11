@@ -8,6 +8,7 @@ import {
   INCIDENT_TYPES, SEVERITIES, INCIDENT_STATUS, label, incidentActions, canEditIncident, validateIncident, empName,
 } from '../../lib/safety.js';
 import { filterHistory, recorderName, shortDate, shortTime } from '../../lib/safetyData.js';
+import { detailLines } from '../../lib/fieldSafety.js';
 import { SafetyPage, Select, useEmployees, useRecorders, useJobs, sameEmail, blank, filterLine } from './common.jsx';
 
 const ADVANCED = [
@@ -160,6 +161,7 @@ export function IncidentDetail({ inc, me, collaborators, onBack, onChange }) {
           {!canEdit && <p className="small muted">{inc.status === 'locked' || inc.status === 'closed' ? 'This report is locked. Only safety can change it now.' : 'You can read this report but not change it.'}</p>}
         </>
       )}
+      <FieldDetails details={inc.details} photos={inc.photo_paths} />
       <h3>People on this report</h3>
       {!people.length ? <p className="small muted">Only the reporter, office and safety can see it.</p> : (
         <ul className="sf-attendees">
@@ -193,3 +195,18 @@ export function IncidentDetail({ inc, me, collaborators, onBack, onChange }) {
   );
 }
 
+
+// Read-only: what the Field App (iPad) saved in the report's details (address, contacts, forms …).
+export function FieldDetails({ details, photos }) {
+  const lines = detailLines(details);
+  if (!lines.length && !photos?.length) return null;
+  return (
+    <section className="sf-field-details" aria-label="Field details">
+      <h3>Field details</h3>
+      <dl className="sf-kv-list">
+        {lines.map(([k, v]) => <div key={k} className="sf-kv"><dt>{k}:</dt> <dd>{v}</dd></div>)}
+        {photos?.length > 0 && <div className="sf-kv"><dt>Photos:</dt> <dd>{photos.length}</dd></div>}
+      </dl>
+    </section>
+  );
+}

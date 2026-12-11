@@ -23,3 +23,29 @@ export function qrPath(q) {
   }
   return d;
 }
+
+/*
+ * What a QR code scanned in the Field App opens:
+ *   the observe link (observeUrl)  → { kind: 'observe', job, to: '/field/observations?job=…' }
+ *   taccon:template:{id}           → { kind: 'template', id, to: '/field/forms/new?template=…' }
+ *   taccon:equipment:{no}          → { kind: 'equipment', no, to: '/field/forms/new?inspect=1&equipment=…' }
+ * Anything else → null.
+ */
+export function parseFieldQr(text) {
+  const s = String(text || '').trim();
+  if (!s) return null;
+  const m = /^taccon:(template|equipment):(.+)$/i.exec(s);
+  if (m) {
+    const v = m[2].trim();
+    if (!v) return null;
+    if (m[1].toLowerCase() === 'template') return { kind: 'template', id: v, to: `/field/forms/new?template=${encodeURIComponent(v)}` };
+    return { kind: 'equipment', no: v, to: `/field/forms/new?inspect=1&equipment=${encodeURIComponent(v)}` };
+  }
+  let u = null;
+  try { u = new URL(s); } catch { u = null; }
+  if (u && /^https?:$/.test(u.protocol) && /\/safety\/observe\/?$/.test(u.pathname)) {
+    const job = u.searchParams.get('job') || '';
+    return { kind: 'observe', job, to: `/field/observations${job ? `?job=${encodeURIComponent(job)}` : ''}` };
+  }
+  return null;
+}

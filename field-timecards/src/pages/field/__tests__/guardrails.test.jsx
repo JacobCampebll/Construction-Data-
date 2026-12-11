@@ -21,7 +21,11 @@ export const FIELD_ROUTES = [
   '/field/diary', '/field/photos', '/field/time-card', '/field/meetings', '/field/meetings/m1', '/field/forms', '/field/forms/new', '/field/forms/f1',
   '/field/materials', '/field/materials/add', '/field/inspections', '/field/near-miss', '/field/incidents', '/field/incidents/new', '/field/incidents/i1',
   '/field/observations', '/field/job-notes',
+  // Pass C (Section D) screens and their sheets' starting points
+  '/field/meetings/new', '/field/forms/new?inspect=1', '/field/forms/new?template=t1', '/field/incidents/new?tab=forms',
 ];
+export const PASS_C_ROUTES = ['/field/meetings', '/field/meetings/new', '/field/forms', '/field/forms/new', '/field/inspections', '/field/near-miss',
+  '/field/incidents', '/field/incidents/new', '/field/observations'];
 const BANNED = [/\bAI\b/, /ask anything/i, /assistant/i, /HCSS AI/i, /✦/];
 
 const ALLOWED_HEX = new Set(['#166534', '#14532d', '#0f3f22', '#15803d', '#e7f2ea', '#ff9900', '#e08600', '#f59e0b',
@@ -56,7 +60,7 @@ describe('no assistant wording on any Field page (F2)', () => {
   it('no assistant wording in the Field App source either', () => {
     const dirs = ['src/components/field', 'src/pages/field'];
     const files = dirs.flatMap((d) => readdirSync(resolve(process.cwd(), d)).filter((f) => /\.(jsx?|css)$/.test(f)).map((f) => join(d, f)));
-    files.push('src/lib/fieldApp.js', 'src/lib/fieldMode.js', 'src/lib/fieldQueue.js', 'src/lib/projectControls.js');
+    files.push('src/lib/fieldApp.js', 'src/lib/fieldMode.js', 'src/lib/fieldQueue.js', 'src/lib/projectControls.js', 'src/lib/fieldSafety.js', 'src/lib/qr.js');
     for (const f of files) {
       const src = readFileSync(resolve(process.cwd(), f), 'utf8');
       for (const re of [/\bAI\b/, /ask anything/i, /HCSS AI/i, /✦/]) expect(re.test(src), `${f} matches ${re}`).toBe(false);
@@ -101,7 +105,7 @@ describe('touch and accessibility (F3)', () => {
   it('every button and link on the field pages has an accessible name', async () => {
     state.session = kit.session(kit.OFFICE);
     for (const path of ['/field', '/field/diary', '/field/photos', '/field/time-card', '/field/materials', '/field/materials/add',
-      '/field/job-analysis', '/field/time-card-review', '/field/daily-digest', '/field/project-controls', '/field/project-controls/pcos']) {
+      '/field/job-analysis', '/field/time-card-review', '/field/daily-digest', '/field/project-controls', '/field/project-controls/pcos', ...PASS_C_ROUTES]) {
       await kit.renderField(path, FieldApp);
       await settle();
       for (const el of document.querySelectorAll('.fa-app button, .fa-app a, .fa-app label.fa-fab')) {
@@ -130,5 +134,52 @@ describe('touch and accessibility (F3)', () => {
     const tabs = screen.getAllByRole('tab');
     expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false']);
     expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+});
+
+describe('Pass C safety screens (Section D guards)', () => {
+  it('every safety tool opens its own Field App screen, not the full-page bridge', async () => {
+    state.session = kit.session(kit.ME);
+    for (const path of PASS_C_ROUTES) {
+      await kit.renderField(path, FieldApp);
+      await settle();
+      expect(document.body.textContent, path).not.toMatch(/Opens the full .* page/);
+      expect(document.querySelector('.fa-pagehead'), path).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it('the open sheets and pop-ups of the safety screens carry no assistant wording', async () => {
+    state.session = kit.session(kit.OFFICE);
+    const banned = (where) => {
+      const text = document.body.textContent;
+      for (const re of BANNED) expect(re.test(text), `${where} matches ${re}`).toBe(false);
+    };
+    await kit.renderField('/field/incidents/new', FieldApp);
+    await settle();
+    fireEvent.click(screen.getByRole('tab', { name: 'Forms' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add Form' }));
+    banned('Add Form pop-up');
+    cleanup();
+    await kit.renderField('/field/near-miss', FieldApp);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: /^Type: / }));
+    banned('Near Miss type sheet');
+    cleanup();
+    await kit.renderField('/field/meetings/new', FieldApp);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Add Attendees' }));
+    banned('Add Attendees pop-up');
+    cleanup();
+  });
+
+  it('the Pass C sources use the Allen palette only (no hard-coded colors outside field.css)', () => {
+    const files = ['FieldMeetings', 'FieldMeetingDetail', 'FieldForms', 'FieldAddForm', 'FieldInspections', 'FieldNearMiss', 'FieldIncidents', 'FieldIncidentForm', 'FieldObservations']
+      .map((n) => `src/pages/field/${n}.jsx`).concat(['src/components/field/EmployeePickerModal.jsx', 'src/components/field/QrScanner.jsx', 'src/components/field/PickSheet.jsx']);
+    for (const f of files) {
+      const src = readFileSync(resolve(process.cwd(), f), 'utf8');
+      expect(/#[0-9a-fA-F]{3,8}\b/.test(src), `${f} has a hard-coded color`).toBe(false);
+      expect(/\b(blue|navy|teal|purple)\b/i.test(src), `${f} names an off-brand color`).toBe(false);
+    }
   });
 });

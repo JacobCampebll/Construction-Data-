@@ -23,3 +23,20 @@ export const QUEUE_HANDLERS = {
     must(await db.from('card_sub').insert(item.payload.row));
   },
 };
+
+// Safety reports written while offline (Near Miss, Incident, Meeting send): the same insert / update.
+Object.assign(QUEUE_HANDLERS, {
+  async near_miss(item, db) {
+    must(await db.from('safety_incident').insert(item.payload.row));
+  },
+  async incident(item, db) {
+    if (item.payload.id) must(await db.from('safety_incident').update(item.payload.row).eq('id', item.payload.id));
+    else must(await db.from('safety_incident').insert(item.payload.row));
+  },
+  async meeting(item, db) {
+    must(await db.from('safety_meeting').update(item.payload.row).eq('id', item.payload.id));
+  },
+  async attendee(item, db) {
+    must(await db.from('safety_meeting_attendee').update(item.payload.row).eq('id', item.payload.id));
+  },
+});

@@ -174,10 +174,10 @@ describe('Work Plan (A3–A8, A12–A15)', () => {
     expect(sessionStorage.getItem('taccon.field.from')).toBe('1');
   });
 
-  it('bridged tools open the full page', async () => {
+  it('the safety tools open their Field App screens (Pass C), not the full page', async () => {
     await kit.renderField('/field/meetings', FieldApp);
-    const link = await screen.findByRole('link', { name: /Open Meetings/ });
-    expect(link.getAttribute('href')).toBe('/safety/meetings');
+    expect(await screen.findByRole('heading', { name: 'Meetings' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Open Meetings/ })).toBeNull();
     expect(screen.getByRole('link', { name: /Home/ }).getAttribute('href')).toBe('/field');
   });
 });

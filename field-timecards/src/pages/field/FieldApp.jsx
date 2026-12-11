@@ -12,9 +12,18 @@ import FieldJobAnalysis from './FieldJobAnalysis.jsx';
 import FieldTimeCardReview from './FieldTimeCardReview.jsx';
 import FieldDailyDigest from './FieldDailyDigest.jsx';
 import FieldProjectControls from './FieldProjectControls.jsx';
+import FieldMeetings from './FieldMeetings.jsx';
+import FieldMeetingDetail from './FieldMeetingDetail.jsx';
+import FieldForms, { FieldFormView } from './FieldForms.jsx';
+import FieldAddForm from './FieldAddForm.jsx';
+import FieldInspections from './FieldInspections.jsx';
+import FieldNearMiss from './FieldNearMiss.jsx';
+import FieldIncidents from './FieldIncidents.jsx';
+import FieldIncidentForm from './FieldIncidentForm.jsx';
+import FieldObservations from './FieldObservations.jsx';
 
-// Pages whose iPad screens come in a later pass: they open the full page for now.
-export const BRIDGED = ['meetings', 'forms', 'inspections', 'near-miss', 'incidents', 'observations'];
+// Pages whose iPad screens come in a later pass open the full page (none left; kept for tests).
+export const BRIDGED = [];
 
 /*
  * The Field App (iPad), under /field. Its own frame (FieldShell): no sidebar, no breadcrumb.
@@ -34,11 +43,16 @@ export default function FieldApp() {
         <Route path="time-card-review" element={<FieldTimeCardReview />} />
         <Route path="daily-digest" element={<FieldDailyDigest />} />
         <Route path="project-controls/:section?" element={<FieldProjectControls />} />
-        <Route path="meetings/:id" element={<FieldBridge slug="meetings" />} />
-        <Route path="forms/new" element={<FieldBridge slug="forms" />} />
-        <Route path="forms/:id" element={<FieldBridge slug="forms" />} />
-        <Route path="incidents/new" element={<FieldBridge slug="incidents" />} />
-        <Route path="incidents/:id" element={<FieldBridge slug="incidents" />} />
+        <Route path="meetings" element={<FieldMeetings />} />
+        <Route path="meetings/:id" element={<FieldMeetingDetail />} />
+        <Route path="forms" element={<FieldForms />} />
+        <Route path="forms/new" element={<FieldAddForm />} />
+        <Route path="forms/:id" element={<FieldFormView />} />
+        <Route path="inspections" element={<FieldInspections />} />
+        <Route path="near-miss" element={<FieldNearMiss />} />
+        <Route path="incidents" element={<FieldIncidents />} />
+        <Route path="incidents/:id" element={<FieldIncidentForm />} />
+        <Route path="observations" element={<FieldObservations />} />
         {BRIDGED.map((s) => <Route key={s} path={s} element={<FieldBridge slug={s} />} />)}
         <Route path="*" element={<Navigate to="/field" replace />} />
       </Routes>
