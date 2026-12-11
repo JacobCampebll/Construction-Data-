@@ -16,6 +16,8 @@ import DatePopover from '../../components/field/DatePopover.jsx';
 import { useDayCard } from './useDayCard.js';
 import { useRevisions } from './FieldTimeCard.jsx';
 import { NoJob } from './FieldCommon.jsx';
+import FieldVoiceLog from './FieldVoiceLog.jsx';
+import { DIARY_MODES, readDiaryMode, writeDiaryMode } from '../../lib/voiceLog.js';
 
 const EMPTY = { conditions: '', notes: '', tags: [] };
 
@@ -23,6 +25,8 @@ const EMPTY = { conditions: '', notes: '', tags: [] };
  * Diary (HeavyJob): Working Conditions (200 characters), Tags on the left, Notes on the right.
  * Saved into the day's time card diary as "Working conditions: …", the notes, then "Tags: …"
  * (FB-DIARY). Send (and leaving a box) saves; offline, it waits in the unsent queue.
+ * The Standard | Voice Log toggle (kept on this iPad) swaps the Tags / Notes split for the
+ * Voice Log panel; both edit the same diary, so switching never loses anything.
  */
 export default function FieldDiary() {
   const f = useField();
@@ -33,6 +37,8 @@ export default function FieldDiary() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState(null);
+  const [mode, setModeState] = useState(readDiaryMode);
+  const setMode = (m) => { setModeState(m); writeDiaryMode(m); };
   const card = dc.card;
   const t = todayFn();
   const jobNo = f.job?.job_number || '';
@@ -108,6 +114,13 @@ export default function FieldDiary() {
   return (
     <div className="fa-page fa-diary">
       <FieldPageHeader title={`Diary (${jobNo})`} actions={headerActions} />
+      <div className="fa-diary-modebar">
+        <div className="fa-seg fa-diary-mode" role="tablist" aria-label="Diary mode">
+          {DIARY_MODES.map(([k, l]) => (
+            <button key={k} type="button" role="tab" aria-selected={mode === k} className={mode === k ? 'on' : ''} onClick={() => setMode(k)}>{l}</button>
+          ))}
+        </div>
+      </div>
       <ErrorNote error={err || dc.err} />
       {readOnly && <div className="fa-statusline" role="status">This card is {card.status.replace(/_/g, ' ')}. The diary is read-only until it is revised.</div>}
       {dc.cards === null ? <div className="fa-body"><p className="fa-muted">Loading…</p></div> : (
@@ -124,6 +137,9 @@ export default function FieldDiary() {
           </label>
           {!readOnly && <button type="button" className="fa-action fa-useloc" onClick={addLocation}><Icon name="mappin" size={18} />Use Location</button>}
         </div>
+        {mode === 'voice' ? (
+          <FieldVoiceLog v={v} setV={setV} readOnly={readOnly} onSave={() => save({ quiet: true })} onOpenTags={() => setDialog('tags')} jobNo={jobNo} date={f.date} today={t} />
+        ) : (
         <div className="fa-diary-split">
           <section className="fa-tags" aria-label="Tags">
             <div className="fa-tags-head"><span className="fa-field-label">Tags</span>
@@ -142,6 +158,7 @@ export default function FieldDiary() {
             <textarea value={v.notes} readOnly={readOnly} placeholder="What else happened on the job today?" onChange={(e) => setV({ ...v, notes: e.target.value })} onBlur={() => save({ quiet: true })} />
           </label>
         </div>
+        )}
       </div>
       )}
       <footer className="fa-subfoot">Unsent: {f.queue.filter((q) => q.job === jobNo && q.date === f.date).length}, Rev: {rev}</footer>
