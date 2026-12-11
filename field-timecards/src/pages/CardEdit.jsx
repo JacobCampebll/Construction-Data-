@@ -26,7 +26,7 @@ import { cardTitleDate, headerStatusLines, signoffFlags, signoffBadge, productio
 import { isLocked, LOCK_MESSAGE, PAYROLL_LOCK_KEY } from '../lib/payrollLock.js';
 import { WARN_KEY, templateForJob, evaluateWarnings } from '../lib/cardWarnings.js';
 
-async function loadRefs(job) {
+export async function loadRefs(job) {
   const q = (p) => p.then(must);
   const [employees, payClasses, equipment, costCodes, hourCodes, materials, vendors, questions, changeOrders] = await Promise.all([
     q(db.from('employee').select('id,employee_no,first_name,last_name,pay_class_id,active').order('last_name').order('first_name')),
@@ -153,15 +153,7 @@ export default function CardEdit() {
     { key: `clear-${s.key}`, label: `Clear ${s.label} sign-off`, icon: 'x', disabled: busy, onClick: () => setStage(s, false) }
   ));
   // HeavyJob's More Actions holds Analyze Production; Allen extras follow a divider.
-  const moreItems = [
-    { key: 'analyze', label: 'Analyze Production', icon: 'chart', to: productionLink(card) },
-    { key: 'notes', label: 'Cost code notes', icon: 'editdoc', onClick: () => setDialog('notes') },
-    { key: 'sep', divider: true },
-    { key: 'pdf', label: 'Daily report PDF', icon: 'print', onClick: pdf },
-    { key: 'copy', label: 'Copy to another day', icon: 'copy', onClick: () => setDialog('copy') },
-    ...stageItems,
-    canDelete && { key: 'delete', label: 'Delete', icon: 'trash', danger: true, disabled: busy, title: 'Delete this draft', onClick: () => setDialog('delete') },
-  ].filter(Boolean);
+  const moreItems = cardMoreItems({ card, busy, stageItems, canDelete, onNotes: () => setDialog('notes'), onPdf: pdf, onCopy: () => setDialog('copy'), onDelete: () => setDialog('delete') });
 
   const submitNow = () => act(() => rpc('submit_card', { p_card: card.id }), async () => { setDialog(null); await reload(); });
   // Submit: ground conditions first, then the job's Time Card Warnings template; any Warn asks first.
@@ -288,6 +280,20 @@ export default function CardEdit() {
   );
 }
 
+// The card's More Actions menu, shared by the card page and the Field App time card.
+export function cardMoreItems({ card, busy = false, stageItems = [], canDelete = false, onNotes, onPdf, onCopy, onDelete, extra = [] }) {
+  return [
+    { key: 'analyze', label: 'Analyze Production', icon: 'chart', to: productionLink(card) },
+    { key: 'notes', label: 'Cost code notes', icon: 'editdoc', onClick: onNotes },
+    { key: 'sep', divider: true },
+    { key: 'pdf', label: 'Daily report PDF', icon: 'print', onClick: onPdf },
+    { key: 'copy', label: 'Copy to another day', icon: 'copy', onClick: onCopy },
+    ...stageItems,
+    canDelete && { key: 'delete', label: 'Delete', icon: 'trash', danger: true, disabled: busy, title: 'Delete this draft', onClick: onDelete },
+    ...extra,
+  ].filter(Boolean);
+}
+
 /*
  * What the warning rules need beyond the loaded card (FB-WARN). Only the rules set to Warn read
  * anything; a refused or missing table leaves that piece out, so its rule stays quiet.
@@ -403,7 +409,7 @@ export function StageButtons({ card, me, busy, onSet }) {
   ));
 }
 
-function RejectDialog({ onClose, onReject }) {
+export function RejectDialog({ onClose, onReject }) {
   const [reason, setReason] = useState('');
   return (
     <Modal title="Reject card" onClose={onClose}>
@@ -418,7 +424,7 @@ function RejectDialog({ onClose, onReject }) {
   );
 }
 
-function CopyDialog({ card, onClose, onDone }) {
+export function CopyDialog({ card, onClose, onDone }) {
   const [date, setDate] = useState(addDays(card.work_date, 1));
   const [withHours, setWithHours] = useState(false);
   const [err, setErr] = useState('');

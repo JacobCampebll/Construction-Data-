@@ -9,12 +9,17 @@ import Icon from '../../components/hj/Icon.jsx';
 import { interleaveRows, columnBadges, quantityLabel, gridStep, weeklyRow } from '../../lib/timecards.js';
 import { reportPath } from '../../lib/reportList.js';
 import WeeklyHoursModal from './WeeklyHoursModal.jsx';
+import DateBadge from '../../components/field/DateBadge.jsx';
+import { today as todayFn } from '../../lib/dates.js';
 
 // Hours grid as HeavyJob draws it: foreman block, black job bar over the cost code
 // columns, employees with their equipment underneath, gray Start/End and Total
 // columns. Read-only cards show plain numbers; drafts get borderless inputs in the
 // same cells, add links under the rows and a production quantity footer.
-export default function HoursTab({ full, refs, editable, reload, reloadHeader, setErr }) {
+// variant 'field' (Field App): the date badge sits in the corner cell, the add links move to the
+// page's bottom toolbar, and addRequest ({ what: 'col'|'emp'|'eq', n }) opens an add dialog.
+export default function HoursTab({ full, refs, editable, reload, reloadHeader, setErr, variant, addRequest, onDateClick }) {
+  const field = variant === 'field';
   const { card, cols, emps, eqs } = full;
   const { weekStart } = useSession();
   const [hm, setHm] = useState(() => hoursMap(full.hours));
@@ -24,6 +29,7 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
   const [shiftOpen, setShiftOpen] = useState(false);
 
   useEffect(() => setHm(hoursMap(full.hours)), [full.hours]);
+  useEffect(() => { if (addRequest?.what && editable) setAdding(addRequest.what); }, [addRequest?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ws = weekStartOf(card.work_date, weekStart);
   // Hours on this person / machine from other cards in the same pay week, split into
@@ -252,11 +258,11 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
   const span = cols.length + 3 + (editable ? 1 : 0);
 
   return (
-    <div className="tc-grid-wrap tc-sheet">
+    <div className={`tc-grid-wrap tc-sheet${field ? ' fa-sheet' : ''}`}>
       {cols.length === 0 ? (
         <div className="tc-pad">
           <p className="muted">Add a cost code (or an hour code like Weather or PTO) to start entering hours.</p>
-          {editable && <div className="tc-add-links">{addLink('col', 'Add Cost Code')}{addLink('emp', 'Add Employee')}{addLink('eq', 'Add Equipment')}</div>}
+          {editable && !field && <div className="tc-add-links">{addLink('col', 'Add Cost Code')}{addLink('emp', 'Add Employee')}{addLink('eq', 'Add Equipment')}</div>}
         </div>
       ) : (
         <div className="grid-scroll">
@@ -264,8 +270,10 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
             <thead>
               <tr className="tc-jobbar-row">
                 <th className="sticky tc-foreman-cell" rowSpan={2}>
-                  <div className="tc-foreman">
-                    <span className="tc-foreman-avatar" aria-hidden="true"><Icon name="people" size={32} /></span>
+                  <div className={`tc-foreman${field ? ' fa-corner' : ''}`}>
+                    {field
+                      ? <DateBadge date={card.work_date} today={todayFn()} onClick={onDateClick} />
+                      : <span className="tc-foreman-avatar" aria-hidden="true"><Icon name="people" size={32} /></span>}
                     <span className="tc-foreman-name">{card.foreman_name}</span>
                     {editable
                       ? <button type="button" className="tc-shift-link" onClick={() => setShiftOpen(true)}><Icon name="timecard" size={12} />Shift {card.shift}</button>
@@ -313,7 +321,7 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
               {rows.map((r) => (r.type === 'emp' ? empRow(r.row)
                 : r.type === 'eq' ? eqRow(r.row, r.linked)
                   : <tr key={r.key} className="tc-group-row"><th className="sticky" colSpan={1}>{r.label}</th><td colSpan={span - 1} /></tr>))}
-              {editable && (
+              {editable && !field && (
                 <tr className="tc-add-row">
                   <th className="sticky">
                     <div className="tc-add-links">{addLink('emp', 'Add Employee')}{addLink('eq', 'Add Equipment')}</div>
@@ -368,7 +376,7 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
   );
 }
 
-function ShiftDialog({ card, onClose, onSaved }) {
+export function ShiftDialog({ card, onClose, onSaved }) {
   const [shift, setShift] = useState(card.shift);
   const [err, setErr] = useState('');
   async function save() {

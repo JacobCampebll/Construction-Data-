@@ -646,3 +646,8 @@ li.has-active > button.hj-nav-item .hj-nav-mark { color: var(--primary); }
 .hj-material-filters { min-width: 14rem; padding: .4rem; }
 .hj-material-filters fieldset { border: 0; padding: 0; margin: 0; }
 .hj-material-filters legend { font-weight: 600; margin-bottom: .2rem; }
+
+/* Field App entry: the top bar's "Back to Field App" chip after a Field tile opened this page. */
+.hj-field-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; margin-right: 6px; border: 1px solid var(--primary); border-radius: 15px; color: var(--primary); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.hj-field-chip:hover { background: var(--primary-tint); }
+.hj-app.hj-field { min-height: 100dvh; background: var(--page-bg); }

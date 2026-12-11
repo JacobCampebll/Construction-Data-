@@ -24,7 +24,8 @@ export const jobStatus = (j, today = todayFn()) => (j?.completion_date && String
  * onPick({ job_number, job_name }). footLeft: extra link at the footer's left (All jobs).
  */
 // multi: tick several jobs; onPick gets the list. values: job numbers ticked at the start.
-export default function SelectJobModal({ value, onPick, onClose, variant = 'search', footLeft = null, multi = false, values = [] }) {
+// only: job numbers to list (Field App: the foreman's own jobs); null lists every job.
+export default function SelectJobModal({ value, onPick, onClose, variant = 'search', footLeft = null, multi = false, values = [], only = null }) {
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState('');
   useEffect(() => {
@@ -39,7 +40,7 @@ export default function SelectJobModal({ value, onPick, onClose, variant = 'sear
     <PickTableModal
       title="Select Job" className={`hj-select-job${filters ? ' hj-select-job-filters' : ''}`}
       columns={columns} columnFilters={filters} pager={filters ? 'numbers' : 'input'}
-      rows={rows || []} loading={!rows && !err} error={err} rowKey={(j) => j.job_number} value={value || null}
+      rows={only ? (rows || []).filter((j) => only.includes(j.job_number)) : rows || []} loading={!rows && !err} error={err} rowKey={(j) => j.job_number} value={value || null}
       footLeft={footLeft}
       multi={multi} values={values}
       onCancel={onClose} onOk={(j) => onPick(multi ? j.map((x) => ({ job_number: x.job_number, job_name: x.job_name || '' })) : { job_number: j.job_number, job_name: j.job_name || '' })}
