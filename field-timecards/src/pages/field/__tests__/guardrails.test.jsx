@@ -21,9 +21,12 @@ export const FIELD_ROUTES = [
   '/field/diary', '/field/photos', '/field/time-card', '/field/meetings', '/field/meetings/m1', '/field/forms', '/field/forms/new', '/field/forms/f1',
   '/field/materials', '/field/materials/add', '/field/inspections', '/field/near-miss', '/field/incidents', '/field/incidents/new', '/field/incidents/i1',
   '/field/observations', '/field/job-notes',
+  // Repair Requests and Truck Orders: lists, new and existing
+  '/field/repair-requests', '/field/repair-requests/new', '/field/repair-requests/r1', '/field/truck-orders', '/field/truck-orders/new', '/field/truck-orders/t1',
   // Pass C (Section D) screens and their sheets' starting points
   '/field/meetings/new', '/field/forms/new?inspect=1', '/field/forms/new?template=t1', '/field/incidents/new?tab=forms',
 ];
+export const REQUEST_ROUTES = ['/field/repair-requests', '/field/repair-requests/new', '/field/repair-requests/r1', '/field/truck-orders', '/field/truck-orders/new', '/field/truck-orders/t1'];
 export const PASS_C_ROUTES = ['/field/meetings', '/field/meetings/new', '/field/forms', '/field/forms/new', '/field/inspections', '/field/near-miss',
   '/field/incidents', '/field/incidents/new', '/field/observations'];
 const BANNED = [/\bAI\b/, /ask anything/i, /assistant/i, /HCSS AI/i, /✦/];
@@ -34,6 +37,10 @@ const ALLOWED_HEX = new Set(['#166534', '#14532d', '#0f3f22', '#15803d', '#e7f2e
 beforeEach(() => {
   localStorage.clear(); sessionStorage.clear();
   kit.resetTables(state, [kit.card()]);
+  Object.assign(state.tables, {
+    equipment_repair_request: [{ id: 'r1', equipment_no: '412', job_number: '100800', problem: 'Hydraulic leak', priority: 'down', status: 'open', reported_by: 'jason@allen.test', reported_at: '2026-12-10T12:00:00Z' }],
+    truck_order: [{ id: 't1', job_number: '100800', order_date: '2026-12-11', needed_at: '2026-12-11T12:00:00Z', tons: 400, truck_count: 12, status: 'requested', requested_by: 'jason@allen.test' }],
+  });
   kit.pickJob();
 });
 
@@ -60,7 +67,7 @@ describe('no assistant wording on any Field page (F2)', () => {
   it('no assistant wording in the Field App source either', () => {
     const dirs = ['src/components/field', 'src/pages/field'];
     const files = dirs.flatMap((d) => readdirSync(resolve(process.cwd(), d)).filter((f) => /\.(jsx?|css)$/.test(f)).map((f) => join(d, f)));
-    files.push('src/lib/fieldApp.js', 'src/lib/deviceMode.js', 'src/lib/fieldQueue.js', 'src/lib/projectControls.js', 'src/lib/fieldSafety.js', 'src/lib/qr.js',
+    files.push('src/lib/fieldApp.js', 'src/lib/fieldOps.js', 'src/lib/deviceMode.js', 'src/lib/fieldQueue.js', 'src/lib/projectControls.js', 'src/lib/fieldSafety.js', 'src/lib/qr.js',
       'src/lib/voiceLog.js', 'src/lib/voiceLogKeywords.js', 'src/lib/voiceDictation.js');
     for (const f of files) {
       const src = readFileSync(resolve(process.cwd(), f), 'utf8');
@@ -174,7 +181,7 @@ describe('touch and accessibility (F3)', () => {
   it('every button and link on the field pages has an accessible name', async () => {
     state.session = kit.session(kit.OFFICE);
     for (const path of ['/field', '/field/diary', '/field/photos', '/field/time-card', '/field/materials', '/field/materials/add',
-      '/field/job-analysis', '/field/time-card-review', '/field/daily-digest', '/field/project-controls', '/field/project-controls/pcos', ...PASS_C_ROUTES]) {
+      '/field/job-analysis', '/field/time-card-review', '/field/daily-digest', '/field/project-controls', '/field/project-controls/pcos', ...PASS_C_ROUTES, ...REQUEST_ROUTES]) {
       await kit.renderField(path, FieldApp);
       await settle();
       for (const el of document.querySelectorAll('.fa-app button, .fa-app a, .fa-app label.fa-fab')) {
@@ -189,7 +196,7 @@ describe('touch and accessibility (F3)', () => {
     state.session = kit.session(kit.OFFICE);
     await kit.renderField('/field', FieldApp);
     for (const name of ['Sync', 'List view', 'Settings', 'Change Job', 'Send All Transactions(0)']) expect(screen.getByRole('button', { name })).toBeTruthy();
-    for (const name of ['Job Analysis', 'Time Card Review', 'Daily Digest', 'Project Controls', 'Diary', 'Photos', 'Time Card', 'Meetings', 'Forms', 'Materials & Subs', 'Inspections', 'Near Miss', 'Incidents', 'Observations']) {
+    for (const name of ['Job Analysis', 'Time Card Review', 'Daily Digest', 'Project Controls', 'Diary', 'Photos', 'Time Card', 'Meetings', 'Forms', 'Materials & Subs', 'Inspections', 'Near Miss', 'Incidents', 'Observations', 'Repair Requests', 'Truck Orders', 'Job Notes']) {
       expect(screen.getByRole('link', { name })).toBeTruthy();
     }
   });
@@ -250,5 +257,57 @@ describe('Pass C safety screens (Section D guards)', () => {
       expect(/#[0-9a-fA-F]{3,8}\b/.test(src), `${f} has a hard-coded color`).toBe(false);
       expect(/\b(blue|navy|teal|purple)\b/i.test(src), `${f} names an off-brand color`).toBe(false);
     }
+  });
+});
+
+describe('Repair Requests and Truck Orders screens (Section F guards)', () => {
+  it('both open their own Field App screen with < Home, no desktop links and no assistant wording', async () => {
+    for (const who of [kit.ME, kit.OFFICE]) {
+      state.session = kit.session(who);
+      for (const path of REQUEST_ROUTES) {
+        await kit.renderField(path, FieldApp);
+        await settle();
+        expect(document.querySelector('.fa-pagehead'), path).toBeTruthy();
+        expect(screen.getByTestId('where').textContent, path).toMatch(/^\/field\//);
+        for (const a of document.querySelectorAll('.fa-app a[href]')) expect(a.getAttribute('href'), path).toMatch(/^\/field(\/|$)/);
+        const text = document.body.textContent;
+        for (const re of BANNED) expect(re.test(text), `${path} matches ${re}`).toBe(false);
+        cleanup();
+      }
+    }
+    state.session = kit.session(kit.ME);
+    for (const path of ['/field/repair-requests', '/field/truck-orders']) {
+      await kit.renderField(path, FieldApp);
+      await settle();
+      expect(screen.getByRole('link', { name: /Home/ }).getAttribute('href'), path).toBe('/field');
+      cleanup();
+    }
+  });
+
+  it('the unit picker sheet carries no assistant wording', async () => {
+    state.session = kit.session(kit.ME);
+    await kit.renderField('/field/repair-requests/new', FieldApp);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: /^Unit: / }));
+    const text = document.body.textContent;
+    for (const re of BANNED) expect(re.test(text), `unit sheet matches ${re}`).toBe(false);
+  });
+
+  it('the sources use the Allen palette only and name no assistant features', () => {
+    for (const f of ['src/pages/field/FieldRepairRequests.jsx', 'src/pages/field/FieldTruckOrders.jsx', 'src/pages/field/FieldRequestsCommon.jsx', 'src/lib/fieldOps.js']) {
+      const src = readFileSync(resolve(process.cwd(), f), 'utf8');
+      expect(/#[0-9a-fA-F]{3,8}\b/.test(src), `${f} has a hard-coded color`).toBe(false);
+      expect(/\b(blue|navy|teal|purple)\b/i.test(src), `${f} names an off-brand color`).toBe(false);
+      for (const re of [/\bAI\b/, /ask anything/i, /assistant/i, /HCSS AI/i, /smart/i, /artificial intelligence/i, /✦|✨|🤖/]) expect(re.test(src), `${f} matches ${re}`).toBe(false);
+    }
+  });
+
+  it('the request styles keep Allen green, the orange accent for units down, and 44 px taps', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/components/field/field.css'), 'utf8');
+    const rq = css.slice(css.indexOf('Repair Requests and Truck Orders (Field App)'));
+    expect(rq).toMatch(/\.fa-seg\.fa-req-seg button \{[^}]*min-height: var\(--tap\)/);
+    expect(rq).toMatch(/\.fa-req-row \{[^}]*var\(--primary\)/);
+    expect(rq).toMatch(/\.fa-req-row\.rq-down \{[^}]*var\(--accent\)/);
+    expect(rq).toMatch(/\.fa-req-chip\.p-down \{[^}]*background: var\(--accent\)/);
   });
 });

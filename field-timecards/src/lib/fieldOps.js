@@ -118,6 +118,65 @@ export function truckNext(t, { isOffice = false, mine = false } = {}) {
   return mine && t.status === 'requested' ? [['cancelled', 'Cancel']] : [];
 }
 
+// Shared by the desktop Requests page and the Field App screens so both write the same rows.
+const blankText = (v) => (String(v ?? '').trim() || null);
+export const REPAIR_CLOSED = ['done', 'cancelled'];
+export const TRUCK_OPEN = ['requested', 'confirmed'];
+
+// Repair form -> equipment_repair_request columns (insert, or the reporter's edit while open).
+export function validateRepair(f) {
+  if (!f.equipment_id && !String(f.equipment_no || '').trim()) return 'Pick the unit or type its number.';
+  if (!String(f.problem || '').trim()) return 'Describe the problem.';
+  return '';
+}
+export function repairRow(f, { fleet = [], jobNumber = null } = {}) {
+  const eq = fleet.find((x) => x.id === f.equipment_id);
+  return {
+    equipment_id: f.equipment_id || null, equipment_no: eq?.equipment_no || blankText(f.equipment_no),
+    priority: f.priority || 'normal', problem: String(f.problem || '').trim(), job_number: jobNumber || null,
+  };
+}
+// Status change: closing stamps who and when; reopening clears them. notes: shop notes, if edited.
+export function repairMovePatch(status, email, notes) {
+  const closing = REPAIR_CLOSED.includes(status);
+  const patch = { status, closed_at: closing ? new Date().toISOString() : null, closed_by: closing ? email : null };
+  if (notes != null) patch.shop_notes = blankText(notes);
+  return patch;
+}
+
+// Truck order form -> truck_order columns. Returns { error } or { row }.
+export function truckRow(f, jobNumber) {
+  if (!jobNumber) return { error: 'Pick the job.' };
+  if (!f.order_date) return { error: 'Pick the date.' };
+  const n = (v) => (v === '' || v == null ? null : Number(v));
+  const tons = n(f.tons); const trucks = n(f.truck_count);
+  if ((tons != null && (Number.isNaN(tons) || tons < 0)) || (trucks != null && (!Number.isInteger(trucks) || trucks < 0))) return { error: 'Tons and trucks must be 0 or more (trucks a whole number).' };
+  if (tons == null && trucks == null) return { error: 'Enter tons, trucks or both.' };
+  return {
+    row: {
+      job_number: jobNumber, order_date: f.order_date,
+      needed_at: f.time ? new Date(`${f.order_date}T${f.time}`).toISOString() : null,
+      phase_code: blankText(f.phase_code), plant_site: blankText(f.plant_site), mix_code: blankText(f.mix_code),
+      tons, truck_count: trucks, hauler: blankText(f.hauler), notes: blankText(f.notes),
+    },
+  };
+}
+export const truckMovePatch = (status, email) => ({ status, ...(status === 'confirmed' ? { confirmed_by: email } : {}) });
+
+// Who may change the fields of a request (the RLS policies): shop / office always; the
+// reporter while it is still open (repair) or requested (truck).
+const same = (a, b) => String(a || '').toLowerCase() === String(b || '').toLowerCase();
+export const canEditRepair = (r, { isShop = false, email = '' } = {}) => !r || isShop || (same(r.reported_by, email) && r.status === 'open');
+export const canEditTruck = (t, { isOffice = false, email = '' } = {}) => !t || isOffice || (same(t.requested_by, email) && t.status === 'requested');
+
+// "HH:MM" local time of a needed_at timestamp, for the time input.
+export function localTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 const rank = { down: 0, high: 1, normal: 2, low: 3 };
 export const sortRepairs = (rows) => [...(rows || [])].sort((a, b) => {
   const closed = (r) => (['done', 'cancelled'].includes(r.status) ? 1 : 0);
