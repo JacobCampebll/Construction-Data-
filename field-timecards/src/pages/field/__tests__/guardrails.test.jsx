@@ -60,11 +60,80 @@ describe('no assistant wording on any Field page (F2)', () => {
   it('no assistant wording in the Field App source either', () => {
     const dirs = ['src/components/field', 'src/pages/field'];
     const files = dirs.flatMap((d) => readdirSync(resolve(process.cwd(), d)).filter((f) => /\.(jsx?|css)$/.test(f)).map((f) => join(d, f)));
-    files.push('src/lib/fieldApp.js', 'src/lib/fieldMode.js', 'src/lib/fieldQueue.js', 'src/lib/projectControls.js', 'src/lib/fieldSafety.js', 'src/lib/qr.js');
+    files.push('src/lib/fieldApp.js', 'src/lib/fieldMode.js', 'src/lib/fieldQueue.js', 'src/lib/projectControls.js', 'src/lib/fieldSafety.js', 'src/lib/qr.js',
+      'src/lib/voiceLog.js', 'src/lib/voiceLogKeywords.js', 'src/lib/voiceDictation.js');
     for (const f of files) {
       const src = readFileSync(resolve(process.cwd(), f), 'utf8');
       for (const re of [/\bAI\b/, /ask anything/i, /HCSS AI/i, /✦/]) expect(re.test(src), `${f} matches ${re}`).toBe(false);
     }
+  });
+});
+
+describe('Diary in Voice Log mode carries no assistant wording (F2)', () => {
+  const VOICE_BANNED = [...BANNED, /smart/i, /\bA\.I\.?\b/, /artificial intelligence/i, /robot/i, /sparkle/i, /🤖|✨/];
+  const check = (where) => {
+    const text = document.body.textContent;
+    const labels = [...document.querySelectorAll('[aria-label],[placeholder],[title],[alt]')].map((e) => ['aria-label', 'placeholder', 'title', 'alt'].map((a) => e.getAttribute(a) || '').join(' ')).join(' ');
+    const classes = [...document.querySelectorAll('[class]')].map((e) => e.getAttribute('class')).join(' ');
+    for (const re of VOICE_BANNED) {
+      expect(re.test(text), `${where} text matches ${re}`).toBe(false);
+      expect(re.test(labels), `${where} labels match ${re}`).toBe(false);
+    }
+    expect(/\bai\b|sparkle|robot/i.test(classes), `${where} class names`).toBe(false);
+  };
+
+  for (const who of ['foreman', 'office']) {
+    for (const speech of [false, true]) {
+      it(`/field/diary in Voice Log for ${who}, dictation ${speech ? 'available' : 'not available'}`, async () => {
+        state.session = kit.session(who === 'office' ? kit.OFFICE : kit.ME);
+        kit.resetTables(state, [kit.card({ diary: 'Working conditions: Dry\n\nCrew arrived, paving and tack. Major issue: roller down, rain delay at the plant.\n\nTags: QAQC' })]);
+        localStorage.setItem('taccon_field_diary_mode', 'voice');
+        if (speech) window.webkitSpeechRecognition = class { start() {} stop() { this.onend?.(); } };
+        try {
+          await kit.renderField('/field/diary', FieldApp);
+          await settle();
+          expect(document.querySelector('.fa-voicelog')).toBeTruthy();
+          expect(screen.getByRole('tab', { name: 'Voice Log' }).getAttribute('aria-selected')).toBe('true');
+          expect(document.querySelector('.fa-vl-preview mark')).toBeTruthy();
+          expect(screen.getAllByRole('button', { name: /^Add tag / }).length).toBeGreaterThan(0);
+          check('Voice Log');
+          if (speech) {
+            fireEvent.click(screen.getByRole('button', { name: 'Start Dictation' }));
+            check('Voice Log while listening');
+          } else {
+            expect(screen.getByText("Voice dictation isn't available in this browser — type below")).toBeTruthy();
+          }
+          fireEvent.click(screen.getByRole('button', { name: 'Add tags' }));
+          check('Voice Log tag picker');
+          for (const el of document.querySelectorAll('.fa-app button, .fa-app a')) {
+            expect((el.getAttribute('aria-label') || el.textContent || '').trim(), el.outerHTML.slice(0, 120)).not.toBe('');
+          }
+        } finally {
+          delete window.webkitSpeechRecognition;
+          cleanup();
+        }
+      });
+    }
+  }
+
+  it('the Voice Log sources use the Allen palette only and name no assistant features', () => {
+    for (const f of ['src/pages/field/FieldVoiceLog.jsx', 'src/pages/field/FieldDiary.jsx', 'src/lib/voiceLog.js', 'src/lib/voiceLogKeywords.js', 'src/lib/voiceDictation.js']) {
+      const src = readFileSync(resolve(process.cwd(), f), 'utf8');
+      expect(/#[0-9a-fA-F]{3,8}\b/.test(src), `${f} has a hard-coded color`).toBe(false);
+      expect(/\b(blue|navy|teal|purple)\b/i.test(src), `${f} names an off-brand color`).toBe(false);
+      for (const re of [/\bAI\b/, /smart/i, /artificial intelligence/i, /robot/i, /sparkle/i, /🤖|✨|✦/]) expect(re.test(src), `${f} matches ${re}`).toBe(false);
+    }
+  });
+
+  it('the Voice Log styles keep the Allen orange accent and 44 px taps', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/components/field/field.css'), 'utf8');
+    const vl = css.slice(css.indexOf('Field Diary: Standard | Voice Log'));
+    expect(vl).toMatch(/\.fa-vl-hit \{[^}]*background: var\(--accent\)/);
+    expect(vl).toMatch(/\.fa-vl-label \{[^}]*background: var\(--accent\)/);
+    expect(vl).toMatch(/\.fa-vl-alert \{[^}]*underline[^}]*var\(--bad\)/);
+    expect(vl).toMatch(/\.fa-vl-wx-pill\.fine \{[^}]*var\(--primary/);
+    expect(vl).toMatch(/\.fa-vl-mic \{[^}]*min-height: var\(--tap\)/);
+    expect(vl).toMatch(/\.fa-seg\.fa-diary-mode button \{[^}]*min-height: var\(--tap\)/);
   });
 });
 
