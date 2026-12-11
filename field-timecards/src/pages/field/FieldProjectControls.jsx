@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { NavLink, useNavigate, useParams } from 'react-router-dom';
+import { NavLink, useParams } from 'react-router-dom';
 import { db, must, friendly } from '../../lib/supabase.js';
 import { useSession } from '../../lib/session.jsx';
 import { useMyCapabilities } from '../../lib/capabilities.js';
@@ -17,7 +17,6 @@ import FieldPageHeader from '../../components/field/FieldPageHeader.jsx';
 import FieldSheet from '../../components/field/FieldSheet.jsx';
 import { coTotals, money } from '../ChangeOrders.jsx';
 import { AddDocs } from '../Files.jsx';
-import { markLeftField } from './WorkPlan.jsx';
 import { NoJob } from './FieldCommon.jsx';
 
 export const RAIL_KEY = 'taccon.field.pcRail';
@@ -238,10 +237,8 @@ function DocList({ docs }) {
 
 // One change order: number, title, status; the total only for the office (dollar rule).
 function PcoRow({ co, isOffice, onOpen }) {
-  const nav = useNavigate();
-  const open = () => { if (isOffice) { markLeftField(); nav(`/change-orders/${co.id}`); } else onOpen(); };
   return (
-    <button type="button" className="fa-pc-row" onClick={open}>
+    <button type="button" className="fa-pc-row" onClick={onOpen}>
       <span className="fa-pc-main"><b>{co.co_number ? `CO ${co.co_number}` : 'CO'}</b> <span>{co.title}</span></span>
       <span className="fa-chip">{STATUS_TEXT[co.status] || co.status}</span>
       {isOffice && co.total != null && <span className="fa-pc-total">{money(co.total)}</span>}

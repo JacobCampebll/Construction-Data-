@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   badgeParts, badgeLabel, refreshedText, nearestLocation, appendLocation, placeText, fieldRange, diaryTagList, DEFAULT_DIARY_TAGS,
-  workPlanSections, seesManagerRow, addItemOptions, filterItems, addItemRow, FIELD_BRIDGES,
+  workPlanSections, seesManagerRow, addItemOptions, filterItems, addItemRow,
 } from '../fieldApp.js';
 
 describe('badgeParts (A5)', () => {
@@ -81,8 +81,8 @@ describe('workPlanSections (A6, A7, A14)', () => {
     expect(workPlanSections({}).map((s) => s.key)).toEqual(['field', 'safety', 'planning']);
     expect(workPlanSections({ isOffice: true }).map((s) => s.key)).toEqual(['manager', 'field', 'safety', 'planning']);
   });
-  it('every bridged tool points at an existing page', () => {
-    for (const b of Object.values(FIELD_BRIDGES)) expect(b.to).toMatch(/^\/(reports|cards|digest|change-orders|safety)/);
+  it('every Work Plan tile stays inside the Field App', () => {
+    for (const s of workPlanSections({ isOffice: true })) for (const t of s.tiles) expect(t.to).toMatch(/^\/field\//);
   });
 });
 

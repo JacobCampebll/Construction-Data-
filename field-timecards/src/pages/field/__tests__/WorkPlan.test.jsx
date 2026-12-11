@@ -29,7 +29,7 @@ beforeEach(() => {
 });
 
 describe('Work Plan (A3–A8, A12–A15)', () => {
-  it('foreman: header bar, info band, no manager row, 10 field + safety rings and 5 planning tiles', async () => {
+  it('foreman: header bar, info band, no manager row, 10 field + safety rings and 1 planning tile', async () => {
     await go();
     expect(screen.getByRole('heading', { name: 'Work Plan' })).toBeTruthy();
     expect(screen.getByText('ALLENCO TRUCKING')).toBeTruthy();
@@ -46,9 +46,11 @@ describe('Work Plan (A3–A8, A12–A15)', () => {
     const safety = within(screen.getByRole('region', { name: 'Safety reporting' })).getAllByRole('link');
     expect(safety.map((a) => a.textContent)).toEqual(['Inspections', 'Near Miss', 'Incidents', 'Observations']);
     expect(hrefs(safety)).toEqual(['/field/inspections', '/field/near-miss', '/field/incidents', '/field/observations']);
-    expect(document.querySelectorAll('.fa-tile-ring')).toHaveLength(15);
+    expect(document.querySelectorAll('.fa-tile-ring')).toHaveLength(11);
     const planning = within(screen.getByRole('region', { name: 'Planning' })).getAllByRole('link');
-    expect(hrefs(planning)).toEqual(['/requests/repairs', '/requests/trucks', '/live/ils', '/field-links', '/field/job-notes']);
+    expect(hrefs(planning)).toEqual(['/field/job-notes']);
+    // Strict device routing: no Work Plan tile leaves the Field App.
+    for (const a of document.querySelectorAll('.fa-workplan a')) expect(a.getAttribute('href')).toMatch(/^\/field(\/|$)/);
   });
 
   it('office sees the 4 solid manager circles', async () => {
@@ -139,16 +141,15 @@ describe('Work Plan (A3–A8, A12–A15)', () => {
     expect(screen.getByRole('button', { name: /today\. Change date$/ })).toBeTruthy();
   });
 
-  it('Settings: start view and Use desktop view (A13)', async () => {
+  it('Settings: start view; no desktop view switch (A13)', async () => {
     await go();
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     const sheet = screen.getByRole('dialog', { name: 'Settings' });
     fireEvent.click(within(sheet).getByRole('tab', { name: 'List' }));
     expect(localStorage.getItem('taccon.field.view')).toBe('list');
     expect(within(sheet).getByRole('tab', { name: 'List' }).getAttribute('aria-selected')).toBe('true');
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Use desktop view' }));
-    expect(localStorage.getItem('taccon.field.mode')).toBe('desktop');
-    expect(screen.getByTestId('where').textContent).toBe('/');
+    expect(within(sheet).queryByRole('button', { name: /desktop/i })).toBeNull();
+    expect(sheet.textContent).not.toMatch(/Desktop/);
   });
 
   it('Refresh Data? offers New Changes Only / Full Refresh / Cancel; Full Refresh clears caches', async () => {
@@ -168,10 +169,12 @@ describe('Work Plan (A3–A8, A12–A15)', () => {
     expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull();
   });
 
-  it('a Planning tile marks the trip so the desktop header offers the way back', async () => {
+  it('the Work Plan has no Desktop Manager links (strict device routing)', async () => {
+    state.session = kit.session(kit.OFFICE);
     await go();
-    fireEvent.click(screen.getByRole('link', { name: 'Truck Orders' }));
-    expect(sessionStorage.getItem('taccon.field.from')).toBe('1');
+    for (const name of ['Truck Orders', 'Repair Requests', 'Live Allen Data', 'Field Links', /Desktop/i, /Manager view/i]) {
+      expect(screen.queryByRole('link', { name })).toBeNull();
+    }
   });
 
   it('the safety tools open their Field App screens (Pass C), not the full page', async () => {

@@ -8,10 +8,6 @@ import FieldInfoHeader from '../../components/field/FieldInfoHeader.jsx';
 import FieldFooter from '../../components/field/FieldFooter.jsx';
 import CircleTile from '../../components/field/CircleTile.jsx';
 
-export const FROM_FIELD_KEY = 'taccon.field.from';
-// A Planning tile opens a desktop page; the header's Field App button then reads "Back to Field App".
-export const markLeftField = () => { try { sessionStorage.setItem(FROM_FIELD_KEY, '1'); } catch { /* private mode */ } };
-
 // Pull down more than 70 px at the top of a list to refresh (touch only, no library).
 export function usePullToRefresh(onRefresh, threshold = 70) {
   const start = useRef(null);
@@ -48,8 +44,8 @@ export default function WorkPlan() {
             {s.key === 'field' && <div className="fa-band">MORE FIELD TOOLS</div>}
             {s.label && <h2 className="fa-section-label">{s.label}</h2>}
             <div className={list ? 'fa-list' : `fa-grid fa-grid-${s.key}`}>
-              {s.tiles.map(({ key, leaves, ...t }) => (
-                <CircleTile key={key} {...t} variant={s.variant} view={list ? 'list' : 'grid'} onClick={leaves ? markLeftField : undefined} />
+              {s.tiles.map(({ key, ...t }) => (
+                <CircleTile key={key} {...t} variant={s.variant} view={list ? 'list' : 'grid'} />
               ))}
             </div>
           </section>

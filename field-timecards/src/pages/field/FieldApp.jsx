@@ -7,7 +7,6 @@ import FieldPhotos from './FieldPhotos.jsx';
 import FieldMaterials from './FieldMaterials.jsx';
 import FieldAddItems from './FieldAddItems.jsx';
 import FieldJobNotes from './FieldJobNotes.jsx';
-import FieldBridge from './FieldBridge.jsx';
 import FieldJobAnalysis from './FieldJobAnalysis.jsx';
 import FieldTimeCardReview from './FieldTimeCardReview.jsx';
 import FieldDailyDigest from './FieldDailyDigest.jsx';
@@ -21,9 +20,6 @@ import FieldNearMiss from './FieldNearMiss.jsx';
 import FieldIncidents from './FieldIncidents.jsx';
 import FieldIncidentForm from './FieldIncidentForm.jsx';
 import FieldObservations from './FieldObservations.jsx';
-
-// Pages whose iPad screens come in a later pass open the full page (none left; kept for tests).
-export const BRIDGED = [];
 
 /*
  * The Field App (iPad), under /field. Its own frame (FieldShell): no sidebar, no breadcrumb.
@@ -54,7 +50,6 @@ export default function FieldApp() {
         <Route path="incidents" element={<FieldIncidents />} />
         <Route path="incidents/:id" element={<FieldIncidentForm />} />
         <Route path="observations" element={<FieldObservations />} />
-        {BRIDGED.map((s) => <Route key={s} path={s} element={<FieldBridge slug={s} />} />)}
         <Route path="*" element={<Navigate to="/field" replace />} />
       </Routes>
     </FieldShell>
