@@ -8,6 +8,7 @@ import { toCsv, download } from '../lib/csv.js';
 import { Modal, ErrorNote, useLoad } from '../components/ui.jsx';
 import SetupList from '../components/hj/SetupList.jsx';
 import Icon from '../components/hj/Icon.jsx';
+import { getSetupValue, putSetupValue, getLocalSetupValue, LOCAL_NOTE } from '../lib/setupStore.js';
 
 // Setup tables. key = natural key used for CSV upsert. ref = lookup by another table's key.
 /*
@@ -16,17 +17,33 @@ import Icon from '../components/hj/Icon.jsx';
  *   inline: 'ref' | 'choice' - the cell is a small select that saves at once (Pay Class, Equipment Type).
  * Every other field stays available under Choose Columns.
  */
-const dash = (v) => (v == null || v === '' ? '—' : v);
+/*
+ * extra: HeavyJob fields TACCon has no column for (§4 zero-migration fallbacks). They live in
+ *   one setting row, keyed by the row's natural key: { key, id, fields: [{ k, label }], single }.
+ *   single: the setting maps id → one value (pay_class_union); otherwise id → { field: value }.
+ *   The edit modal shows them after the table's own fields; grid get(row, refs) reads refs.$s.
+ */
+// Full Name as HeavyJob shows it: "Conner, Daniel".
+export const employeeFullName = (r) => [r?.last_name, r?.first_name].map((x) => String(x ?? '').trim()).filter(Boolean).join(', ');
+// Accounting Code: the Viewpoint id when there is one, else the employee number without leading zeros (07280 → 7280).
+export const employeeAccountingCode = (r) => (r?.external_id ? String(r.external_id) : String(r?.employee_no ?? '').trim().replace(/^0+(?=\d)/, ''));
+const extraOf = (refs, key, id, field) => {
+  const v = refs?.$s?.[key]?.[id];
+  if (field == null) return v == null || typeof v === 'object' ? '' : String(v);
+  return v && typeof v === 'object' && v[field] != null ? String(v[field]) : '';
+};
+export const RENTAL_KEY = 'equipment_rental';
+const rentalList = (refs) => (Array.isArray(refs?.$s?.[RENTAL_KEY]) ? refs.$s[RENTAL_KEY] : []);
 export const TABLES = {
   employee: {
     label: 'Employees', key: 'employee_no', order: 'last_name',
     grid: [
       { k: 'employee_no', label: 'Code', keyCol: true },
-      { k: 'full_name', label: 'Full Name', get: (r) => `${r.first_name || ''} ${r.last_name || ''}`.trim(), keyCol: true },
+      { k: 'full_name', label: 'Full Name', get: (r) => employeeFullName(r), keyCol: true },
       { k: 'first_name', label: 'First Name' },
       { k: 'last_name', label: 'Last Name' },
       { k: 'pay_class_id', label: 'Pay Class', inline: 'ref' },
-      { k: 'accounting_code', label: 'Accounting Code', get: (r) => r.external_id || '' },
+      { k: 'accounting_code', label: 'Accounting Code', get: (r) => employeeAccountingCode(r) },
     ],
     fields: [
       { k: 'employee_no', label: 'Employee #', req: true },
@@ -41,13 +58,15 @@ export const TABLES = {
     ],
   },
   pay_class: {
-    label: 'Pay classes', key: 'code', order: 'code',
+    label: 'Pay classes', plural: 'Pay Classes', key: 'code', order: 'code',
     grid: [
       { k: 'code', label: 'Code', keyCol: true },
       { k: 'description', label: 'Description' },
       { k: 'accounting_code', label: 'Accounting Code', band: 'Accounting' },
-      { k: 'workers_comp_id', label: "Workers' Comp" },
+      { k: 'union_code', label: 'Union Code', band: 'Accounting', get: (r, refs) => extraOf(refs, 'pay_class_union', r.code) },
     ],
+    // FB-UNION [DB-DEFERRED]: union codes in setting pay_class_union { [code]: 'L-181' }.
+    extra: { key: 'pay_class_union', id: 'code', single: true, fields: [{ k: 'union_code', label: 'Union code' }] },
     fields: [
       { k: 'code', label: 'Code', req: true },
       { k: 'description', label: 'Description', req: true },
@@ -70,6 +89,8 @@ export const TABLES = {
       { k: 'equipment_no', label: 'Code', keyCol: true },
       { k: 'description', label: 'Description', keyCol: true },
       { k: 'category', label: 'Equipment Type', inline: 'choice' },
+      // FB-RENTAL [DB-DEFERRED]: setting equipment_rental = [equipment_no]; the box saves at once.
+      { k: 'rental', label: 'Rental', get: (r, refs) => (rentalList(refs).includes(r.equipment_no) ? 'Yes' : ''), inline: 'rental' },
       { k: 'accounting_code', label: 'Accounting Code', get: (r) => r.external_id || '' },
     ],
     fields: [
@@ -82,12 +103,16 @@ export const TABLES = {
   },
   vendor: {
     label: 'Vendors', key: 'vendor_no', order: 'name', pageSize: 10,
+    // HeavyJob's Vendor List has no Show ACTIVE select: inactive vendors show only when searched for.
+    searchInactive: true,
     grid: [
       { k: 'name', label: 'Name' },
-      { k: 'description', label: 'Description', get: (r) => dash(r.description) },
-      { k: 'address', label: 'Address', get: (r) => dash(r.address) },
-      { k: 'phone', label: 'Phone', get: (r) => dash(r.phone) },
+      { k: 'description', label: 'Description', get: (r, refs) => extraOf(refs, 'vendor_extras', r.vendor_no, 'description') },
+      { k: 'address', label: 'Address', get: (r, refs) => extraOf(refs, 'vendor_extras', r.vendor_no, 'address') },
+      { k: 'phone', label: 'Phone', get: (r, refs) => extraOf(refs, 'vendor_extras', r.vendor_no, 'phone') },
     ],
+    // FB-VENDOR [DB-DEFERRED]: setting vendor_extras { [vendor_no]: { description, address, phone } }.
+    extra: { key: 'vendor_extras', id: 'vendor_no', fields: [{ k: 'description', label: 'Description' }, { k: 'address', label: 'Address' }, { k: 'phone', label: 'Phone' }] },
     fields: [
       { k: 'vendor_no', label: 'Vendor #', req: true },
       { k: 'name', label: 'Name', req: true },
@@ -130,6 +155,8 @@ export const TABLES = {
   },
 };
 
+export const costAdjustmentSentence = (r) => (r.method === 'percent' ? `${Number(r.amount)}% of ${r.applies_to} cost` : `$${Number(r.amount).toFixed(2)} per ${r.applies_to} hour`);
+
 // Rate tables: office can read, admin can change. Dollar amounts never reach foremen.
 export const RATE_TABLES = {
   pay_class_rate: {
@@ -166,8 +193,8 @@ export const RATE_TABLES = {
     grid: [
       { k: 'code', label: 'Code' },
       { k: 'description', label: 'Description' },
-      { k: 'rate_per_100', label: 'Rate', get: (r) => (r.rate_per_100 == null ? '' : `${Number(r.rate_per_100).toLocaleString('en-US', { maximumFractionDigits: 4 })}%`) },
       { k: 'method', label: 'Method of Calculation', get: () => 'Base Wages' },
+      { k: 'rate_per_100', label: 'Rate', get: (r) => (r.rate_per_100 == null ? '' : `${Number(r.rate_per_100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} %`) },
     ],
     help: 'Class codes and their rate per $100 of wages. Set the class on each pay class (Setup → Pay classes).',
     fields: [
@@ -181,10 +208,12 @@ export const RATE_TABLES = {
     label: 'Cost adjustments', key: 'name', order: 'sort',
     grid: [
       { k: 'name', label: 'Code' },
-      { k: 'description', label: 'Description', get: (r) => (r.method === 'percent' ? `${Number(r.amount)}% of ${r.applies_to} cost` : `$${Number(r.amount).toFixed(2)} per ${r.applies_to} hour`) },
-      { k: 'type', label: 'Type', get: (r) => (r.applies_to === 'equipment' ? 'Equipment' : 'Labor') },
-      { k: 'assigned_cost_code', label: 'Assigned Cost Code', get: () => '—' },
+      { k: 'description', label: 'Description', get: (r, refs) => extraOf(refs, 'cost_adjustment_meta', r.name, 'description') || costAdjustmentSentence(r) },
+      { k: 'type', label: 'Type', get: (r) => (r.method === 'percent' ? 'Percent' : 'Dollar') },
+      { k: 'assigned_cost_code', label: 'Assigned Cost Code', get: (r, refs) => extraOf(refs, 'cost_adjustment_meta', r.name, 'cost_code') },
     ],
+    // FB-CADJ [DB-DEFERRED]: setting cost_adjustment_meta { [name]: { description, cost_code } }.
+    extra: { key: 'cost_adjustment_meta', id: 'name', fields: [{ k: 'description', label: 'Description' }, { k: 'cost_code', label: 'Assigned cost code' }] },
     help: 'Added on top of wages or equipment cost: a percent (payroll taxes, insurance) or an amount per hour (small tools, fuel).',
     fields: [
       { k: 'name', label: 'Name', req: true },
@@ -366,7 +395,30 @@ function InlineSelect({ name, field, label, row, options, onSaved }) {
   );
 }
 
+// Setting keys a table reads for its fallback columns (extra fields, Rental).
+const settingKeys = (cfg) => [cfg.extra?.key, cfg.grid?.some((g) => g.inline === 'rental') ? RENTAL_KEY : null].filter(Boolean);
+
+// Rental checkbox (E1): toggles the unit in setting equipment_rental (FB-RENTAL).
+function RentalBox({ row, list, putMany, onLocal }) {
+  const on = list.includes(row.equipment_no);
+  const [busy, setBusy] = useState(false);
+  async function flip() {
+    setBusy(true);
+    const next = on ? list.filter((x) => x !== row.equipment_no) : [...list, row.equipment_no];
+    const res = await putSetupValue(putMany, RENTAL_KEY, next);
+    setBusy(false);
+    if (res.local) onLocal?.();
+  }
+  return (
+    <span className="hj-check-cell">
+      <input type="checkbox" aria-label={`Rental for ${row.equipment_no}`} checked={on} disabled={busy} onChange={flip} />
+    </span>
+  );
+}
+
 export function TableAdmin({ name, cfg, readOnly = false, head, variant = 'classic' }) {
+  const st = useSettings();
+  const [localTick, setLocalTick] = useState(0);
   const [job, setJob] = useState('');
   const [edit, setEdit] = useState(null);
   const [importing, setImporting] = useState(false);
@@ -378,10 +430,24 @@ export function TableAdmin({ name, cfg, readOnly = false, head, variant = 'class
     return { rows, refs };
   }, [name, job]);
 
-  const refs = data.data?.refs || {};
+  const keys = settingKeys(cfg);
+  const refs = useMemo(() => {
+    const base = data.data?.refs || {};
+    if (!keys.length) return base;
+    const $s = Object.fromEntries(keys.map((k) => [k, getSetupValue(st.s, k, k === RENTAL_KEY ? [] : {})]));
+    return { ...base, $s };
+  }, [data.data, st.s, localTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A value kept only in this browser because the setting row could not be written.
+  const localOnly = st.s && keys.some((k) => st.s[k] == null && getLocalSetupValue(k) !== undefined);
   const rowsRaw = data.data?.rows || [];
   const rows = useMemo(() => rowsRaw.map((r) => (patched[r.id] ? { ...r, ...patched[r.id] } : r)), [rowsRaw, patched]);
   const columns = useMemo(() => gridColumns(cfg, refs).map((c) => {
+    if (c.inline === 'rental') {
+      return {
+        ...c, sortable: true, filterable: false,
+        render: (r) => (readOnly ? (c.get(r) ? '✓' : '') : <RentalBox row={r} list={refs.$s?.[RENTAL_KEY] || []} putMany={st.putMany} onLocal={() => setLocalTick((t) => t + 1)} />),
+      };
+    }
     if (!c.inline || readOnly) return c;
     const f = cfg.fields.find((x) => x.k === c.key) || {};
     const options = c.inline === 'ref'
@@ -394,22 +460,22 @@ export function TableAdmin({ name, cfg, readOnly = false, head, variant = 'class
           onSaved={(val) => setPatched((p) => ({ ...p, [r.id]: { ...(p[r.id] || {}), [c.key]: val } }))} />
       ),
     };
-  }), [cfg, refs, rowsRaw, readOnly, name]);
+  }), [cfg, refs, rowsRaw, readOnly, name]); // eslint-disable-line react-hooks/exhaustive-deps
   const firstKey = cfg.grid?.[0]?.k || cfg.fields[0]?.k;
 
   function template() {
     download(`${name}_template.csv`, toCsv([], [...cfg.fields.map((f) => ({ label: f.csv || f.k })), { label: 'external_id' }]));
   }
 
-  const noun = singular(cfg.label);
+  const noun = singular(cfg.plural || cfg.label);
   return (
     <SetupList
       noun={noun}
-      plural={cfg.label}
+      plural={cfg.plural || cfg.label}
       onAdd={readOnly ? undefined : () => setEdit({})}
       onImport={readOnly ? undefined : () => setImporting(true)}
       onTemplate={readOnly ? undefined : template}
-      activeFilter={cfg.fields.some((f) => f.k === 'active')}
+      activeFilter={cfg.fields.some((f) => f.k === 'active') && !cfg.searchInactive}
       columns={columns}
       rows={rows}
       loading={data.loading}
@@ -424,22 +490,57 @@ export function TableAdmin({ name, cfg, readOnly = false, head, variant = 'class
       paging={cfg.pageSize ? { pageSize: cfg.pageSize, sizes: [10, 25, 50, 100] } : { pageSize: 50, sizes: [25, 50, 100, 500] }}
       head={head}
       toolbar={cfg.byJob && <input className="hj-inline-input" placeholder="Job number" aria-label="Job number" value={job} onChange={(e) => setJob(e.target.value)} />}
-      notes={readOnly && <p className="small muted">View only. An admin changes these in Setup → Rates.</p>}
+      notes={(readOnly || localOnly) && (
+        <>
+          {readOnly && <p className="small muted">View only. An admin changes these in Setup → Rates.</p>}
+          {localOnly && <p className="small warn-text">{LOCAL_NOTE}</p>}
+        </>
+      )}
+      gridOptions={cfg.searchInactive ? { searchOnly: (r) => r.active === false } : undefined}
       help="Sample rows are marked TEST"
     >
-      {edit && <EditRow name={name} cfg={cfg} row={edit} refs={refs} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); data.reload(); }} />}
+      {edit && (
+        <EditRow
+          name={name} cfg={cfg} row={edit} refs={refs}
+          extra={cfg.extra && !readOnly ? { value: refs.$s?.[cfg.extra.key] || {}, putMany: st.putMany } : undefined}
+          onClose={() => setEdit(null)} onSaved={() => { setEdit(null); setLocalTick((t) => t + 1); data.reload(); }}
+        />
+      )}
       {importing && <ImportCsv name={name} cfg={cfg} onClose={() => setImporting(false)} onDone={data.reload} />}
     </SetupList>
   );
 }
 
-export function EditRow({ name, cfg, row, refs, onClose, onSaved }) {
+/*
+ * extra: { value, putMany } for cfg.extra (fields kept in a setting row, §4). They are shown
+ * after the table's fields and saved with putSetupValue once the row itself is saved.
+ */
+export function extraInitial(ex, value, id) {
+  const cur = value?.[id];
+  return Object.fromEntries(ex.fields.map((f) => [f.k, ex.single ? (cur == null || typeof cur === 'object' ? '' : String(cur)) : String(cur?.[f.k] ?? '')]));
+}
+export function extraNext(ex, value, oldId, id, xv) {
+  const next = { ...(value || {}) };
+  if (oldId != null && oldId !== id) delete next[oldId];
+  if (ex.single) {
+    const val = String(xv[ex.fields[0].k] ?? '').trim();
+    if (val) next[id] = val; else delete next[id];
+  } else {
+    const obj = Object.fromEntries(ex.fields.map((f) => [f.k, String(xv[f.k] ?? '').trim()]).filter(([, x]) => x));
+    if (Object.keys(obj).length) next[id] = obj; else delete next[id];
+  }
+  return next;
+}
+
+export function EditRow({ name, cfg, row, refs, onClose, onSaved, extra }) {
   const isNew = !row.id;
+  const ex = extra && cfg.extra;
   const [v, setV] = useState(() => {
     const o = {};
     for (const f of cfg.fields) o[f.k] = row[f.k] ?? (f.type === 'bool' ? (f.k === 'active' ? true : false) : '');
     return o;
   });
+  const [xv, setXv] = useState(() => (ex ? extraInitial(ex, extra.value, row[ex.id]) : {}));
   const [err, setErr] = useState('');
 
   async function save() {
@@ -455,7 +556,14 @@ export function EditRow({ name, cfg, row, refs, onClose, onSaved }) {
       out[f.k] = x;
     }
     const res = isNew ? await db.from(name).insert({ ...out, source: 'manual' }) : await db.from(name).update(out).eq('id', row.id);
-    if (res.error) setErr(friendly(res.error)); else onSaved();
+    if (res.error) { setErr(friendly(res.error)); return; }
+    if (ex) {
+      const before = extraInitial(ex, extra.value, row[ex.id]);
+      const id = out[ex.id] ?? row[ex.id];
+      const changed = id !== row[ex.id] || ex.fields.some((f) => String(xv[f.k] ?? '').trim() !== before[f.k]);
+      if (id != null && changed) await putSetupValue(extra.putMany, ex.key, extraNext(ex, extra.value, row[ex.id], id, xv));
+    }
+    onSaved();
   }
 
   async function remove() {
@@ -493,6 +601,11 @@ export function EditRow({ name, cfg, row, refs, onClose, onSaved }) {
               <input value={v[f.k] ?? ''} inputMode={f.type === 'num' ? 'decimal' : undefined} onChange={(e) => setV({ ...v, [f.k]: e.target.value })} />
             </label>
           )
+        ))}
+        {ex && ex.fields.map((f) => (
+          <label key={`x-${f.k}`}>{f.label}
+            <input aria-label={f.label} value={xv[f.k] ?? ''} onChange={(e) => setXv({ ...xv, [f.k]: e.target.value })} />
+          </label>
         ))}
         {!isNew && <p className="muted small">Source: {row.source}{row.external_id ? ` · external id ${row.external_id}` : ''}{row.synced_at ? ` · last synced ${new Date(row.synced_at).toLocaleString()}` : ''}</p>}
         {row.source === 'viewpoint' && <p className="small warn-text">This row comes from Viewpoint. Changes to fields Viewpoint owns are replaced at the next sync; change them in Viewpoint instead.</p>}

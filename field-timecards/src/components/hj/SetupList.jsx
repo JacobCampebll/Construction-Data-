@@ -29,6 +29,7 @@ export function filterActive(rows, mode, isActive = (r) => r.active !== false) {
  *              Search:, sort icons, "Showing 1 to N of M entries" and « ‹ [n] of P › »; no
  *              Choose Columns / Export; a right-hand link column (rowAction: Details or Edit).
  * rowInvalid(row) marks a row HeavyJob would flag (red left bar).
+ * gridOptions: extra DataGrid props a page needs (T&M lists toggle the filter row with Use Filter).
  */
 export const SETUP_VARIANTS = ['classic', 'grid', 'datatables'];
 
@@ -38,7 +39,7 @@ export default function SetupList({
   columns, rows = [], loading, error, onDetails, rowKey, rowClassName,
   activeFilter = true, active: activeProp, onActiveChange, isActive,
   exportName, notes, help, toolbar, paging, head, chooserLabel, children,
-  onTemplate, variant = 'classic', rowInvalid, rowAction, initialSort, emptyText, headRight,
+  onTemplate, variant = 'classic', rowInvalid, rowAction, initialSort, emptyText, headRight, gridOptions,
 }) {
   const [activeState, setActiveState] = useState('active');
   const active = activeProp ?? activeState;
@@ -106,6 +107,7 @@ export default function SetupList({
         emptyText={emptyText}
         className="hj-setup-grid"
         {...gridProps}
+        {...(gridOptions || {})}
       />
       {children}
     </section>

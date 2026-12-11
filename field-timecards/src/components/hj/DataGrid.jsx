@@ -32,6 +32,7 @@ import { Modal } from '../ui.jsx';
  *   filterPlaceholder  -> filter cell placeholder ("Search", "Filter...").
  *   paging.dt -> DataTables words: "Show [10] entries", "Search:", "« ‹ [n] of P › »".
  *   rowAction { label, icon, onClick(row) } -> a right-hand link column (Details, Edit).
+ *   searchOnly(row) -> rows that only show once the Search box has text (inactive vendors).
  */
 
 export const cellValue = (col, row) => (col.get ? col.get(row) : row?.[col.key]);
@@ -215,7 +216,7 @@ export default function DataGrid({
   initialSort, className = '', chooserLabel = 'Show/Hide Columns', keepTest = false, toolbarEnd, hiddenKeys, onHiddenKeys, rightTools = false, rowGroups = false,
   selectable = false, selected: selectedProp, onSelect, groupBy, onShown, isSelectable, onRowClick, groupHint = 'Drag here to set row groups',
   chooserModal = false, exportFile, variant, initialGroups, rowDetail, pdfTitle, pdfSubtitle, initialFilters, toolMode,
-  toolStyle, filterPlaceholder = 'Filter…', rowAction,
+  toolStyle, filterPlaceholder = 'Filter…', rowAction, searchOnly,
 }) {
   // variant="hjReport": HeavyJob's report grid (A12–A17): a right-aligned toolbar
   // (Show Totals · Expand All · Collapse All · export menu · copy · Search), header funnels,
@@ -277,8 +278,8 @@ export default function DataGrid({
 
   const visible = columns.filter((c) => !hidden.has(c.key));
   const shown = useMemo(
-    () => sortRows(filterRows(rows, columns, filters, search, ops), columns, sort),
-    [rows, columns, filters, search, sort, ops],
+    () => sortRows(filterRows(searchOnly && !search.trim() ? rows.filter((r) => !searchOnly(r)) : rows, columns, filters, search, ops), columns, sort),
+    [rows, columns, filters, search, sort, ops, searchOnly],
   );
   useEffect(() => { setPage(1); }, [filters, ops, search, size, rows.length]);
   // Short lists show every row: the "Show N entries" / Search row and the pager

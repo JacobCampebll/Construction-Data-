@@ -10,7 +10,7 @@ export const canSaveRates = (dirty, date) => Boolean(dirty && date);
 
 export default function RateSaveBar({
   dirty = false, date = '', onDate, onSave, onCancel, onCopy, onImport, saving = false,
-  dateLabel = 'Apply rate changes starting from', needDate = true,
+  dateLabel = 'Apply rate changes starting from', needDate = true, importLabel = 'Import', note,
 }) {
   const ok = needDate ? canSaveRates(dirty, date) : Boolean(dirty);
   return (
@@ -18,7 +18,8 @@ export default function RateSaveBar({
       <div className="hj-save-bar-left">
         {onCancel && <button type="button" className="btn hj-btn outline" onClick={onCancel}><Icon name="close" size={12} />Cancel</button>}
         {onCopy && <button type="button" className="btn hj-btn outline" onClick={onCopy}><Icon name="copy" size={12} />Copy</button>}
-        {onImport && <button type="button" className="btn hj-btn outline" onClick={onImport}><Icon name="cloud" size={12} />Import</button>}
+        {onImport && <button type="button" className="btn hj-btn outline" onClick={onImport}><Icon name="cloud" size={12} />{importLabel}</button>}
+        {note}
       </div>
       <div className="hj-save-bar-right">
         {onDate && (

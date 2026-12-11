@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { db, must, friendly } from '../../lib/supabase.js';
 import { useLoad, ErrorNote, JobPicker } from '../../components/ui.jsx';
 import { Spinner } from '../../components/hj/Feedback.jsx';
@@ -26,6 +27,9 @@ export default function RateSets() {
   if (current) return <RateSetDetail set={current} onBack={() => { setSel(null); sets.reload(); }} />;
   return (
     <div className="rs-page">
+      <p className="small hj-note-bar">
+        HeavyJob layout: <Link to="/setup/employee-rates">Setup › Employees › Rates</Link> and <Link to="/setup/equipment-rates">Setup › Equipment › Rates</Link>.
+      </p>
       <p className="small muted">A rate set holds its own pay class and equipment rates, for example a prevailing-wage schedule. Assign it to jobs from a date. Office can see rate sets; admins change them.</p>
       <form className="actions compact" onSubmit={add} aria-label="New rate set">
         <input aria-label="New rate set name" placeholder="New rate set name" value={name} onChange={(e) => setName(e.target.value)} />

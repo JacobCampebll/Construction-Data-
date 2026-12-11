@@ -137,7 +137,8 @@ describe('Setup pages', () => {
 
   it('opens a rate set and checks a new rate', async () => {
     session.isAdmin = true;
-    render(<RateSets />);
+    render(<MemoryRouter><RateSets /></MemoryRouter>);
+    expect(screen.getByRole('link', { name: 'Setup › Employees › Rates' }).getAttribute('href')).toBe('/setup/employee-rates');
     fireEvent.click(await screen.findByRole('button', { name: 'KY prevailing wage' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add rate' }));
     expect(await screen.findByText('Pick a pay class. Enter a rate.')).toBeTruthy();

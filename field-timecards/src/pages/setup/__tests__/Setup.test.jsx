@@ -60,29 +60,42 @@ describe('setup columns (I6, I9, I11, I12, I14, I10)', () => {
     expect(vis(TABLES.employee)).toEqual(['Code', 'Full Name', 'First Name', 'Last Name', 'Pay Class', 'Accounting Code']);
     expect(hid(TABLES.employee)).toEqual(expect.arrayContaining(['Email', 'Phone', 'Foreman', 'Source']));
     const full = gridColumns(TABLES.employee).find((c) => c.key === 'full_name');
-    expect(full.get(data.employee[0])).toBe('Tom Reed');
+    expect(full.get(data.employee[0])).toBe('Reed, Tom');
+    // D1: Accounting Code is the Viewpoint id, else the employee number without leading zeros.
+    const acct = gridColumns(TABLES.employee).find((c) => c.key === 'accounting_code');
+    expect(acct.get(data.employee[0])).toBe('VP-1001');
+    expect(acct.get({ employee_no: '07280' })).toBe('7280');
+    // D11: Department stays in the chooser.
+    expect(hid(TABLES.employee)).toContain('Department');
   });
 
-  it('Pay Classes put Accounting Code under an Accounting band', () => {
-    expect(gridColumns(TABLES.pay_class).find((c) => c.key === 'accounting_code').band).toBe('Accounting');
+  it('Pay Classes: Code, Description, then Accounting Code and Union Code under an Accounting band (D8)', () => {
+    const cols = gridColumns(TABLES.pay_class, { $s: { pay_class_union: { OP1: 'L-181' } } });
+    expect(vis(TABLES.pay_class)).toEqual(['Code', 'Description', 'Accounting Code', 'Union Code']);
+    expect(cols.filter((c) => c.band === 'Accounting').map((c) => c.label)).toEqual(['Accounting Code', 'Union Code']);
+    expect(cols.find((c) => c.key === 'union_code').get(data.pay_class[0])).toBe('L-181');
+    expect(hid(TABLES.pay_class)).toContain('Workers comp class');
   });
 
   it("Workers' Comp shows a percent and Base Wages", () => {
     const cols = gridColumns(RATE_TABLES.workers_comp);
-    expect(vis(RATE_TABLES.workers_comp)).toEqual(['Code', 'Description', 'Rate', 'Method of Calculation']);
-    expect(cols.find((c) => c.key === 'rate_per_100').get(data.workers_comp[0])).toBe('4.25%');
+    expect(vis(RATE_TABLES.workers_comp)).toEqual(['Code', 'Description', 'Method of Calculation', 'Rate']);
+    expect(cols.find((c) => c.key === 'rate_per_100').get(data.workers_comp[0])).toBe('4.25 %');
     expect(cols.find((c) => c.key === 'method').get({})).toBe('Base Wages');
   });
 
   it('Equipment List renames Category to Equipment Type', () => {
-    expect(vis(TABLES.equipment)).toEqual(['Code', 'Description', 'Equipment Type', 'Accounting Code']);
+    expect(vis(TABLES.equipment)).toEqual(['Code', 'Description', 'Equipment Type', 'Rental', 'Accounting Code']);
     expect(hid(TABLES.equipment)).toEqual(expect.arrayContaining(['Default operator', 'Active', 'Source']));
   });
 
-  it('Vendor List shows — where there is no data', () => {
+  it('Vendor List is blank where there is no data, else reads vendor_extras (F1)', () => {
     const cols = gridColumns(TABLES.vendor);
     expect(vis(TABLES.vendor)).toEqual(['Name', 'Description', 'Address', 'Phone']);
-    expect(cols.find((c) => c.key === 'address').get(data.vendor[0])).toBe('—');
+    expect(cols.find((c) => c.key === 'address').get(data.vendor[0])).toBe('');
+    const withExtras = gridColumns(TABLES.vendor, { $s: { vendor_extras: { V1: { address: '1 Main St', phone: '555-0100' } } } });
+    expect(withExtras.find((c) => c.key === 'address').get(data.vendor[0])).toBe('1 Main St');
+    expect(withExtras.find((c) => c.key === 'phone').get(data.vendor[0])).toBe('555-0100');
     expect(TABLES.vendor.pageSize).toBe(10);
   });
 
@@ -90,7 +103,13 @@ describe('setup columns (I6, I9, I11, I12, I14, I10)', () => {
     const cols = gridColumns(RATE_TABLES.cost_adjustment);
     expect(vis(RATE_TABLES.cost_adjustment)).toEqual(['Code', 'Description', 'Type', 'Assigned Cost Code']);
     expect(cols.find((c) => c.key === 'description').get({ method: 'percent', amount: 7.65, applies_to: 'labor' })).toBe('7.65% of labor cost');
-    expect(cols.find((c) => c.key === 'type').get({ applies_to: 'equipment' })).toBe('Equipment');
+    // D9: Type is Dollar (per hour) or Percent; Applies to moves to the chooser.
+    expect(cols.find((c) => c.key === 'type').get({ method: 'per_hour', applies_to: 'equipment' })).toBe('Dollar');
+    expect(cols.find((c) => c.key === 'type').get({ method: 'percent', applies_to: 'labor' })).toBe('Percent');
+    expect(hid(RATE_TABLES.cost_adjustment)).toContain('Applies to');
+    const meta = gridColumns(RATE_TABLES.cost_adjustment, { $s: { cost_adjustment_meta: { SUBSISTENCE: { description: 'Subsistence', cost_code: '9100' } } } });
+    expect(meta.find((c) => c.key === 'description').get({ name: 'SUBSISTENCE', method: 'per_hour', amount: 5, applies_to: 'labor' })).toBe('Subsistence');
+    expect(meta.find((c) => c.key === 'assigned_cost_code').get({ name: 'SUBSISTENCE' })).toBe('9100');
   });
 });
 
@@ -155,7 +174,7 @@ describe('Setup routes', () => {
     const { container } = open('/setup/employees');
     expect(screen.getByRole('heading', { name: 'Employee List' })).toBeTruthy();
     expect(container.querySelector('.setup-tabs')).toBeNull();
-    await screen.findByText('Tom Reed');
+    await screen.findByText('Reed, Tom');
     expect(screen.getByRole('button', { name: /Choose Columns/ })).toBeTruthy();
     const grid = container.querySelector('.hj-setup-grid table');
     expect(heads(grid)).toEqual(['Code', 'Full Name', 'First Name', 'Last Name', 'Pay Class', 'Accounting Code']);
@@ -179,14 +198,23 @@ describe('Setup routes', () => {
     const { container } = open('/setup/materials');
     expect(screen.getByRole('heading', { name: 'Library Materials' }).className).toContain('hj-page-title');
     expect(screen.getByRole('button', { name: /ADD MATERIAL/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /EXPORT TO EXCEL/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /EXPORT TO EXCEL/ }).className).toContain('hj-text-btn');
+    expect(screen.queryByRole('button', { name: /^Import Materials/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'More material actions' })).toBeTruthy();
     expect([...container.querySelectorAll('.hj-setup-strip .hj-strip-label')].map((l) => l.textContent)).toEqual(['SEARCH', 'FILTERS']);
+    expect(screen.getByRole('textbox', { name: 'Search materials' }).placeholder).toBe('Search potential library materials...');
     await screen.findByText('Surface asphalt');
     expect(screen.queryByText('#57 stone')).toBeNull();
-    expect(heads(container.querySelector('.hj-setup-grid table'))).toEqual(['CODE', 'DESCRIPTION', 'COST TYPE']);
+    expect(heads(container.querySelector('.hj-setup-grid table'))).toEqual(['CODE', 'DESCRIPTION', 'COST TYPE', 'HEAVYBID CODE']);
+    // Sorted by code: AGG-57 (hidden, inactive) then ASP-1.
     fireEvent.click(screen.getByLabelText('Select ASP-1'));
     expect(screen.getByText('1 selected')).toBeTruthy();
+    const filters = screen.getByRole('button', { name: /FILTERS/ });
+    expect(filters.textContent).toContain('No filters applied');
+    fireEvent.click(filters);
     fireEvent.change(screen.getByRole('combobox', { name: 'Material filters' }), { target: { value: 'all' } });
+    expect(filters.textContent).toContain('All');
+    expect(filters.textContent).not.toContain('No filters applied');
     expect(screen.getByText('#57 stone')).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: 'Search materials' }), { target: { value: '57' } });
     expect(screen.queryByText('Surface asphalt')).toBeNull();
@@ -200,10 +228,13 @@ describe('Setup routes', () => {
     expect(screen.getByText(/same non-work hour codes/)).toBeTruthy();
   });
 
-  it('Rates pages sit on their own routes', () => {
-    open('/setup/employee-rates');
+  it('Rates pages sit on their own routes: Employee Rates lists labor rate sets (D2)', async () => {
+    const { container } = open('/setup/employee-rates');
     expect(screen.getByRole('heading', { name: 'Employee Rates' })).toBeTruthy();
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Wages by pay class', 'Employee wages']);
+    expect(screen.getByRole('button', { name: /Add Labor Rate Set/ })).toBeTruthy();
+    await screen.findByText('All jobs without a rate set');
+    expect(heads(container.querySelector('.hj-setup-grid table'))).toEqual(['Code', 'Description', 'Jobs']);
+    expect(container.querySelector('.hj-setup-grid tbody tr td').textContent).toBe('GLOBAL');
   });
 });
 

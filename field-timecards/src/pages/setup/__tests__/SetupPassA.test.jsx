@@ -86,7 +86,7 @@ describe('Setup shell (A5, A7–A10, A14)', () => {
 
   it('Employee List: classic grid, gray key columns, sorted by Code, invalid row, inline Pay Class', async () => {
     const { container } = open('/setup/employees');
-    await screen.findByText('Tom Reed');
+    await screen.findByText('Reed, Tom');
     expect(container.querySelector('.hj-setup-classic')).toBeTruthy();
     const codeTh = [...container.querySelectorAll('thead th')].find((t) => t.textContent.startsWith('Code'));
     expect(codeTh.getAttribute('aria-sort')).toBe('ascending');
