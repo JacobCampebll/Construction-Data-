@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  loadTemplates, saveTemplate, deleteTemplate, renameTemplate, templateValue, defaultTemplate, setDefaultTemplate,
+  loadTemplates, saveTemplate, deleteTemplate, renameTemplate, templateValue, defaultTemplate, setDefaultTemplate, syncTemplates,
 } from '../../lib/templates.js';
 import FilterPanel, { presetRange, DATE_PRESETS, RADIO_ACTIVE_TAGS_CUSTOM } from '../../components/hj/FilterPanel.jsx';
 import ReportSheet from '../../components/hj/ReportSheet.jsx';
@@ -334,7 +334,7 @@ export function UnitWarning() {
  *     when the picked template is the user's default.
  *   🌐 shared templates: disabled, sharing needs a table.
  *   ⚙ menu: Save as…, Rename, Set as my default, Delete.
- * Templates and the default are per user, in this browser (lib/templates.js). The default is
+ * Templates and the default are per user, in report_template with a copy in this browser (lib/templates.js). The default is
  * applied when the report opens, unless the link already carries filters (?from, ?job, …).
  */
 const URL_FILTERS = ['from', 'to', 'job', 'foreman', 'employee', 'code'];
@@ -351,11 +351,27 @@ export function TemplateBar({ report, value, onApply, weekStart = 1 }) {
     if (name && all[name]) onApply?.(templateValue(all[name], undefined, weekStart));
   };
   // Open with the default template, once.
-  useEffect(() => {
+  const opened = useRef(false);
+  const openDefault = (d, list) => {
     const search = typeof window === 'undefined' ? '' : window.location.search;
     const p = new URLSearchParams(search);
-    if (def && all[def] && !URL_FILTERS.some((k) => p.get(k))) pick(def);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    if (d && list[d] && !URL_FILTERS.some((k) => p.get(k))) {
+      opened.current = true;
+      setPicked(d);
+      onApply?.(templateValue(list[d], undefined, weekStart));
+    }
+  };
+  useEffect(() => { openDefault(def, all); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // The saved templates in report_template (they follow the user across devices).
+  useEffect(() => {
+    let live = true;
+    syncTemplates(report).then((r) => {
+      if (!live) return;
+      setAll(r.all); setDef(r.def);
+      if (!opened.current) openDefault(r.def, r.all);
+    }, () => {});
+    return () => { live = false; };
+  }, [report]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!menu) return undefined;
     const close = (e) => { if (menuRef.current && !menuRef.current.contains(e.target)) setMenu(false); };

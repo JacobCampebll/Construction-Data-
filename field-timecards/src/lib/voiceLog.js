@@ -1,8 +1,9 @@
 /*
- * Field Diary "Voice Log" mode: the saved Standard / Voice Log choice, photo labels kept on
- * this iPad, and the 4-slot day weather (12AM / 6AM / 12PM / 6PM).
+ * Field Diary "Voice Log" mode: the saved Standard / Voice Log choice, photo labels (the
+ * card_photo caption), and the 4-slot day weather (12AM / 6AM / 12PM / 6PM).
  */
 import { weatherKind } from './weather.js';
+import { db } from './supabase.js';
 
 export const DIARY_MODE_KEY = 'taccon_field_diary_mode';
 export const DIARY_MODES = [['standard', 'Standard'], ['voice', 'Voice Log']];
@@ -17,25 +18,50 @@ export function writeDiaryMode(mode) {
 }
 
 /*
- * Photo labels. The photo service sets a caption only when a photo is added, so a label
- * changed here is kept on this iPad, keyed by photo id, and shown over the saved caption.
+ * Photo labels. The label is the photo's caption in field.card_photo: saving writes
+ * card_photo.caption and the strip reads photo.caption from the row. Only when that write
+ * fails (offline, no permission) or the photo has no database id yet is the label kept on
+ * this iPad, keyed by photo id, until a later save reaches the database.
  */
 export const PHOTO_LABEL_KEY = 'taccon_field_photo_labels';
 export const PHOTO_LABEL_PRESETS = ['Tack Coat', 'Mat Temp', 'Staging', 'Pour Progress', 'Milling', 'Base', 'Surface', 'Cores'];
+export const cleanLabel = (label) => String(label || '').trim().slice(0, 40);
 
 function readLabels() {
   try { const v = JSON.parse(store()?.getItem(PHOTO_LABEL_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
 }
+function writeLabels(all) {
+  try {
+    if (Object.keys(all).length) store()?.setItem(PHOTO_LABEL_KEY, JSON.stringify(all));
+    else store()?.removeItem(PHOTO_LABEL_KEY);
+  } catch { /* storage full */ }
+}
+// The caption from the database row, unless a label waiting to reach the database is held here.
 export function photoLabel(photo) {
   if (!photo) return '';
   const local = readLabels()[photo.id];
   return local != null ? local : (photo.caption || '');
 }
-export function savePhotoLabel(id, label) {
+export const pendingPhotoLabels = () => readLabels();
+
+/*
+ * Save a label: card_photo.caption first. Returns { label, stored: 'db' | 'local' }.
+ * A refused or 0-row update (RLS) keeps the label on this iPad instead.
+ */
+export async function savePhotoLabel(id, label, client = db) {
+  const caption = cleanLabel(label);
   const all = readLabels();
-  all[id] = String(label || '').trim().slice(0, 40);
-  try { store()?.setItem(PHOTO_LABEL_KEY, JSON.stringify(all)); } catch { /* storage full */ }
-  return all[id];
+  if (id && client) {
+    try {
+      const { data, error } = await client.from('card_photo').update({ caption: caption || null }).eq('id', id).select('id');
+      if (!error && Array.isArray(data) && data.length) {
+        if (id in all) { delete all[id]; writeLabels(all); }
+        return { label: caption, stored: 'db' };
+      }
+    } catch { /* offline: kept below */ }
+  }
+  if (id != null) { all[id] = caption; writeLabels(all); }
+  return { label: caption, stored: 'local' };
 }
 
 // The four day slots.

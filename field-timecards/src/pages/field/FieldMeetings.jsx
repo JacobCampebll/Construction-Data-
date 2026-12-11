@@ -43,9 +43,10 @@ export function MeetingCard({ date, today, days, subject, type, job, tone = '', 
 }
 
 /*
- * Meetings (HeavyJob): Open (overdue scheduled meetings from the last 14 days and meetings
- * nobody has signed yet), Scheduled (the next 7 days) and Completed (at least one signature).
- * There is no status column: the state comes from the schedule and the sign-in list (FB-MEETSTATE).
+ * Meetings (HeavyJob): Open (overdue scheduled meetings from the last 14 days and open meetings),
+ * Scheduled (the next 7 days, plus meetings saved as scheduled) and Completed. The state is
+ * safety_meeting.status; a meeting with no status (saved before the column) or still open reads
+ * as completed once someone signed in. Cancelled meetings are not listed.
  */
 export default function FieldMeetings() {
   const f = useField();
@@ -65,7 +66,7 @@ export default function FieldMeetings() {
       if (jobNo) q = q.or(`job_number.eq.${jobNo},created_by.eq."${email}"`);
       const [meetings, held, events] = await Promise.all([
         soft(q),
-        soft(db.from('safety_meeting').select('id,meeting_date,job_number,topic').gte('meeting_date', addDays(today, -14)).lte('meeting_date', addDays(today, 7)).limit(2000)),
+        soft(db.from('safety_meeting').select('id,meeting_date,job_number,topic,status').gte('meeting_date', addDays(today, -14)).lte('meeting_date', addDays(today, 7)).limit(2000)),
         loadSchedule(),
       ]);
       const ids = meetings.map((m) => m.id);
@@ -108,7 +109,7 @@ export default function FieldMeetings() {
             <Group title="IN PROGRESS" empty="No meetings in progress">{b.inProgress.map((m) => mCard(m, true))}</Group>
           </>
         ) : seg === 'scheduled' ? (
-          <Group title="UPCOMING SCHEDULED MEETINGS (NEXT 7 DAYS)" empty="No scheduled meetings">{b.scheduled.map((o) => evCard(o, 'primary'))}</Group>
+          <Group title="UPCOMING SCHEDULED MEETINGS (NEXT 7 DAYS)" empty="No scheduled meetings">{[...b.scheduled.map((o) => evCard(o, 'primary')), ...b.scheduledMeetings.map((m) => mCard(m, true))]}</Group>
         ) : (
           <Group title="COMPLETED" empty="No completed meetings">{b.completed.map((m) => mCard(m, false))}</Group>
         )}

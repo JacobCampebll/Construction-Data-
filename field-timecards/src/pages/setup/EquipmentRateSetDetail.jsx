@@ -9,7 +9,8 @@ import RateSaveBar from '../../components/hj/RateSaveBar.jsx';
 import { Spinner } from '../../components/hj/Feedback.jsx';
 import { useSettings } from '../Admin.jsx';
 import { getSetupValue, putSetupValue, LOCAL_NOTE } from '../../lib/setupStore.js';
-import { JOB_SETUP_KEY, jobSetupOf } from './jobData.js';
+import { JOB_SETUP_KEY, loadJobSetups, saveJobSetups, jobSetupMap } from './jobData.js';
+import { useSession } from '../../lib/session.jsx';
 import { JobsModal, useCsvPick } from './RateSetParts.jsx';
 import { setDetailPath } from './RateSetList.jsx';
 import {
@@ -17,15 +18,18 @@ import {
   parseEquipmentRateCsv, splitTotal, numOrNull, fmtRate,
 } from './rateSetData.js';
 
+// Old home of Ownership / Operating (one JSON blob). Named sets now store them in
+// rate_set_rate.ownership_rate / operating_rate; the blob is only read as a fallback for named
+// sets, and still holds the global EQUIP split (equipment_rate has no such columns).
 export const SPLIT_KEY = 'equipment_rate_split';
 const soft = (p) => p.then((r) => (r.error ? [] : r.data || []), () => []);
 
 /*
  * Equipment rate set detail (E3, HeavyJob 32): /setup/equipment-rates/set/:code. One row per
  * active unit (and any unit with a rate). Total Rate is the stored rate (equipment_rate for the
- * global set, rate_set_rate for a named set); Ownership / Operating are kept in setting
- * equipment_rate_split and add up to Total when both are given (FB-EQRATE). The global set has
- * no dated history: Current only, saved in place.
+ * global set, rate_set_rate for a named set). Ownership (Rate 2) / Operating (Rate 3) are
+ * rate_set_rate.ownership_rate / operating_rate on a named set and add up to Total when both are
+ * given. The global set has no dated history: Current only, saved in place.
  */
 export default function EquipmentRateSetDetail({ code }) {
   const nav = useNavigate();
@@ -37,16 +41,19 @@ export default function EquipmentRateSetDetail({ code }) {
   const [ok, setOk] = useState('');
   const [saving, setSaving] = useState(false);
   const [jobsOpen, setJobsOpen] = useState(false);
+  const { profile } = useSession() || {};
   const data = useLoad(async () => {
-    const [sets, eq, base, jobs] = await Promise.all([
+    const [sets, eq, base, jobs, setups] = await Promise.all([
       db.from('rate_set').select('*').order('name').then(must),
       db.from('equipment').select('id,equipment_no,description,category,active').order('equipment_no').limit(10000).then(must),
       soft(db.from('equipment_rate').select('*').limit(20000)),
       fetchAllPages(() => db.from('v_jobs').select('job_number,job_name,on_monday_report').order('job_number')).catch(() => []),
+      loadJobSetups(),
     ]);
     const set = sets.find((s) => s.name === code) || null;
     const rates = set ? must(await db.from('rate_set_rate').select('*').eq('rate_set_id', set.id).eq('kind', 'equipment').order('effective_from')) : [];
-    return { sets, set, eq, base, jobs, rates: rates || [] };
+    // Equipment sets have one rate per unit for every shift (shift 1 rows).
+    return { sets, set, eq, base, jobs, setups, rates: (rates || []).filter((r) => (Number(r.shift) || 1) === 1) };
   }, [code]);
 
   const d = data.data;
@@ -64,11 +71,16 @@ export default function EquipmentRateSetDetail({ code }) {
   const rateOf = (r) => (r ? (isGlobal ? r.hourly_rate : r.rate) : null);
   const units = (d?.eq || []).filter((q) => q.active !== false || current[q.id]);
   const dirty = Object.keys(edits).length > 0;
+  // job_setup rows; the old setting only fills jobs with no row yet.
+  const setups = { ...jobSetupMap([], settings[JOB_SETUP_KEY]), ...(d?.setups || {}) };
 
   const val = (q, f) => {
     const e = edits[q.id];
     if (e && f in e) return e[f] ?? '';
     if (f === 'rate') return fmtRate(rateOf(current[q.id]));
+    const r = current[q.id];
+    const col = f === 'own' ? 'ownership_rate' : 'operating_rate';
+    if (!isGlobal && r && r[col] != null) return fmtRate(r[col]);
     const s = split[q.equipment_no] || {};
     return fmtRate(s[f]);
   };
@@ -107,15 +119,20 @@ export default function EquipmentRateSetDetail({ code }) {
       const out = ids.map((id) => ({ equipment_id: id, hourly_rate: numOrNull(edits[id].rate), source: 'manual' }));
       if (out.length) ({ error } = await db.from('equipment_rate').upsert(out, { onConflict: 'equipment_id' }));
     } else if (ids.length) {
-      const out = datedRateRows({ setId: set.id, kind: 'equipment', edits: Object.fromEntries(ids.map((id) => [id, { rate: edits[id].rate }])), date });
-      ({ error } = await db.from('rate_set_rate').delete().eq('rate_set_id', set.id).eq('kind', 'equipment').eq('effective_from', date).in('equipment_id', ids));
+      // Ownership / Operating go on the same dated row (rate_set_rate.ownership_rate / operating_rate).
+      const out = datedRateRows({
+        setId: set.id, kind: 'equipment', date,
+        edits: Object.fromEntries(ids.map((id) => [id, { rate: edits[id].rate, own: 'own' in edits[id] ? edits[id].own : val(byId[id] || { id }, 'own'), op: 'op' in edits[id] ? edits[id].op : val(byId[id] || { id }, 'op') }])),
+      });
+      ({ error } = await db.from('rate_set_rate').delete().eq('rate_set_id', set.id).eq('kind', 'equipment').eq('effective_from', date).eq('shift', 1).in('equipment_id', ids));
       if (!error) ({ error } = await db.from('rate_set_rate').insert(out));
     }
     if (error) { setSaving(false); setErr(friendly(error)); return; }
-    // Ownership / Operating (FB-EQRATE).
+    // The global set's Ownership / Operating: equipment_rate has no columns for them, so they stay
+    // in setting equipment_rate_split (EQUIP only).
     const nextSplit = { ...split };
     let splitChanged = false;
-    for (const [id, e] of Object.entries(edits)) {
+    for (const [id, e] of Object.entries(isGlobal ? edits : {})) {
       const q = byId[id];
       if (!q || !('own' in e || 'op' in e)) continue;
       nextSplit[q.equipment_no] = { own: numOrNull(e.own), op: numOrNull(e.op) };
@@ -135,7 +152,11 @@ export default function EquipmentRateSetDetail({ code }) {
     const { data: made, error } = await db.from('rate_set').insert({ name, description: set?.description || (isGlobal ? 'Copy of the global equipment rates' : null), active: true }).select('id,name').single();
     if (error) { setErr(friendly(error)); return; }
     const src = isGlobal
-      ? Object.fromEntries(Object.entries(current).map(([k, r]) => [k, { kind: 'equipment', equipment_id: r.equipment_id, rate: r.hourly_rate }]))
+      ? Object.fromEntries(Object.entries(current).map(([k, r]) => {
+        const q = (d?.eq || []).find((x) => x.id === r.equipment_id);
+        const sp = (q && split[q.equipment_no]) || {};
+        return [k, { kind: 'equipment', equipment_id: r.equipment_id, rate: r.hourly_rate, ownership_rate: numOrNull(sp.own), operating_rate: numOrNull(sp.op) }];
+      }))
       : current;
     const rowsOut = copyRateRows(src, made?.id);
     if (rowsOut.length) {
@@ -156,20 +177,17 @@ export default function EquipmentRateSetDetail({ code }) {
     setOk(`${n} rate${n === 1 ? '' : 's'} read from the file${bad.length ? `; lines ${bad.join(', ')} skipped` : ''}.${isGlobal ? '' : ' Pick a start date and Save.'}`);
   });
 
-  // Jobs: job_setup[job].equipment_rate_set (FB-JOBSET).
+  // Jobs: field.job_setup.equipment_rate_set, one row per job (FB-JOBSET).
   async function setJobs(jobs, value) {
-    const all = { ...(settings[JOB_SETUP_KEY] || {}) };
-    for (const j of jobs) all[j] = { ...jobSetupOf(all, j), equipment_rate_set: value };
-    const res = await putSetupValue(st.putMany, JOB_SETUP_KEY, all);
-    if (!res.ok) throw new Error('Could not save the jobs.');
-    if (res.local) setOk(`Jobs: ${LOCAL_NOTE}.`);
+    await saveJobSetups(jobs, { equipment_rate_set: value }, { current: setups, email: profile?.email });
+    data.reload();
   }
 
   if (data.loading && !d) return <Spinner />;
   if (data.error) return <ErrorNote error={data.error} />;
   if (!set && !isGlobal) return <p className="muted">No rate set named {code}. <Link to="/setup/equipment-rates">Back to Rates</Link></p>;
 
-  const counts = equipmentJobCounts(d.jobs, settings, d.sets);
+  const counts = equipmentJobCounts(d.jobs, setups, d.sets);
   const jobNames = Object.fromEntries((d.jobs || []).map((j) => [j.job_number, j.job_name]));
   return (
     <section className="hj-rate-set-detail">

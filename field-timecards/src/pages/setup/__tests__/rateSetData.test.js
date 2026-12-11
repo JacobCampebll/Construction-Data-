@@ -50,7 +50,7 @@ describe('rate set helpers (D2–D7, E2–E5)', () => {
 
   it('dated rows: one insert per changed key with the start date; copy keeps rows', () => {
     expect(datedRateRows({ setId: 'a', kind: 'pay_class', edits: { p: { rate: '30', ot_rate: '45', fringe: '' }, q: { rate: '' } }, date: '2026-12-14' }))
-      .toEqual([{ rate_set_id: 'a', kind: 'pay_class', pay_class_id: 'p', equipment_id: null, effective_from: '2026-12-14', rate: 30, ot_rate: 45, fringe: null }]);
+      .toEqual([{ rate_set_id: 'a', kind: 'pay_class', pay_class_id: 'p', equipment_id: null, shift: 1, effective_from: '2026-12-14', rate: 30, ot_rate: 45, ot2_rate: null, fringe: null }]);
     expect(datedRateRows({ setId: 'b', kind: 'equipment', edits: { e: { rate: 99 } }, date: '2026-12-14' })[0]).toMatchObject({ equipment_id: 'e', pay_class_id: null, kind: 'equipment' });
     expect(copyRateRows({ p: { kind: 'pay_class', pay_class_id: 'p', effective_from: '2025-01-01', rate: 20 } }, 'z')[0]).toMatchObject({ rate_set_id: 'z', rate: 20, effective_from: '2025-01-01' });
     expect(copyName('PRIVATE', ['PRIVATE COPY'])).toBe('PRIVATE COPY 2');

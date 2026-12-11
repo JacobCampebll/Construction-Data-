@@ -1,4 +1,5 @@
 import { addDays, parse } from './dates.js';
+import { pushPref, pullPrefs } from './userPrefs.js';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -329,7 +330,9 @@ export const CC_UNTRACKED = 'Not tracked in TACCon yet';
 const CC_KEY = 'hj:digest-cc-options';
 const store = () => (typeof localStorage === 'undefined' ? null : localStorage);
 
+// Kept in this browser and in user_pref (follows the user to another device, lib/userPrefs.js).
 export function loadCcOptions(storage = store()) {
+  if (storage && storage === store()) pullPrefs();
   try {
     const v = JSON.parse(storage?.getItem(CC_KEY) || 'null');
     if (Array.isArray(v)) return CC_OPTIONS.filter((o) => !o.disabled && v.includes(o.key)).map((o) => o.key);
@@ -338,6 +341,7 @@ export function loadCcOptions(storage = store()) {
 }
 export function saveCcOptions(keys, storage = store()) {
   try { storage?.setItem(CC_KEY, JSON.stringify(keys)); } catch { /* private mode */ }
+  if (storage && storage === store()) pushPref(CC_KEY, keys);
 }
 
 const money = (v) => `$${Math.round(Number(v || 0)).toLocaleString('en-US')}`;

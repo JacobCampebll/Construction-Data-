@@ -1,18 +1,32 @@
 import { useSyncExternalStore } from 'react';
 import Icon from '../../components/hj/Icon.jsx';
+import { pushPref, pullPrefs } from '../../lib/userPrefs.js';
 
-// Collapsed section types ("safety", "diary", …), kept for the browser session. Collapsing one
+// Collapsed section types ("safety", "diary", …), kept for the browser session and saved to
+// user_pref so the choice follows the user to another device (lib/userPrefs.js). Collapsing one
 // Safety section collapses every Safety section on the page.
 const KEY = 'hj:digest-collapsed';
 const ss = () => (typeof sessionStorage === 'undefined' ? null : sessionStorage);
 let state = (() => { try { return JSON.parse(ss()?.getItem(KEY) || '{}') || {}; } catch { return {}; } })();
 const subs = new Set();
+const tell = () => subs.forEach((f) => f());
 export function setCollapsed(type, on) {
   state = { ...state, [type]: on };
   try { ss()?.setItem(KEY, JSON.stringify(state)); } catch { /* private mode */ }
-  subs.forEach((f) => f());
+  pushPref(KEY, state);
+  tell();
 }
-const subscribe = (f) => { subs.add(f); return () => subs.delete(f); };
+// The saved choice from another device fills in only when this session has none yet.
+let fetched = false;
+function fetchSaved() {
+  if (fetched) return;
+  fetched = true;
+  pullPrefs().then((v) => {
+    const saved = v?.[KEY];
+    if (saved && typeof saved === 'object' && !Object.keys(state).length) { state = { ...saved }; tell(); }
+  }, () => {});
+}
+const subscribe = (f) => { fetchSaved(); subs.add(f); return () => subs.delete(f); };
 export const useCollapsed = (type) => useSyncExternalStore(subscribe, () => Boolean(state[type]), () => false);
 
 /*

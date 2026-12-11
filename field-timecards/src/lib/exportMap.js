@@ -8,22 +8,29 @@ import { COST_FIELDS, checkFormat as checkCostFormat } from './costExport.js';
 export const PAYROLL_FIELDS = [
   { field: 'accounting_code', label: 'Accounting Code', group: 'Pay Classes', help: 'Pay class accounting code' },
   { field: 'pay_class', label: 'Craft', group: 'Pay Classes', help: 'Pay class (craft / class)' },
-  // H3: HeavyJob fields the database payroll function does not fill yet [DB-DEFERRED].
-  // fixedOnly: picking one adds a Fixed Value column with that heading.
-  { field: 'union_code', label: 'Union Code', group: 'Pay Classes', help: 'Union code (fixed value)', fixedOnly: true },
+  // Filled by preview_payroll / create_payroll_batch: pay_class.union_code (or setting pay_class_union).
+  { field: 'union_code', label: 'Union Code', group: 'Pay Classes', help: 'Union code of the pay class' },
   { field: 'employee_no', label: 'Employee', group: 'Labor', help: 'Employee number' },
   { field: 'employee_name', label: 'Name', group: 'Labor', help: 'Employee name' },
+  // fixedOnly: the payroll rows have no such field; picking one adds a Fixed Value column with that heading.
   { field: 'company', label: 'Company', group: 'Labor', help: 'Company (fixed value)', fixedOnly: true },
-  { field: 'department', label: 'Department', group: 'Labor', help: 'Employee department (fixed value)', fixedOnly: true },
+  { field: 'department', label: 'Department', group: 'Labor', help: 'Employee department code' },
   { field: 'job_number', label: 'Job', group: 'Labor', help: 'Job number' },
   { field: 'cost_code', label: 'Phase', group: 'Labor', help: 'Cost code (phase)' },
-  { field: 'hour_code', label: 'Earn Code', group: 'Labor', help: 'Hour code (earn code)' },
+  { field: 'hour_code', label: 'Hour Code', group: 'Labor', help: 'Hour code (blank for worked hours)' },
   { field: 'work_date', label: 'Date', group: 'Labor', help: 'Work date' },
   { field: 'shift', label: 'Shift', group: 'Labor', help: 'Shift number' },
-  { field: 'hours', label: 'Hours', group: 'Labor', help: 'Hours' },
+  { field: 'hours', label: 'Hours', group: 'Labor', help: 'Total hours (regular + OT + 2nd OT)' },
+  { field: 'reg_hours', label: 'Regular Hours', group: 'Hours', help: 'Regular hours (hours less OT and 2nd OT)' },
+  { field: 'ot_hours', label: 'OT Hours', group: 'Hours', help: 'Overtime hours' },
+  { field: 'ot2_hours', label: '2nd OT Hours', group: 'Hours', help: '2nd overtime hours' },
+  // From setting earn_code_map (hourly columns): worked hours, or the hour code's codes when it exports.
+  { field: 'earn_code', label: 'Earn Code', group: 'Earn Codes', help: 'Regular earn code (Earn Code Mapping, hourly)' },
+  { field: 'ot_earn_code', label: 'OT Earn Code', group: 'Earn Codes', help: 'Overtime earn code (Earn Code Mapping, hourly)' },
+  { field: 'ot2_earn_code', label: '2nd OT Earn Code', group: 'Earn Codes', help: '2nd OT earn code (Earn Code Mapping, hourly)' },
   { field: 'pay_rate_level', label: 'Pay Rate Level', group: 'Labor', help: 'Pay rate level (fixed value)', fixedOnly: true },
 ];
-export const PAYROLL_GROUPS = ['Pay Classes', 'Labor'];
+export const PAYROLL_GROUPS = ['Pay Classes', 'Labor', 'Hours', 'Earn Codes'];
 
 const COST_LABELS = {
   job_number: ['Job', 'Job'], job_name: ['Job Name', 'Job'], co_number: ['Change Order', 'Job'],

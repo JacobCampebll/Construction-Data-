@@ -7,6 +7,7 @@ import SetupList from '../../components/hj/SetupList.jsx';
 import Icon from '../../components/hj/Icon.jsx';
 import { RATE_TABLES, EditRow, useSettings } from '../Admin.jsx';
 import { AddSetModal } from './RateSetParts.jsx';
+import { loadJobSetups, jobSetupMap, JOB_SETUP_KEY } from './jobData.js';
 import {
   GLOBAL_LABOR, GLOBAL_EQUIP, globalCode, isLaborSet, isEquipmentSet, laborJobCounts, equipmentJobCounts, tmJobCounts,
 } from './rateSetData.js';
@@ -17,13 +18,14 @@ const soft = (p) => p.then((r) => (r.error ? [] : r.data || []), () => []);
 // Everything a rate set list needs; a refused table reads as empty.
 function useRateSetData() {
   return useLoad(async () => {
-    const [sets, rates, jobs, rsj] = await Promise.all([
+    const [sets, rates, jobs, rsj, setups] = await Promise.all([
       db.from('rate_set').select('*').order('name').then(must),
       soft(db.from('rate_set_rate').select('rate_set_id,kind').limit(20000)),
       fetchAllPages(() => db.from('v_jobs').select('job_number,on_monday_report').order('job_number')).catch(() => []),
       soft(db.from('rate_set_job').select('job_number,rate_set_id,effective_from').limit(20000)),
+      loadJobSetups(),
     ]);
-    return { sets, rates, jobs, rsj };
+    return { sets, rates, jobs, rsj, setups };
   }, []);
 }
 
@@ -80,7 +82,7 @@ export function EquipmentRateSetList() {
   const data = useRateSetData();
   const [adding, setAdding] = useState(false);
   const d = data.data || { sets: [], rates: [], jobs: [], rsj: [] };
-  const counts = equipmentJobCounts(d.jobs, st.s || {}, d.sets);
+  const counts = equipmentJobCounts(d.jobs, { ...jobSetupMap([], st.s?.[JOB_SETUP_KEY]), ...(d.setups || {}) }, d.sets);
   const gCode = globalCode(st.s?.default_equipment_rate_set, d.sets, GLOBAL_EQUIP);
   const rows = data.data ? [
     { id: 'global', code: gCode, description: 'All equipment', jobs: counts.global, active: true, global: true },
@@ -124,14 +126,15 @@ export function TmRateSetList({ kind = 'labor' }) {
   const [filters, setFilters] = useState(false);
   const [adding, setAdding] = useState(false);
   const data = useLoad(async () => {
-    const [sheets, cos] = await Promise.all([
+    const [sheets, cos, setups] = await Promise.all([
       db.from('tm_rate_sheet').select('*').order('name').then(must),
       soft(db.from('change_order').select('job_number,tm_sheet_id').limit(20000)),
+      loadJobSetups(),
     ]);
-    return { sheets, cos };
+    return { sheets, cos, setups };
   }, []);
   const d = data.data || { sheets: [], cos: [] };
-  const jobsOf = tmJobCounts(st.s || {}, d.cos, d.sheets, kind);
+  const jobsOf = tmJobCounts({ ...jobSetupMap([], st.s?.[JOB_SETUP_KEY]), ...(d.setups || {}) }, d.cos, d.sheets, kind);
   const rows = d.sheets.map((s) => ({ ...s, code: s.name, description: s.note || '', jobs: jobsOf(s.id) }));
   return (
     <SetupList

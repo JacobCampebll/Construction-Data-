@@ -7,7 +7,7 @@ import GroupBars from '../../components/hj/GroupBars.jsx';
 import Icon from '../../components/hj/Icon.jsx';
 import { toCsv, download } from '../../lib/csv.js';
 
-const APPLIES = { job: 'Job Tags', cost_code: 'Cost Code Tags', any: 'Job and Cost Code Tags' };
+const APPLIES = { job: 'Job Tags', cost_code: 'Cost Code Tags', any: 'Job and Cost Code Tags', transaction: 'Transaction Tags' };
 
 // Group a tag by the text before ": " in its name ("Paving: Night work" -> Paving),
 // otherwise by what it is used on. No extra table: the group lives in the name.
@@ -33,7 +33,8 @@ export function groupTags(tags = []) {
 // Bar label: group names in capitals; the ungrouped bars read JOB TAGS / COST CODE TAGS / GENERAL.
 export const groupLabel = (g) => (g === APPLIES.any ? 'GENERAL' : String(g).toUpperCase());
 export const isNamedGroup = (g) => !UNGROUPED.includes(g);
-export const USED_ON = [['any', 'Cost codes and jobs'], ['cost_code', 'Cost codes'], ['job', 'Jobs']];
+// transaction: tags put on one cost code line of a time card (card_cost_code_tag).
+export const USED_ON = [['any', 'Cost codes and jobs'], ['cost_code', 'Cost codes'], ['job', 'Jobs'], ['transaction', 'Time card lines (transactions)']];
 const clean = (v) => String(v ?? '').replace(/:/g, '').trim();
 
 export const TAGS_INTRO = 'Tag your transactions to easily find what you need later (in reports, accounting exports, etc.). To get started, set up your transaction tags below.';
@@ -219,8 +220,8 @@ export function TagEditor({ tag, onChanged, onDeleted, setErr }) {
   }, [tag.id]);
   const jobCodes = useLoad(async () => (job ? must(await db.from('cost_code').select('id,code,description').eq('job_number', job.job_number).order('code')) : []), [job?.job_number]);
   const tagged = new Set((links.data?.codes || []).map((c) => c.cost_code_id));
-  const onCodes = tag.applies_to !== 'job';
-  const onJobs = tag.applies_to !== 'cost_code';
+  const onCodes = tag.applies_to !== 'job' && tag.applies_to !== 'transaction';
+  const onJobs = tag.applies_to !== 'cost_code' && tag.applies_to !== 'transaction';
 
   async function run(fn) {
     setErr('');
@@ -260,6 +261,7 @@ export function TagEditor({ tag, onChanged, onDeleted, setErr }) {
         </div>
       </div>
       {links.loading ? <Spinner /> : <>
+        {tag.applies_to === 'transaction' && <p className="muted small">Put this tag on a cost code line of a time card (the tag button under the cost code on the card).</p>}
         {onJobs && (
           <div className="stack tight">
             <b>Jobs</b>

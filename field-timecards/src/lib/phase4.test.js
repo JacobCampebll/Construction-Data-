@@ -106,7 +106,7 @@ describe('export to accounting mapping (I17)', () => {
   });
   it('adds, edits, moves and removes columns without changing the saved shape', () => {
     let next = addFields(cols, ['hour_code', 'shift']);
-    expect(next.slice(-2)).toEqual([{ header: 'Earn Code', field: 'hour_code' }, { header: 'Shift', field: 'shift' }]);
+    expect(next.slice(-2)).toEqual([{ header: 'Hour Code', field: 'hour_code' }, { header: 'Shift', field: 'shift' }]);
     next = addFixed(next, 'Department', '20');
     expect(next.at(-1)).toEqual({ header: 'Department', value: '20' });
     next = moveColumn(next, 1, -1);

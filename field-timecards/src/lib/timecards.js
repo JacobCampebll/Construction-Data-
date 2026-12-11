@@ -297,3 +297,40 @@ export const WEEKLY_FIELDS = ['dayWorked', 'dayOther', 'weekWorked', 'weekOther'
 export function weeklyTotals(rows = []) {
   return Object.fromEntries(WEEKLY_FIELDS.map((k) => [k, rows.reduce((s, r) => s + Number(r[k] || 0), 0)]));
 }
+
+/*
+ * Overtime split (card_hours.ot_hours / ot2_hours). hours stays the total for the entry; OT and
+ * 2nd OT are the part of it paid at overtime, so Regular = hours - OT - 2nd OT. The database
+ * checks ot_hours >= 0, ot2_hours >= 0 and ot_hours + ot2_hours <= hours (both default 0).
+ */
+const num = (v) => (v === '' || v == null ? 0 : Number(v));
+const r2 = (n) => Math.round(n * 100) / 100;
+export function otSplit(row = {}) {
+  const hours = num(row.hours);
+  const ot = num(row.ot_hours);
+  const ot2 = num(row.ot2_hours);
+  return { hours, reg: r2(hours - ot - ot2), ot, ot2 };
+}
+// A readable problem with an OT / 2nd OT split, or ''.
+export function checkOtSplit(hours, ot, ot2) {
+  const [h, a, b] = [num(hours), num(ot), num(ot2)];
+  if ([h, a, b].some((n) => Number.isNaN(n))) return 'OT and 2nd OT must be numbers.';
+  if (a < 0 || b < 0) return 'OT and 2nd OT cannot be negative.';
+  if (r2(a + b) > h) return 'OT plus 2nd OT cannot be more than the hours.';
+  return '';
+}
+// When an entry's hours drop below its OT split, trim 2nd OT first, then OT (keeps the check true).
+export function clampOt(row = {}, hours) {
+  const h = num(hours);
+  let ot = num(row.ot_hours);
+  let ot2 = num(row.ot2_hours);
+  if (ot + ot2 <= h) return null;
+  ot2 = Math.max(0, r2(h - ot));
+  if (ot + ot2 > h) { ot2 = 0; ot = h; }
+  return { ot_hours: ot, ot2_hours: ot2 };
+}
+// OT / 2nd OT totals over card_hours rows.
+export const otTotals = (rows = []) => rows.reduce((t, r) => ({ ot: r2(t.ot + num(r.ot_hours)), ot2: r2(t.ot2 + num(r.ot2_hours)) }), { ot: 0, ot2: 0 });
+
+// Shifts a time card can be on (time_card.shift allows 1-4).
+export const CARD_SHIFTS = [1, 2, 3, 4];

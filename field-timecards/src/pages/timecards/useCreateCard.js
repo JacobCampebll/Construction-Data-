@@ -4,7 +4,7 @@ import { db, must, rpc, friendly } from '../../lib/supabase.js';
 import { useSession } from '../../lib/session.jsx';
 import { today, addDays } from '../../lib/dates.js';
 import { loadForemenLabeled, whereForeman } from '../../lib/foremen.js';
-import { isLocked, LOCK_MESSAGE, PAYROLL_LOCK_KEY } from '../../lib/payrollLock.js';
+import { lockBlocks, LOCK_MESSAGE, PAYROLL_LOCK_KEY } from '../../lib/payrollLock.js';
 
 /*
  * Shared state and actions for creating a time card from the Time Cards landing
@@ -13,7 +13,7 @@ import { isLocked, LOCK_MESSAGE, PAYROLL_LOCK_KEY } from '../../lib/payrollLock.
  * foreman: '' = me; otherwise a foreman_key (office only).
  */
 export function useCreateCard(params) {
-  const { profile, isOffice, settings } = useSession();
+  const { profile, isOffice, isAdmin, settings } = useSession();
   const lock = settings?.[PAYROLL_LOCK_KEY];
   const nav = useNavigate();
   const [foreman, setForeman] = useState(params?.get('foreman') || '');
@@ -50,12 +50,12 @@ export function useCreateCard(params) {
   }
 
   // Start from Scratch: a draft for the job and date, owned by the chosen foreman.
-  const create = ({ job, date }) => run(() => createCardRow({ job, date, owner, linkSelf: !picked, profile, lock }));
+  const create = ({ job, date }) => run(() => createCardRow({ job, date, owner, linkSelf: !picked, profile, lock, isAdmin }));
 
   // Copy Previous: always to today, as the card's title says.
   const copy = ({ source, withHours }) => run(async () => {
     if (!source) throw new Error('Pick a card to copy.');
-    if (isLocked(lock, today())) throw new Error(LOCK_MESSAGE);
+    if (lockBlocks(lock, today(), { isAdmin })) throw new Error(LOCK_MESSAGE);
     return rpc('copy_card', { p_source: source, p_work_date: today(), p_include_hours: Boolean(withHours) });
   });
 
@@ -67,9 +67,10 @@ export function useCreateCard(params) {
  * owned by owner ({ email, name }); with linkSelf the foreman goes on their own crew when
  * their login is linked to an employee. Returns the new card id.
  */
-export async function createCardRow({ job, date, owner, linkSelf = true, profile, lock, shift = 1 }) {
+export async function createCardRow({ job, date, owner, linkSelf = true, profile, lock, shift = 1, isAdmin = profile?.role === 'admin' }) {
   if (!job) throw new Error('Pick a job.');
-  if (isLocked(lock, date)) throw new Error(LOCK_MESSAGE);
+  // The database refuses a card on a payroll-locked date for non-admins; admins override.
+  if (lockBlocks(lock, date, { isAdmin })) throw new Error(LOCK_MESSAGE);
   const card = must(await db.from('time_card').insert({
     job_number: job.job_number, job_name: job.job_name, work_date: date, shift,
     foreman_email: owner.email, foreman_name: owner.name,

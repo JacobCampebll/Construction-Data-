@@ -29,6 +29,8 @@ export function friendly(error) {
   if (/duplicate key value.*time_card_foreman_email_job_number_work_date_shift_key/i.test(msg)) {
     return 'You already have a card for that job, date and shift.';
   }
+  // Server payroll lock (submit / approve / reject / revise, new card, date move).
+  if (/payroll-locked/i.test(msg)) return 'This date is payroll-locked (Preferences)';
   if (/row-level security/i.test(msg)) return 'You do not have permission to change this.';
   return msg;
 }

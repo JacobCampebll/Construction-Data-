@@ -160,9 +160,9 @@ describe('G2 · Equipment tab', () => {
     fireEvent.change(within(dialog).getByRole('combobox', { name: 'Equipment Cost' }), { target: { value: 'Ownership Rate' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(callsTo('hour_code', 'insert')).toHaveLength(1));
-    expect(arg(callsTo('hour_code', 'insert')[0], 'insert')).toMatchObject({ code: 'R', description: 'Repair', applies_to_equipment: true });
-    await waitFor(() => expect(upserts('equipment_hour_code_cost')).toHaveLength(1));
-    expect(upserts('equipment_hour_code_cost')[0].value).toEqual({ R: 'Ownership Rate' });
+    // Equipment Cost is the hour_code.equipment_cost column now; the old setting is not written.
+    expect(arg(callsTo('hour_code', 'insert')[0], 'insert')).toMatchObject({ code: 'R', description: 'Repair', applies_to_equipment: true, equipment_cost: 'Ownership Rate' });
+    expect(upserts('equipment_hour_code_cost')).toHaveLength(0);
   });
 });
 
@@ -172,8 +172,10 @@ describe('H3 · payroll catalog', () => {
     const cols = addFields([{ header: 'Employee', field: 'employee_no' }], ['company'], PAYROLL_FIELDS);
     expect(cols[1]).toEqual({ header: 'Company', value: '' });
     expect(checkPayrollFormat(withColumns({ delimiter: ',' }, cols))).toBe('');
-    for (const f of ['union_code', 'department', 'pay_rate_level']) {
-      expect(addFields([], [f])[0]).toEqual({ header: PAYROLL_FIELDS.find((d) => d.field === f).label, value: '' });
+    expect(addFields([], ['pay_rate_level'])[0]).toEqual({ header: 'Pay Rate Level', value: '' });
+    // Union code and department now come from the payroll rows (Database Pass), so they map as fields.
+    for (const f of ['union_code', 'department']) {
+      expect(addFields([], [f])[0]).toEqual({ header: PAYROLL_FIELDS.find((d) => d.field === f).label, field: f });
     }
     expect(PAYROLL_FIELDS.find((d) => d.field === 'union_code').group).toBe('Pay Classes');
     expect(checkPayrollFormat({ columns: [{ header: 'Company', field: 'company' }] })).toMatch(/Unknown field/);
@@ -353,16 +355,18 @@ describe('I5 · Signature Questions', () => {
     expect(upserts('signoff_answer_types')).toHaveLength(0); // all still Yes/No
   });
 
-  it('a cleared slot goes inactive; Free-form is stored in signoff_answer_types', async () => {
+  it('a cleared slot goes inactive; Free-form is stored in signoff_question.answer_type', async () => {
     open('/setup/preferences?tab=signatures');
     const q1 = await screen.findByRole('textbox', { name: 'Question 1' });
     fireEvent.change(q1, { target: { value: '' } });
     fireEvent.click(screen.getAllByRole('radio', { name: 'Free-form' })[1]);
-    expect(screen.getByText('stored only')).toBeTruthy();
+    expect(screen.queryByText('stored only')).toBeNull();
     fireEvent.click(screen.getAllByRole('button', { name: /Save/ })[0]);
-    await waitFor(() => expect(upserts('signoff_answer_types')).toHaveLength(1));
+    await waitFor(() => expect(callsTo('signoff_question', 'update')).toHaveLength(2));
     expect(arg(callsTo('signoff_question', 'update')[0], 'update')).toEqual({ active: false });
-    expect(upserts('signoff_answer_types')[0].value).toEqual({ q2: 'free' });
+    expect(arg(callsTo('signoff_question', 'update')[1], 'update')).toEqual({ answer_type: 'free' });
+    expect(callsTo('signoff_question', 'update')[1].ops.find(([o]) => o === 'eq')).toEqual(['eq', 'id', 'q2']);
+    expect(upserts('signoff_answer_types')).toHaveLength(0);
   });
 });
 

@@ -99,10 +99,11 @@ describe('Meetings list (D1)', () => {
     expect(screen.getByText('Seat belts')).toBeTruthy();
     expect(screen.getByText('Toolbox Talk (Seat belts)')).toBeTruthy();
   });
+
 });
 
 describe('Meeting Details (D2–D5)', () => {
-  it('adding two subjects saves topic = the first subject and notes ending with the Agenda block', async () => {
+  it('adding two subjects saves topic = the first subject and the agenda column (no packed notes)', async () => {
     await kit.renderField('/field/meetings/new', FieldApp);
     expect(await screen.findByRole('button', { name: /^Meeting Date: Today, / })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Job: 100800 (ALLENCO TRUCKING)' })).toBeTruthy();
@@ -117,13 +118,18 @@ describe('Meeting Details (D2–D5)', () => {
     await waitFor(() => expect(meetings.length).toBe(1));
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/field/meetings/m-new1'));
     await add('Toolbox Talk', 'Ladders');
-    await waitFor(() => expect(meetings[0].notes).toMatch(/Ladders/));
+    await waitFor(() => expect(meetings[0].agenda).toHaveLength(2));
+    expect(meetings[0].status).toBe('open');
     expect(meetings[0].topic).toBe('Allen Co Safety — Caught between');
-    expect(meetings[0].notes.endsWith('Agenda:\n[ ] Allen Co Safety — Caught between\n[ ] Toolbox Talk — Ladders')).toBe(true);
+    expect(meetings[0].agenda).toEqual([
+      { type: 'Allen Co Safety', subject: 'Caught between', covered: false },
+      { type: 'Toolbox Talk', subject: 'Ladders', covered: false },
+    ]);
+    expect(meetings[0].notes).toBeNull();
     expect(meetings[0].job_number).toBe('100800');
-    // covered check writes [x]
+    // the covered check is saved in the agenda column
     fireEvent.click(screen.getByRole('checkbox', { name: 'Covered: Caught between' }));
-    await waitFor(() => expect(meetings[0].notes).toContain('[x] Allen Co Safety — Caught between'));
+    await waitFor(() => expect(meetings[0].agenda[0].covered).toBe(true));
   });
 
   it('Pull In Crew adds the three crew members once; a second tap adds no one', async () => {
@@ -176,11 +182,12 @@ describe('Meeting Details (D2–D5)', () => {
     expect(within(review).getByTestId('attendance').textContent).toBe('100%');
     fireEvent.click(within(review).getAllByRole('button', { name: 'Send' })[0]);
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/field/meetings'));
+    expect(meetings[0].status).toBe('completed');
     fireEvent.click(await screen.findByRole('tab', { name: 'Completed' }));
     expect(within(screen.getByRole('region', { name: 'COMPLETED' })).getByText('Ladders')).toBeTruthy();
   });
 
-  it('Notes, Photos & Attachments: notes text and the meeting\'s existing documents', async () => {
+  it('Notes, Photos & Attachments: old packed notes still read; a save writes the free text and the agenda column', async () => {
     meetings.push({ id: 'm1', meeting_date: T, job_number: '100800', topic: 'Toolbox Talk — Ladders', notes: 'Wet morning.\n\nAgenda:\n[ ] Toolbox Talk — Ladders', created_by: kit.ME.email });
     state.tables.job_doc = [
       { id: 'd1', job_number: '100800', name: 'Sign-in sheet.pdf', category: 'Safety Meeting', note: 'meeting:m1', content_type: 'application/pdf' },
@@ -194,6 +201,43 @@ describe('Meeting Details (D2–D5)', () => {
     expect(within(att).queryByText('Other.pdf')).toBeNull();
     fireEvent.change(screen.getByRole('textbox', { name: 'Meeting notes' }), { target: { value: 'Dry now.' } });
     fireEvent.blur(screen.getByRole('textbox', { name: 'Meeting notes' }));
-    await waitFor(() => expect(meetings[0].notes).toBe('Dry now.\n\nAgenda:\n[ ] Toolbox Talk — Ladders'));
+    await waitFor(() => expect(meetings[0].notes).toBe('Dry now.'));
+    expect(meetings[0].agenda).toEqual([{ type: 'Toolbox Talk', subject: 'Ladders', covered: false }]);
+  });
+
+  it('agenda and status columns win over old notes; old signature lines move to the attendee rows', async () => {
+    meetings.push({
+      id: 'm1', meeting_date: T, job_number: '100800', topic: 'Toolbox Talk — Heat', created_by: kit.ME.email, status: 'open',
+      agenda: [{ type: 'Toolbox Talk', subject: 'Heat', covered: true }, { type: 'Toolbox Talk', subject: 'Water', covered: false }],
+      notes: 'Old.\n\nAgenda:\n[ ] Toolbox Talk — Ladders\nSig: a1 meetings/m1/a1.png',
+    });
+    attendees.push({ id: 'a1', meeting_id: 'm1', employee_id: 'e1', name: 'HARDIN, BILL', signed_at: `${T}T12:00:00Z`, signature_path: null });
+    await kit.renderField('/field/meetings/m1', FieldApp);
+    expect(await screen.findByText('Water')).toBeTruthy();
+    expect(screen.queryByText('Ladders')).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Covered: Heat' }).getAttribute('aria-checked')).toBe('true');
+    await waitFor(() => expect(attendees[0].signature_path).toBe('meetings/m1/a1.png'));
+    expect(screen.getByText('Employee · Signed')).toBeTruthy();
+  });
+
+  it('Cancel Meeting sets status cancelled and the meeting leaves the lists', async () => {
+    meetings.push({ id: 'm1', meeting_date: T, job_number: '100800', topic: 'Toolbox Talk — Heat', created_by: kit.ME.email, status: 'open', agenda: [{ type: 'Toolbox Talk', subject: 'Heat', covered: false }] });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await kit.renderField('/field/meetings/m1', FieldApp);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel Meeting' }));
+    await waitFor(() => expect(meetings[0].status).toBe('cancelled'));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/field/meetings'));
+    const progress = await screen.findByRole('region', { name: 'IN PROGRESS' });
+    expect(within(progress).queryByText('Heat')).toBeNull();
+    window.confirm.mockRestore();
+  });
+
+  it('a meeting saved as scheduled is listed under Scheduled', async () => {
+    meetings.push({ id: 'm9', meeting_date: kit.addDays(T, 2), job_number: '100800', topic: 'Toolbox Talk — Trenching', created_by: kit.ME.email, status: 'scheduled' });
+    await kit.renderField('/field/meetings', FieldApp);
+    const progress = await screen.findByRole('region', { name: 'IN PROGRESS' });
+    expect(within(progress).queryByText('Trenching')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Scheduled' }));
+    expect(within(screen.getByRole('region', { name: 'UPCOMING SCHEDULED MEETINGS (NEXT 7 DAYS)' })).getByText('Trenching')).toBeTruthy();
   });
 });

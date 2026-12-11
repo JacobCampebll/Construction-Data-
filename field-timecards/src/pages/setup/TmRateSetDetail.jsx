@@ -10,6 +10,7 @@ import { Spinner } from '../../components/hj/Feedback.jsx';
 import { RATE_TABLES, useSettings } from '../Admin.jsx';
 import { FolderTabs } from './RateSetParts.jsx';
 import { tmJobCounts, numOrNull, fmtRate } from './rateSetData.js';
+import { loadJobSetups, jobSetupMap, JOB_SETUP_KEY } from './jobData.js';
 
 export const TM_LABOR_TABS = [['pay-classes', 'Pay Classes', 'sitemap'], ['employees', 'Employees (Allen)', 'users'], ['markups', 'Markups', 'plus']];
 export const TM_EQUIP_TABS = [['equipment', 'Equipment', 'equipment'], ['markups', 'Markups', 'plus']];
@@ -36,7 +37,7 @@ export default function TmRateSetDetail({ code, kind = 'labor' }) {
     const sheets = must(await db.from('tm_rate_sheet').select('*').order('name'));
     const sheet = sheets.find((s) => s.name === code) || null;
     if (!sheet) return { sheets, sheet };
-    const [pcs, eq, emps, labor, equip, people, cos] = await Promise.all([
+    const [pcs, eq, emps, labor, equip, people, cos, setups] = await Promise.all([
       kind === 'labor' ? db.from('pay_class').select('id,code,description,active').order('code').then(must) : [],
       kind === 'equipment' ? db.from('equipment').select('id,equipment_no,description,category,active').order('equipment_no').limit(10000).then(must) : [],
       kind === 'labor' ? soft(db.from('employee').select('id,employee_no,first_name,last_name,active').order('last_name').limit(10000)) : [],
@@ -44,8 +45,9 @@ export default function TmRateSetDetail({ code, kind = 'labor' }) {
       kind === 'equipment' ? soft(db.from('tm_equipment_rate').select('*').eq('sheet_id', sheet.id)) : [],
       kind === 'labor' ? soft(db.from('tm_employee_rate').select('*').eq('sheet_id', sheet.id)) : [],
       soft(db.from('change_order').select('job_number,tm_sheet_id').limit(20000)),
+      loadJobSetups(),
     ]);
-    return { sheets, sheet, pcs, eq, emps, labor, equip, people, cos };
+    return { sheets, sheet, pcs, eq, emps, labor, equip, people, cos, setups };
   }, [code, kind]);
 
   const d = data.data;
@@ -100,7 +102,7 @@ export default function TmRateSetDetail({ code, kind = 'labor' }) {
     <DataGrid columns={columns} rows={rows} hideToolbar filterRow={false} className="hj-setup-grid hj-rate-grid" initialSort={{ key: sortKey, dir: 'asc' }}
       paging={{ pageSize: 50, sizes: [25, 50, 100, 500] }} />
   );
-  const jobs = tmJobCounts(st.s || {}, d.cos, d.sheets, kind)(sheet.id);
+  const jobs = tmJobCounts({ ...jobSetupMap([], st.s?.[JOB_SETUP_KEY]), ...(d.setups || {}) }, d.cos, d.sheets, kind)(sheet.id);
   const unusedEmps = (d.emps || []).filter((e) => e.active !== false && !byEmp[e.id] && !addEmp.includes(e.id));
 
   return (

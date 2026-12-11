@@ -10,6 +10,7 @@ import HistoryFilters, { useHistoryFilters, HISTORY_PRESETS } from '../../compon
 import HistoryTable from '../../components/hj/HistoryTable.jsx';
 import { useCrumbTail } from '../../components/hj/Breadcrumb.jsx';
 import { empName, parseTopic, joinTopic, meetingTypes } from '../../lib/safety.js';
+import { meetingAgenda, meetingState, attendeeSignatures } from '../../lib/fieldSafety.js';
 import {
   filterHistory, recorderName, shortDate, shortTime, meetingAttendance, attendanceText,
   docsByMeeting, meetingDocNote, filterMeetings, MEETING_DOC_CATEGORY,
@@ -261,6 +262,7 @@ export function MeetingForm({ job, onDone }) {
     if (!f.subject.trim()) { setErr('Give the meeting a subject.'); return; }
     const { data, error } = await db.from('safety_meeting').insert({
       meeting_date: f.meeting_date, topic: joinTopic(f.type, f.subject), leader: blank(f.leader), notes: blank(f.notes), job_number: pick?.job_number || null,
+      status: 'open', agenda: [{ type: f.type || '', subject: f.subject.trim(), covered: false }],
     }).select('id').single();
     if (error) setErr(friendly(error)); else onDone(data?.id);
   }
@@ -327,6 +329,10 @@ export function MeetingDetail({ meeting, me, onBack, onChange }) {
   const code = Object.fromEntries((emps.data || []).map((e) => [e.id, e.employee_no]));
   const rows = att.data || [];
   const a = meetingAttendance(rows);
+  // Agenda / free notes from the agenda column (older meetings: the packed notes block).
+  const agenda = meetingAgenda(meeting);
+  const state = meetingState(meeting, rows.some((r) => r.signed_at));
+  const sigs = attendeeSignatures(rows, agenda.sigs);
 
   function add(e) {
     e.preventDefault();
@@ -403,9 +409,15 @@ export function MeetingDetail({ meeting, me, onBack, onChange }) {
           <KV k="Meeting Sent">—</KV>
           <KV k="Meeting Received">—</KV>
           <KV k="Scheduled For">{niceDate(meeting.meeting_date)}</KV>
+          <KV k="Status">{state.charAt(0).toUpperCase() + state.slice(1)}</KV>
         </div>
       </div>
-      {meeting.notes && <p className="sf-body">{meeting.notes}</p>}
+      {agenda.items.length > 1 && (
+        <ul className="sf-agenda" aria-label="Agenda">
+          {agenda.items.map((it, i) => <li key={`${it.subject}-${i}`}>{it.covered ? '✔ ' : ''}{joinTopic(it.type, it.subject)}</li>)}
+        </ul>
+      )}
+      {agenda.text && <p className="sf-body">{agenda.text}</p>}
 
       <h3 className="sf-report-head">ATTENDANCE</h3>
       <p className="small">Employees: {a.pct == null ? '—' : `${a.pct}%`} ({a.employees} on site, {a.employeesSigned} attended) · Visitors: {a.visitors}</p>
@@ -460,7 +472,7 @@ export function MeetingDetail({ meeting, me, onBack, onChange }) {
       <h3 className="sf-report-head">SIGNATURES</h3>
       {!rows.some((r) => r.signed_at) ? <p className="muted small">No signatures yet.</p> : (
         <ul className="sf-sign-list">
-          {rows.filter((r) => r.signed_at).map((r) => <li key={r.id}>{r.name} — signed {niceTime(r.signed_at)}</li>)}
+          {rows.filter((r) => r.signed_at).map((r) => <li key={r.id}>{r.name} — signed {niceTime(r.signed_at)}{sigs[r.id] ? ' (signature on file)' : ''}</li>)}
         </ul>
       )}
 

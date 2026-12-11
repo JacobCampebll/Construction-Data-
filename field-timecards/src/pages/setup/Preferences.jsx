@@ -10,7 +10,8 @@ import { putSetupValue, getSetupValue, LOCAL_NOTE } from '../../lib/setupStore.j
 import {
   WARN_KEY, LEVELS, WEEKDAYS, SCHEDULED_KINDS, normalizeTemplates, templateForJob, defaultRules,
 } from '../../lib/cardWarnings.js';
-import { JOB_SETUP_KEY, jobSetupOf } from './jobData.js';
+import { JOB_SETUP_KEY, jobSetupOf, loadJobSetups, saveJobSetups } from './jobData.js';
+import { useSession } from '../../lib/session.jsx';
 import { isLaborSet, isEquipmentSet } from './rateSetData.js';
 import { JobsModal } from './RateSetParts.jsx';
 
@@ -49,15 +50,19 @@ export function Preferences() {
   );
 }
 
-const later = (title) => <span className="pref-later" title={title}>stored only</span>;
 const saveMsg = (res) => (res.local ? LOCAL_NOTE : res.ok ? 'Saved.' : 'Could not save.');
 
 // ---------------------------------------------------------------------------
 // Signature Questions (I5): three slots = the first three active signoff_question rows by sort.
-// FB-FREEFORM: the answer type is kept in setting signoff_answer_types; card sign-off still
-// records Yes / No / Waived [DB-DEFERRED].
+// The answer type is signoff_question.answer_type ('yesno' | 'free'); a free-form answer is kept
+// in card_signoff.answer_text. The old setting signoff_answer_types is read only for a row that
+// has no answer_type.
 // ---------------------------------------------------------------------------
 export const ANSWER_TYPES_KEY = 'signoff_answer_types';
+export const answerTypeOf = (q, legacy = {}) => {
+  if (q && (q.answer_type === 'free' || q.answer_type === 'yesno')) return q.answer_type;
+  return q && legacy && typeof legacy === 'object' && legacy[q.id] === 'free' ? 'free' : 'yesno';
+};
 export const SLOT_COUNT = 3;
 export const signoffSlots = (rows = []) => rows.filter((q) => q.active !== false).slice().sort((a, b) => Number(a.sort ?? 0) - Number(b.sort ?? 0)).slice(0, SLOT_COUNT);
 
@@ -73,37 +78,31 @@ export function SignatureQuestions() {
   const types = getSetupValue(st.s, ANSWER_TYPES_KEY, {}) || {};
   useEffect(() => {
     if (!data.data || !st.s) return;
-    setDraft([0, 1, 2].map((i) => ({ prompt: slots[i]?.prompt || '', type: (slots[i] && types[slots[i].id]) === 'free' ? 'free' : 'yesno' })));
+    setDraft([0, 1, 2].map((i) => ({ prompt: slots[i]?.prompt || '', type: slots[i] ? answerTypeOf(slots[i], types) : 'yesno' })));
   }, [data.data, st.s]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!draft) return <section className="panel"><ErrorNote error={data.error || st.error} /></section>;
   const set = (i, patch) => { setMsg(''); setDraft((d) => d.map((x, j) => (j === i ? { ...x, ...patch } : x))); };
   async function save() {
     setErr(''); setMsg('');
     let maxSort = rows.reduce((m, q) => Math.max(m, Number(q.sort || 0)), 0);
-    const nextTypes = { ...(types && typeof types === 'object' ? types : {}) };
     for (let i = 0; i < SLOT_COUNT; i += 1) {
       const q = slots[i];
       const text = draft[i].prompt.trim();
-      let id = q?.id;
+      const type = draft[i].type === 'free' ? 'free' : 'yesno';
       if (q && !text) {
         const { error } = await db.from('signoff_question').update({ active: false }).eq('id', q.id);
         if (error) { setErr(friendly(error)); return; }
-        id = null;
-      } else if (q && text !== q.prompt) {
-        const { error } = await db.from('signoff_question').update({ prompt: text }).eq('id', q.id);
+      } else if (q && (text !== q.prompt || type !== answerTypeOf(q, types))) {
+        const patch = {};
+        if (text !== q.prompt) patch.prompt = text;
+        if (type !== answerTypeOf(q, types)) patch.answer_type = type;
+        const { error } = await db.from('signoff_question').update(patch).eq('id', q.id);
         if (error) { setErr(friendly(error)); return; }
       } else if (!q && text) {
         maxSort += 10;
-        const res = await db.from('signoff_question').insert({ prompt: text, sort: maxSort, active: true }).select().single();
+        const res = await db.from('signoff_question').insert({ prompt: text, sort: maxSort, active: true, answer_type: type }).select().single();
         if (res.error) { setErr(friendly(res.error)); return; }
-        id = res.data?.id;
       }
-      if (id) nextTypes[id] = draft[i].type;
-    }
-    const typeChanged = Object.keys(nextTypes).some((id) => (nextTypes[id] || 'yesno') !== ((types || {})[id] || 'yesno'));
-    if (typeChanged) {
-      const res = await putSetupValue(st.putMany, ANSWER_TYPES_KEY, nextTypes);
-      if (!res.ok || res.local) { setMsg(saveMsg(res)); data.reload(); setTick((t) => t + 1); return; }
     }
     setMsg('Saved.');
     data.reload();
@@ -120,7 +119,6 @@ export function SignatureQuestions() {
             <span className="small">Answer choices:</span>
             <label className="check"><input type="radio" name={`sig-type-${i}`} checked={d.type === 'yesno'} onChange={() => set(i, { type: 'yesno' })} /> Yes/No</label>
             <label className="check"><input type="radio" name={`sig-type-${i}`} checked={d.type === 'free'} onChange={() => set(i, { type: 'free' })} /> Free-form</label>
-            {d.type === 'free' && later('Saved here; employees still answer Yes, No or Waived until free-form answers can be stored.')}
           </div>
           <textarea rows={5} aria-label={`Question ${i + 1}`} value={d.prompt} onChange={(e) => set(i, { prompt: e.target.value })} />
         </div>
@@ -216,6 +214,16 @@ export function WarningTemplates() {
   const [sel, setSel] = useState('');
   const [msg, setMsg] = useState('');
   const [jobsOpen, setJobsOpen] = useState(false);
+  const { profile } = useSession() || {};
+  // Per-job template: field.job_setup.warning_template (the old job_setup setting only fills jobs with no row).
+  const [setups, setSetups] = useState(null);
+  const legacySetup = st.s ? getSetupValue(st.s, JOB_SETUP_KEY, null) : null;
+  useEffect(() => {
+    if (!st.s) return undefined;
+    let live = true;
+    loadJobSetups(legacySetup).then((m) => { if (live) setSetups(m); });
+    return () => { live = false; };
+  }, [st.s]); // eslint-disable-line react-hooks/exhaustive-deps
   const saved = st.s ? normalizeTemplates(getSetupValue(st.s, WARN_KEY, null)) : null;
   useEffect(() => {
     if (!st.s || list) return;
@@ -226,7 +234,7 @@ export function WarningTemplates() {
   const t = list.find((x) => x.id === sel) || list[0];
   const r = t.rules;
   const dirty = JSON.stringify(list) !== JSON.stringify(saved);
-  const jobSetup = getSetupValue(st.s, JOB_SETUP_KEY, {}) || {};
+  const jobSetup = setups || {};
   const jobRows = jobs.data || [];
   const applied = jobRows.filter((j) => templateForJob(list, jobSetup, j.job_number).id === t.id);
   const assigned = jobRows.filter((j) => jobSetupOf(jobSetup, j.job_number).warning_template === t.id)
@@ -257,11 +265,12 @@ export function WarningTemplates() {
     setMsg(saveMsg(res));
   }
   async function writeJobs(jobNums, value) {
-    const next = { ...(jobSetup && typeof jobSetup === 'object' ? jobSetup : {}) };
-    for (const j of jobNums) next[j] = { ...(next[j] || {}), warning_template: value };
-    const res = await putSetupValue(st.putMany, JOB_SETUP_KEY, next);
-    if (!res.ok) throw new Error('Could not save.');
-    if (res.local) setMsg(LOCAL_NOTE);
+    await saveJobSetups(jobNums, { warning_template: value || '' }, { current: jobSetup, email: profile?.email });
+    setSetups((m) => {
+      const next = { ...(m || {}) };
+      for (const j of jobNums) next[j] = { ...jobSetupOf(next, j), warning_template: value || '' };
+      return next;
+    });
   }
 
   return (

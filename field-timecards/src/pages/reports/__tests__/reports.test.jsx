@@ -866,6 +866,8 @@ describe('Section C: Cost Code Reports', () => {
 
   it('C7/C9/C10: Costs By Tag has the cost columns and tag columns; ?tag= starts the Setup Tags filter', async () => {
     window.history.replaceState(null, '', '/reports/costs-by-tag?tag=T1');
+    // Transaction tags come from card_cost_code_tag (the tag on that card's cost code line).
+    data.card_cost_code_tag = [{ card_cost_code_id: data.v_production[0].id, tag_id: 'T1' }];
     const { container } = open('/reports/costs-by-tag?tag=T1');
     expect(screen.getByRole('heading', { name: 'Costs By Tag Report' })).toBeTruthy();
     expect([...container.querySelectorAll('.hj-filter-panel .hj-section-bar')].map((b) => b.textContent)).toEqual(['Date', 'Jobs', 'Foremen', 'Cost Codes']);
@@ -875,8 +877,11 @@ describe('Section C: Cost Code Reports', () => {
     expect(grid.querySelector('input[aria-label="Filter Setup Tags"]').value).toBe('Paving');
     expect(grid.querySelectorAll('tbody tr')).toHaveLength(1);
     expect(grid.querySelector('tbody tr').textContent).toContain('$3,500.00');
-    expect(grid.querySelector('th[title="Transaction tags are not stored yet"]')).toBeTruthy();
+    expect(grid.querySelector('th[title="Transaction tags are not stored yet"]')).toBeNull();
+    const cells = [...grid.querySelectorAll('tbody tr td')].map((td) => td.textContent);
+    expect(cells.filter((t) => t === 'Paving')).toHaveLength(2);
     expect(container.textContent).not.toMatch(/Tags are set up in Setup/);
+    delete data.card_cost_code_tag;
   });
 });
 

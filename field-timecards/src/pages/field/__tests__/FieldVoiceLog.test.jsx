@@ -200,7 +200,7 @@ describe('Keyword highlights and one-tap tags', () => {
 describe('Inline labeled photo strip', () => {
   beforeEach(() => localStorage.setItem(DIARY_MODE_KEY, 'voice'));
 
-  it("shows the day's photos with label pills; a label is kept on this iPad by photo id", async () => {
+  it("shows the day's photos with label pills; a label the database refuses is kept on this iPad by photo id", async () => {
     state.photos = [
       { id: 'p1', url: 'https://x/1.jpg', caption: 'Tack Coat', work_date: kit.today() },
       { id: 'p2', url: 'https://x/2.jpg', caption: null, work_date: kit.today() },
@@ -213,13 +213,29 @@ describe('Inline labeled photo strip', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Label for photo 2: none' }));
     const form = screen.getByRole('form', { name: 'Photo label' });
     fireEvent.click(within(form).getByRole('button', { name: 'Mat Temp' }));
-    expect(screen.getByRole('button', { name: 'Label for photo 2: Mat Temp' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Label for photo 2: Mat Temp' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Label for photo 1: Tack Coat' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Photo label text' }), { target: { value: 'Pour Progress' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save Label' }));
-    expect(screen.getByRole('button', { name: 'Label for photo 1: Pour Progress' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Label for photo 1: Pour Progress' })).toBeTruthy();
+    // card_photo update came back with 0 rows (RLS), so both labels wait on this iPad.
     expect(JSON.parse(localStorage.getItem(PHOTO_LABEL_KEY))).toEqual({ p2: 'Mat Temp', p1: 'Pour Progress' });
+    expect(screen.getByText('Label kept on this iPad until it can be saved')).toBeTruthy();
     expect(state.photoCall.mock.calls.every((c) => c[0] === 'GET')).toBe(true);
+  });
+
+  it('a label is saved to card_photo.caption and read back from the row (no local copy)', async () => {
+    state.tables.card_photo = [{ id: 'p1' }];
+    localStorage.setItem(PHOTO_LABEL_KEY, JSON.stringify({ p1: 'Old local' }));
+    state.photos = [{ id: 'p1', url: 'https://x/1.jpg', caption: 'Tack Coat', work_date: kit.today() }];
+    await open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Label for photo 1: Old local' }));
+    fireEvent.click(within(screen.getByRole('form', { name: 'Photo label' })).getByRole('button', { name: 'Cores' }));
+    expect(await screen.findByRole('button', { name: 'Label for photo 1: Cores' })).toBeTruthy();
+    const call = state.db.calls.filter((c) => c.table === 'card_photo').at(-1);
+    expect(call.ops).toEqual([['update', { caption: 'Cores' }], ['eq', 'id', 'p1'], ['select', 'id']]);
+    expect(localStorage.getItem(PHOTO_LABEL_KEY)).toBeNull();
+    expect(screen.queryByText('Label kept on this iPad until it can be saved')).toBeNull();
   });
 
   it('+ Photo opens the Photos capture screen for the same job and day', async () => {

@@ -7,6 +7,7 @@ import {
 } from './kit.jsx';
 import { matchesPeople } from './panel.jsx';
 import { loadJobToDate, loadForemanCodes, loadSetupTags, costLines, inBatches } from './data.js';
+import { loadTxnTags } from '../../lib/txnTags.js';
 import {
   costByCode, costExpectations, round, COST_NOTE, signaturesByEmployeeDay, hoursAsOf, splitMatSubs, isMaterialType,
 } from '../../lib/reportCalc.js';
@@ -28,11 +29,21 @@ const jobLabel = (r) => `${r.job_number} ${r.job_name || ''}`.trim();
 
 // ---------------------------------------------------------------------------
 // Employee Detail (G1) / Equipment Detail (G4): every hours entry with HeavyJob's columns.
-// TACCon keeps one hours figure per entry: it is Regular (Rate 1); OT, 2nd OT, Rate 2 / Rate 3
-// and Start/Stop are blank (FB-G1, FB-G4). reviewed: 'yes' | 'no' keeps cards by
-// accounting_reviewed_at (G2).
+// Employee hours split into Regular / OT / 2nd OT from card_hours.ot_hours and ot2_hours
+// (Regular = hours - OT - 2nd OT). Equipment Rate 2 / Rate 3 and Start/Stop stay blank
+// (FB-G4). reviewed: 'yes' | 'no' keeps cards by accounting_reviewed_at (G2).
 // ---------------------------------------------------------------------------
 export const NOT_RECORDED = 'Not recorded in TACCon';
+const otNum = (v) => Number(v || 0);
+export const regularHours = (r) => Math.round((otNum(r.hours) - otNum(r.ot_hours) - otNum(r.ot2_hours)) * 100) / 100;
+// v_hours_detail rows with ot_hours / ot2_hours from card_hours (matched on the entry id).
+export function withOvertime(rows = [], split = []) {
+  const by = new Map(split.map((h) => [h.id, h]));
+  return rows.map((r) => {
+    const h = by.get(r.id);
+    return h ? { ...r, ot_hours: otNum(h.ot_hours), ot2_hours: otNum(h.ot2_hours) } : { ot_hours: 0, ot2_hours: 0, ...r };
+  });
+}
 export function hoursDetailColumns(kind, f = {}) {
   const emp = kind === 'employee';
   const blank = (key, label, band) => ({ key, label, band, num: true, total: 'sum', title: NOT_RECORDED, get: () => 0, show: () => '', csv: () => '' });
@@ -46,9 +57,9 @@ export function hoursDetailColumns(kind, f = {}) {
     { key: 'foreman_name', label: 'Foreman Name' },
     { key: 'pay_class', label: 'Pay Class Code' },
     code,
-    { key: 'hours', label: 'Regular', band: 'Hours', num: true, total: 'sum' },
-    blank('ot', 'OT', 'Hours'),
-    blank('ot2', '2nd OT', 'Hours'),
+    { key: 'regular', label: 'Regular', band: 'Hours', num: true, total: 'sum', get: regularHours },
+    { key: 'ot_hours', label: 'OT', band: 'Hours', num: true, total: 'sum', get: (r) => otNum(r.ot_hours) },
+    { key: 'ot2_hours', label: '2nd OT', band: 'Hours', num: true, total: 'sum', get: (r) => otNum(r.ot2_hours) },
     { key: 'start_stop', label: 'Start/Stop Times', title: NOT_RECORDED, get: () => '', show: () => <span className="muted" title={NOT_RECORDED} /> },
   ] : [
     { key: 'equipment_no', label: 'Code', band: 'Equipment' },
@@ -67,8 +78,13 @@ export function HoursDetail({ kind, f, who: whoMode = 'all', whoText = '', revie
   const emp = kind === 'employee';
   const inactive = useInactive(emp ? 'employee' : 'equipment', whoMode === 'active');
   const st = useRows(async () => {
-    const rows = await fetchAll(() => common(db.from('v_hours_detail').select('*').eq('row_type', kind), f, { codeCol: 'cost_code' })
+    let rows = await fetchAll(() => common(db.from('v_hours_detail').select('*').eq('row_type', kind), f, { codeCol: 'cost_code' })
       .order('work_date').order('job_number'));
+    // OT / 2nd OT live on card_hours (the view predates them); a refused read leaves them 0.
+    if (emp && rows.length) {
+      const split = await inBatches(rows.map((r) => r.id), (part) => db.from('card_hours').select('id,ot_hours,ot2_hours').in('id', part)).catch(() => []);
+      rows = withOvertime(rows, split);
+    }
     if (!reviewed) return rows;
     // G2: Reviewed lives on the card (accounting_reviewed_at).
     const cards = await inBatches(rows.map((r) => r.card_id), (part) => db.from('time_card').select('id,accounting_reviewed_at').in('id', part));
@@ -89,7 +105,7 @@ export function HoursDetail({ kind, f, who: whoMode = 'all', whoText = '', revie
     <div className="stack">
       <Loading st={st}>
         <ResultTable rows={rows} columns={hoursDetailColumns(kind, f)} initialSort={sort} name={`${kind}_detail_${f.from}_${f.to}`} title={emp ? 'Employee Detail' : 'Equipment Detail'} />
-        <p className="small muted hj-report-foot">{emp ? 'TACCon records one hours figure per entry, shown as Regular; overtime and start/stop times are not recorded.' : 'TACCon records one hours figure per entry, shown as Total (Rate 1); ownership and operating rates are not split.'}</p>
+        <p className="small muted hj-report-foot">{emp ? 'Regular is the entry\'s hours less OT and 2nd OT; start/stop times are not recorded.' : 'TACCon records one hours figure per entry, shown as Total (Rate 1); ownership and operating rates are not split.'}</p>
       </Loading>
     </div>
   );
@@ -397,10 +413,9 @@ export function MaterialsSubs({ f, mats = 'all', matText = '', subs = 'all', sub
 
 // ---------------------------------------------------------------------------
 // Costs By Tag (C7, office) / Quantities By Tag (C8): every card × cost code row, with the tags
-// it carries. Setup Tags = the cost code's tags and the job's tags. Transaction tags are not
-// stored yet (FB-C), so that column is blank. ?tag= starts the Setup Tags column filter.
+// it carries. Setup Tags = the cost code's tags and the job's tags. Transaction Tags = the tags
+// put on that card's cost code line (card_cost_code_tag). ?tag= starts the Setup Tags column filter.
 // ---------------------------------------------------------------------------
-export const TXN_TAG_NOTE = 'Transaction tags are not stored yet';
 export function ByTag({ f, mode = 'qty', tagParam = '' }) {
   const { isOffice } = useSession();
   const costs$ = mode === 'cost' && isOffice;
@@ -409,16 +424,17 @@ export function ByTag({ f, mode = 'qty', tagParam = '' }) {
       fetchAll(() => common(db.from('v_production').select('*'), f, { codeCol: 'code' }).order('work_date')),
       costs$ ? fetchAll(() => common(costLines(db.from('v_cost_detail')), f, { codeCol: 'cost_code' }).neq('line_type', 'quantity')) : [],
     ]);
-    const [tags, foremen] = await Promise.all([
+    const [tags, foremen, txn] = await Promise.all([
       loadSetupTags(prod.map((r) => r.cost_code_id), prod.map((r) => r.job_number)),
       loadForemanCodes(prod.map((r) => r.card_id)).catch(() => new Map()),
+      loadTxnTags(prod.map((r) => r.id)),
     ]);
     const cost = costByCode(rangeCost, (r) => r.card_cost_code_id);
     const rows = prod.map((r) => {
       const c = cost.get(r.id) || {};
       const setup = [...new Set([...(tags.byCode.get(r.cost_code_id) || []), ...(tags.byJob.get(r.job_number) || [])])].sort();
       return {
-        ...r, foreman_code: foremen.get(r.card_id) || '', setup_tags: setup.join(', '), txn_tags: '',
+        ...r, foreman_code: foremen.get(r.card_id) || '', setup_tags: setup.join(', '), txn_tags: (txn.get(r.id) || []).join(', '),
         labor_cost: c.labor || 0, equipment_cost: c.equipment || 0, all_cost: c.total || 0,
       };
     });
@@ -432,7 +448,7 @@ export function ByTag({ f, mode = 'qty', tagParam = '' }) {
   const date = { key: 'work_date', label: 'Date', show: (r) => cardLink(r), csv: (r) => r.work_date };
   const tagCols = [
     { key: 'setup_tags', label: 'Setup Tags' },
-    { key: 'txn_tags', label: 'Transaction Tags', title: TXN_TAG_NOTE, show: () => <span className="muted" title={TXN_TAG_NOTE} /> },
+    { key: 'txn_tags', label: 'Transaction Tags' },
     { key: 'internal_note', label: 'Internal Notes', band: 'Notes', cls: 'small' },
     { key: 'inspector_note', label: 'Public Notes', band: 'Notes', cls: 'small' },
   ];

@@ -6,11 +6,14 @@ import { useSession } from '../../lib/session.jsx';
 import { hrs } from '../../lib/csv.js';
 import { Modal, ErrorNote } from '../../components/ui.jsx';
 import Icon from '../../components/hj/Icon.jsx';
-import { interleaveRows, columnBadges, quantityLabel, gridStep, weeklyRow } from '../../lib/timecards.js';
+import { interleaveRows, columnBadges, quantityLabel, gridStep, weeklyRow, otSplit, checkOtSplit, clampOt, otTotals, CARD_SHIFTS } from '../../lib/timecards.js';
+import { mustChange } from '../../lib/payrollLock.js';
 import { reportPath } from '../../lib/reportList.js';
 import WeeklyHoursModal from './WeeklyHoursModal.jsx';
+import TxnTags from './TxnTags.jsx';
 import DateBadge from '../../components/field/DateBadge.jsx';
 import { today as todayFn } from '../../lib/dates.js';
+import { isLocked, lockAwareError, PAYROLL_LOCK_KEY } from '../../lib/payrollLock.js';
 
 // Hours grid as HeavyJob draws it: foreman block, black job bar over the cost code
 // columns, employees with their equipment underneath, gray Start/End and Total
@@ -21,12 +24,16 @@ import { today as todayFn } from '../../lib/dates.js';
 export default function HoursTab({ full, refs, editable, reload, reloadHeader, setErr, variant, addRequest, onDateClick }) {
   const field = variant === 'field';
   const { card, cols, emps, eqs } = full;
-  const { weekStart } = useSession();
+  const { weekStart, settings } = useSession();
+  // Server payroll lock: an RLS refusal / 0-row save on a locked date reads as the lock message.
+  const locked = isLocked(settings?.[PAYROLL_LOCK_KEY], card.work_date);
+  const saveErr = (e) => lockAwareError(e, { locked, fallback: friendly });
   const [hm, setHm] = useState(() => hoursMap(full.hours));
   const [week, setWeek] = useState({});
   const [adding, setAdding] = useState(null);
   const [weeklyOpen, setWeeklyOpen] = useState(false);
   const [shiftOpen, setShiftOpen] = useState(false);
+  const [otOpen, setOtOpen] = useState(false);
 
   useEffect(() => setHm(hoursMap(full.hours)), [full.hours]);
   useEffect(() => { if (addRequest?.what && editable) setAdding(addRequest.what); }, [addRequest?.n]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -81,7 +88,8 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
         must(await db.from('card_hours').delete().eq('id', cur.id));
         setHm((m) => { const n = { ...m }; delete n[k]; return n; });
       } else if (cur) {
-        const row2 = must(await db.from('card_hours').update({ hours: v }).eq('id', cur.id).select().single());
+        // Lower hours trim the OT / 2nd OT split so ot_hours + ot2_hours <= hours stays true.
+        const row2 = must(await db.from('card_hours').update({ hours: v, ...(clampOt(cur, v) || {}) }).eq('id', cur.id).select().single());
         setHm((m) => ({ ...m, [k]: row2 }));
       } else {
         const ins = { card_id: card.id, card_cost_code_id: col.id, hours: v };
@@ -90,7 +98,7 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
         setHm((m) => ({ ...m, [k]: row2 }));
       }
       if (card.status === 'approved') reloadHeader();
-    } catch (e) { setErr(friendly(e)); }
+    } catch (e) { setErr(saveErr(e)); }
   }
 
   // Production quantity and unit live on the card's cost code column.
@@ -104,7 +112,7 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
       must(await db.from('card_cost_code').update({ [field]: v }).eq('id', c.id));
       c[field] = v;
       setErr('');
-    } catch (e) { setErr(friendly(e)); }
+    } catch (e) { setErr(saveErr(e)); }
   }
 
   // Enter / arrows move to the same column on the next or previous row; the
@@ -122,7 +130,7 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
   }
 
   async function run(p) {
-    try { must(await p); await reload(); } catch (e) { setErr(friendly(e)); }
+    try { must(await p); await reload(); } catch (e) { setErr(saveErr(e)); }
   }
 
   const cell = (col, kind, row) => {
@@ -152,13 +160,15 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
 
   // Bold day hours; for people, the pay-week hours in a white pill underneath (red over 40).
   // Equipment shows the day only.
-  const totalCell = (day, wk) => (
+  const totalCell = (day, wk, ot) => (
     <td className="tc-total-col">
       <div className={`tc-tot ${wk != null && wk > 40 ? 'over' : ''}`} title={wk == null ? 'Day total' : 'Day total, then pay week total'}>
         <b>{hrs(day) || '0'}</b>{wk != null && <span className="tc-wk-pill">{hrs(wk) || '0'}</span>}
+        {ot && (ot.ot > 0 || ot.ot2 > 0) && <span className="tc-ot-tag" title="Overtime in the day total">OT {hrs(ot.ot) || '0'}{ot.ot2 > 0 ? ` · 2nd ${hrs(ot.ot2)}` : ''}</span>}
       </div>
     </td>
   );
+  const empHours = (e) => Object.values(hm).filter((h) => h && h.card_employee_id === e.id);
   const startEnd = <td className="tc-se-col" />;
   const addCol = editable ? <td className="tc-addcol" aria-hidden="true" /> : null;
 
@@ -196,7 +206,7 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
         {cols.map((c) => cell(c, 'e', e))}
         {addCol}
         {startEnd}
-        {totalCell(day, wk)}
+        {totalCell(day, wk, otTotals(empHours(e)))}
       </tr>
     );
   };
@@ -292,6 +302,11 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
                   <button type="button" className="tc-weekly-btn" onClick={() => setWeeklyOpen(true)}>
                     <Icon name="search" size={12} />Weekly Hours
                   </button>
+                  {emps.length > 0 && (
+                    <button type="button" className="tc-weekly-btn" onClick={() => setOtOpen(true)}>
+                      <Icon name="timecard" size={12} />OT / 2nd OT
+                    </button>
+                  )}
                 </th>
               </tr>
               <tr className="tc-code-row">
@@ -308,6 +323,7 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
                             {badges.map((b) => <span key={b} className={`tc-badge b-${b}`} title={b === 'N' ? 'Has notes' : 'Has materials or subs'}>{b}</span>)}
                           </div>
                         )}
+                        {!c.hour_code_id && <TxnTags lineId={c.id} code={c.code} editable={editable} />}
                         {editable && <button className="x" title="Remove column" onClick={() => confirm(`Remove ${c.code} and its hours from this card?`) && run(db.from('card_cost_code').delete().eq('id', c.id))}>×</button>}
                       </div>
                       {!editable && <div className="tc-col-qtybar">{(!c.hour_code_id && quantityLabel(c)) || ' '}</div>}
@@ -371,6 +387,14 @@ export default function HoursTab({ full, refs, editable, reload, reloadHeader, s
       {adding === 'col' && <AddColumn full={full} refs={refs} onClose={() => setAdding(null)} onAdded={reload} />}
       {adding === 'emp' && <AddEmployee full={full} refs={refs} onClose={() => setAdding(null)} onAdded={reload} />}
       {adding === 'eq' && <AddEquipment full={full} refs={refs} onClose={() => setAdding(null)} onAdded={reload} />}
+      {otOpen && (
+        <OvertimeModal
+          entries={emps.flatMap((e) => cols.map((c) => ({ e, c, h: hm[hourKey(c.id, 'e', e.id)] })).filter((x) => x.h && Number(x.h.hours) > 0))}
+          editable={editable} saveErr={saveErr}
+          onSaved={(row) => setHm((m) => { const k = Object.keys(m).find((x) => m[x]?.id === row.id); return k ? { ...m, [k]: { ...m[k], ...row } } : m; })}
+          onClose={() => setOtOpen(false)}
+        />
+      )}
       {shiftOpen && <ShiftDialog card={card} onClose={() => setShiftOpen(false)} onSaved={async () => { setShiftOpen(false); await reload(); }} />}
     </div>
   );
@@ -382,17 +406,79 @@ export function ShiftDialog({ card, onClose, onSaved }) {
   async function save() {
     if (Number(shift) === card.shift) { onClose(); return; }
     const { error } = await db.from('time_card').update({ shift: Number(shift) }).eq('id', card.id);
-    if (error) setErr(friendly(error)); else onSaved();
+    if (error) setErr(lockAwareError(error, { fallback: friendly })); else onSaved();
   }
   return (
     <Modal title="Change shift" onClose={onClose}>
       <label>Shift
         <select value={shift} onChange={(e) => setShift(e.target.value)}>
-          <option value={1}>Shift 1</option><option value={2}>Shift 2</option><option value={3}>Shift 3</option>
+          {CARD_SHIFTS.map((n) => <option key={n} value={n}>Shift {n}</option>)}
         </select>
       </label>
       <ErrorNote error={err} />
       <div className="actions"><button className="btn primary" onClick={save}>Save</button><button className="btn" onClick={onClose}>Cancel</button></div>
+    </Modal>
+  );
+}
+
+/*
+ * OT / 2nd OT for each employee entry on the card (card_hours.ot_hours / ot2_hours). Hours stays
+ * the entry's total; Regular is what is left. Saves only the rows that changed.
+ */
+export function OvertimeModal({ entries, editable, saveErr, onSaved, onClose }) {
+  const [vals, setVals] = useState(() => Object.fromEntries(entries.map(({ h }) => [h.id, { ot: hrs(h.ot_hours) || '', ot2: hrs(h.ot2_hours) || '' }])));
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    setErr('');
+    const changed = entries.filter(({ h }) => {
+      const v = vals[h.id];
+      return Number(v.ot || 0) !== Number(h.ot_hours || 0) || Number(v.ot2 || 0) !== Number(h.ot2_hours || 0);
+    });
+    for (const { h, e, c } of changed) {
+      const problem = checkOtSplit(h.hours, vals[h.id].ot, vals[h.id].ot2);
+      if (problem) { setErr(`${empName(e.employee)} · ${c.code}: ${problem}`); return; }
+    }
+    setBusy(true);
+    try {
+      for (const { h } of changed) {
+        const patch = { ot_hours: Number(vals[h.id].ot || 0), ot2_hours: Number(vals[h.id].ot2 || 0) };
+        const rows = mustChange(await db.from('card_hours').update(patch).eq('id', h.id).select(), { fallback: saveErr });
+        onSaved({ ...patch, ...(Array.isArray(rows) ? rows[0] : rows), id: h.id });
+      }
+      onClose();
+    } catch (e) { setErr(saveErr ? saveErr(e) : friendly(e)); }
+    setBusy(false);
+  }
+  const set = (id, k, v) => setVals((x) => ({ ...x, [id]: { ...x[id], [k]: v } }));
+  return (
+    <Modal title="OT / 2nd OT" onClose={onClose}>
+      {entries.length === 0 ? <p className="muted">No employee hours on this card yet.</p> : (
+        <table className="data tc-ot-table" aria-label="Overtime split">
+          <thead><tr><th>Employee</th><th>Cost code</th><th className="num">Hours</th><th className="num">Regular</th><th className="num">OT</th><th className="num">2nd OT</th></tr></thead>
+          <tbody>
+            {entries.map(({ e, c, h }) => {
+              const v = vals[h.id];
+              const s = otSplit({ hours: h.hours, ot_hours: v.ot, ot2_hours: v.ot2 });
+              const who = `${empName(e.employee)} ${c.code}`;
+              return (
+                <tr key={h.id}>
+                  <td>{empName(e.employee)}</td><td>{c.code}</td>
+                  <td className="num">{hrs(s.hours)}</td>
+                  <td className="num">{Number.isNaN(s.reg) ? '' : hrs(s.reg) || '0'}</td>
+                  <td className="num">{editable ? <input className="hours-in" inputMode="decimal" aria-label={`OT for ${who}`} value={v.ot} onChange={(ev) => set(h.id, 'ot', ev.target.value)} /> : hrs(s.ot) || '0'}</td>
+                  <td className="num">{editable ? <input className="hours-in" inputMode="decimal" aria-label={`2nd OT for ${who}`} value={v.ot2} onChange={(ev) => set(h.id, 'ot2', ev.target.value)} /> : hrs(s.ot2) || '0'}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      <ErrorNote error={err} />
+      <div className="actions">
+        {editable && <button className="btn primary" disabled={busy} onClick={save}>Save</button>}
+        <button className="btn" onClick={onClose}>{editable ? 'Cancel' : 'Close'}</button>
+      </div>
     </Modal>
   );
 }

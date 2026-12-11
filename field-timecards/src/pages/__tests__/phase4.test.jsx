@@ -772,7 +772,7 @@ describe('Export to Accounting mapping (I17)', () => {
     show('/setup/export', <ExportAccounting />);
     fireEvent.click(await screen.findByRole('button', { name: 'Remove Class' }));
     fireEvent.click(screen.getByRole('button', { name: /Select Fields/ }));
-    fireEvent.click(screen.getByRole('checkbox', { name: /Earn Code/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Hour Code/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(fake.db.calls.some((c) => c.table === 'setting' && c.ops.some((o) => o[0] === 'upsert'))).toBe(true));
@@ -782,7 +782,7 @@ describe('Export to Accounting mapping (I17)', () => {
       delimiter: ',', header: true, date_format: 'MM/DD/YYYY', extension: '.csv',
       columns: [
         { header: 'Employee', field: 'employee_no' }, { header: 'GL', field: 'accounting_code' },
-        { header: 'Company', value: '1' }, { header: 'Hours', field: 'hours' }, { header: 'Earn Code', field: 'hour_code' },
+        { header: 'Company', value: '1' }, { header: 'Hours', field: 'hours' }, { header: 'Hour Code', field: 'hour_code' },
       ],
     });
   });

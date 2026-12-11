@@ -19,10 +19,11 @@ import { PAYROLL_LOCK_KEY, normalizeLock } from '../lib/payrollLock.js';
  * Every other field stays available under Choose Columns.
  */
 /*
- * extra: HeavyJob fields TACCon has no column for (§4 zero-migration fallbacks). They live in
- *   one setting row, keyed by the row's natural key: { key, id, fields: [{ k, label }], single }.
- *   single: the setting maps id → one value (pay_class_union); otherwise id → { field: value }.
- *   The edit modal shows them after the table's own fields; grid get(row, refs) reads refs.$s.
+ * legacy: HeavyJob fields that were kept in one setting row before they became real columns
+ *   (pay_class.union_code, vendor.description / address / phone, cost_adjustment.description /
+ *   cost_code). { key, id, fields: [{ k }], single }: the setting is keyed by the row's natural
+ *   key; single maps id → one value (pay_class_union), otherwise id → { field: value }.
+ *   It is only read, as a fallback when the column is empty; saves write the column.
  */
 // Full Name as HeavyJob shows it: "Conner, Daniel".
 export const employeeFullName = (r) => [r?.last_name, r?.first_name].map((x) => String(x ?? '').trim()).filter(Boolean).join(', ');
@@ -33,8 +34,12 @@ const extraOf = (refs, key, id, field) => {
   if (field == null) return v == null || typeof v === 'object' ? '' : String(v);
   return v && typeof v === 'object' && v[field] != null ? String(v[field]) : '';
 };
+// The column's value; the old setting's value only when the column is empty or not there.
+const colOr = (r, col, legacy) => (r?.[col] != null && r[col] !== '' ? String(r[col]) : legacy);
+// Old setting equipment_rental = [equipment_no], read only for units whose is_rental is unknown.
 export const RENTAL_KEY = 'equipment_rental';
 const rentalList = (refs) => (Array.isArray(refs?.$s?.[RENTAL_KEY]) ? refs.$s[RENTAL_KEY] : []);
+export const isRental = (r, refs) => (typeof r?.is_rental === 'boolean' ? r.is_rental : rentalList(refs).includes(r?.equipment_no));
 export const TABLES = {
   employee: {
     label: 'Employees', key: 'employee_no', order: 'last_name',
@@ -64,14 +69,15 @@ export const TABLES = {
       { k: 'code', label: 'Code', keyCol: true },
       { k: 'description', label: 'Description' },
       { k: 'accounting_code', label: 'Accounting Code', band: 'Accounting' },
-      { k: 'union_code', label: 'Union Code', band: 'Accounting', get: (r, refs) => extraOf(refs, 'pay_class_union', r.code) },
+      { k: 'union_code', label: 'Union Code', band: 'Accounting', get: (r, refs) => colOr(r, 'union_code', extraOf(refs, 'pay_class_union', r.code)) },
     ],
-    // FB-UNION [DB-DEFERRED]: union codes in setting pay_class_union { [code]: 'L-181' }.
-    extra: { key: 'pay_class_union', id: 'code', single: true, fields: [{ k: 'union_code', label: 'Union code' }] },
+    // pay_class.union_code; the old setting pay_class_union { [code]: 'L-181' } is read as a fallback.
+    legacy: { key: 'pay_class_union', id: 'code', single: true, fields: [{ k: 'union_code' }] },
     fields: [
       { k: 'code', label: 'Code', req: true },
       { k: 'description', label: 'Description', req: true },
       { k: 'accounting_code', label: 'Accounting code' },
+      { k: 'union_code', label: 'Union code' },
       { k: 'workers_comp_id', label: 'Workers comp class', type: 'ref', ref: 'workers_comp', refKey: 'code', csv: 'workers_comp' },
       { k: 'active', label: 'Active', type: 'bool' },
     ],
@@ -90,14 +96,15 @@ export const TABLES = {
       { k: 'equipment_no', label: 'Code', keyCol: true },
       { k: 'description', label: 'Description', keyCol: true },
       { k: 'category', label: 'Equipment Type', inline: 'choice' },
-      // FB-RENTAL [DB-DEFERRED]: setting equipment_rental = [equipment_no]; the box saves at once.
-      { k: 'rental', label: 'Rental', get: (r, refs) => (rentalList(refs).includes(r.equipment_no) ? 'Yes' : ''), inline: 'rental' },
+      // equipment.is_rental; the box saves at once.
+      { k: 'rental', label: 'Rental', get: (r, refs) => (isRental(r, refs) ? 'Yes' : ''), inline: 'rental' },
       { k: 'accounting_code', label: 'Accounting Code', get: (r) => r.external_id || '' },
     ],
     fields: [
       { k: 'equipment_no', label: 'Equipment #', req: true },
       { k: 'description', label: 'Description', req: true },
       { k: 'category', label: 'Equipment type' },
+      { k: 'is_rental', label: 'Rental', type: 'bool' },
       { k: 'default_operator_id', label: 'Default operator', type: 'ref', ref: 'employee', refKey: 'employee_no', csv: 'default_operator' },
       { k: 'active', label: 'Active', type: 'bool' },
     ],
@@ -108,15 +115,18 @@ export const TABLES = {
     searchInactive: true,
     grid: [
       { k: 'name', label: 'Name' },
-      { k: 'description', label: 'Description', get: (r, refs) => extraOf(refs, 'vendor_extras', r.vendor_no, 'description') },
-      { k: 'address', label: 'Address', get: (r, refs) => extraOf(refs, 'vendor_extras', r.vendor_no, 'address') },
-      { k: 'phone', label: 'Phone', get: (r, refs) => extraOf(refs, 'vendor_extras', r.vendor_no, 'phone') },
+      { k: 'description', label: 'Description', get: (r, refs) => colOr(r, 'description', extraOf(refs, 'vendor_extras', r.vendor_no, 'description')) },
+      { k: 'address', label: 'Address', get: (r, refs) => colOr(r, 'address', extraOf(refs, 'vendor_extras', r.vendor_no, 'address')) },
+      { k: 'phone', label: 'Phone', get: (r, refs) => colOr(r, 'phone', extraOf(refs, 'vendor_extras', r.vendor_no, 'phone')) },
     ],
-    // FB-VENDOR [DB-DEFERRED]: setting vendor_extras { [vendor_no]: { description, address, phone } }.
-    extra: { key: 'vendor_extras', id: 'vendor_no', fields: [{ k: 'description', label: 'Description' }, { k: 'address', label: 'Address' }, { k: 'phone', label: 'Phone' }] },
+    // vendor.description / address / phone; the old setting vendor_extras is read as a fallback.
+    legacy: { key: 'vendor_extras', id: 'vendor_no', fields: [{ k: 'description' }, { k: 'address' }, { k: 'phone' }] },
     fields: [
       { k: 'vendor_no', label: 'Vendor #', req: true },
       { k: 'name', label: 'Name', req: true },
+      { k: 'description', label: 'Description' },
+      { k: 'address', label: 'Address' },
+      { k: 'phone', label: 'Phone' },
       { k: 'active', label: 'Active', type: 'bool' },
     ],
   },
@@ -209,12 +219,12 @@ export const RATE_TABLES = {
     label: 'Cost adjustments', key: 'name', order: 'sort',
     grid: [
       { k: 'name', label: 'Code' },
-      { k: 'description', label: 'Description', get: (r, refs) => extraOf(refs, 'cost_adjustment_meta', r.name, 'description') || costAdjustmentSentence(r) },
+      { k: 'description', label: 'Description', get: (r, refs) => colOr(r, 'description', extraOf(refs, 'cost_adjustment_meta', r.name, 'description')) || costAdjustmentSentence(r) },
       { k: 'type', label: 'Type', get: (r) => (r.method === 'percent' ? 'Percent' : 'Dollar') },
-      { k: 'assigned_cost_code', label: 'Assigned Cost Code', get: (r, refs) => extraOf(refs, 'cost_adjustment_meta', r.name, 'cost_code') },
+      { k: 'assigned_cost_code', label: 'Assigned Cost Code', get: (r, refs) => colOr(r, 'cost_code', extraOf(refs, 'cost_adjustment_meta', r.name, 'cost_code')) },
     ],
-    // FB-CADJ [DB-DEFERRED]: setting cost_adjustment_meta { [name]: { description, cost_code } }.
-    extra: { key: 'cost_adjustment_meta', id: 'name', fields: [{ k: 'description', label: 'Description' }, { k: 'cost_code', label: 'Assigned cost code' }] },
+    // cost_adjustment.description / cost_code; the old setting cost_adjustment_meta is read as a fallback.
+    legacy: { key: 'cost_adjustment_meta', id: 'name', fields: [{ k: 'description' }, { k: 'cost_code' }] },
     help: 'Added on top of wages or equipment cost: a percent (payroll taxes, insurance) or an amount per hour (small tools, fuel).',
     fields: [
       { k: 'name', label: 'Name', req: true },
@@ -222,6 +232,8 @@ export const RATE_TABLES = {
       { k: 'method', label: 'How', type: 'choice', options: [['percent', 'Percent of cost'], ['per_hour', 'Dollars per hour']], req: true },
       { k: 'amount', label: 'Amount', type: 'num', req: true },
       { k: 'sort', label: 'Sort', type: 'num' },
+      { k: 'description', label: 'Description' },
+      { k: 'cost_code', label: 'Assigned cost code' },
       { k: 'active', label: 'Active', type: 'bool' },
     ],
   },
@@ -396,23 +408,23 @@ function InlineSelect({ name, field, label, row, options, onSaved }) {
   );
 }
 
-// Setting keys a table reads for its fallback columns (extra fields, Rental).
-const settingKeys = (cfg) => [cfg.extra?.key, cfg.grid?.some((g) => g.inline === 'rental') ? RENTAL_KEY : null].filter(Boolean);
+// Old setting keys a table reads as fallbacks for its columns (legacy fields, Rental).
+const settingKeys = (cfg) => [cfg.legacy?.key, cfg.grid?.some((g) => g.inline === 'rental') ? RENTAL_KEY : null].filter(Boolean);
 
-// Rental checkbox (E1): toggles the unit in setting equipment_rental (FB-RENTAL).
-function RentalBox({ row, list, putMany, onLocal }) {
-  const on = list.includes(row.equipment_no);
+// Rental checkbox (E1): saves equipment.is_rental at once.
+export function RentalBox({ row, on, onSaved }) {
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
   async function flip() {
-    setBusy(true);
-    const next = on ? list.filter((x) => x !== row.equipment_no) : [...list, row.equipment_no];
-    const res = await putSetupValue(putMany, RENTAL_KEY, next);
+    setBusy(true); setErr('');
+    const { error } = await db.from('equipment').update({ is_rental: !on }).eq('id', row.id);
     setBusy(false);
-    if (res.local) onLocal?.();
+    if (error) setErr(friendly(error)); else onSaved?.(!on);
   }
   return (
     <span className="hj-check-cell">
-      <input type="checkbox" aria-label={`Rental for ${row.equipment_no}`} checked={on} disabled={busy} onChange={flip} />
+      <input type="checkbox" aria-label={`Rental for ${row.equipment_no}`} checked={on} disabled={busy} onChange={flip} title={err || undefined} />
+      {err && <span className="small warn-text" role="alert">{err}</span>}
     </span>
   );
 }
@@ -446,7 +458,9 @@ export function TableAdmin({ name, cfg, readOnly = false, head, variant = 'class
     if (c.inline === 'rental') {
       return {
         ...c, sortable: true, filterable: false,
-        render: (r) => (readOnly ? (c.get(r) ? '✓' : '') : <RentalBox row={r} list={refs.$s?.[RENTAL_KEY] || []} putMany={st.putMany} onLocal={() => setLocalTick((t) => t + 1)} />),
+        render: (r) => (readOnly ? (c.get(r, refs) ? '✓' : '') : (
+          <RentalBox row={r} on={isRental(r, refs)} onSaved={(val) => setPatched((p) => ({ ...p, [r.id]: { ...(p[r.id] || {}), is_rental: val } }))} />
+        )),
       };
     }
     if (!c.inline || readOnly) return c;
@@ -504,7 +518,7 @@ export function TableAdmin({ name, cfg, readOnly = false, head, variant = 'class
         <EditRow
           name={name} cfg={cfg} row={edit} refs={refs}
           defaults={name === 'employee' && st.s?.default_pay_class_id ? { pay_class_id: st.s.default_pay_class_id } : undefined}
-          extra={cfg.extra && !readOnly ? { value: refs.$s?.[cfg.extra.key] || {}, putMany: st.putMany } : undefined}
+          legacy={cfg.legacy ? refs.$s?.[cfg.legacy.key] || {} : undefined}
           onClose={() => setEdit(null)} onSaved={() => { setEdit(null); setLocalTick((t) => t + 1); data.reload(); }}
         />
       )}
@@ -514,8 +528,8 @@ export function TableAdmin({ name, cfg, readOnly = false, head, variant = 'class
 }
 
 /*
- * extra: { value, putMany } for cfg.extra (fields kept in a setting row, §4). They are shown
- * after the table's fields and saved with putSetupValue once the row itself is saved.
+ * cfg.legacy helpers: the old setting's values for a row (extraInitial) and the setting with a
+ * row's values changed (extraNext). The edit modal uses extraInitial to fill empty columns.
  */
 export function extraInitial(ex, value, id) {
   const cur = value?.[id];
@@ -535,15 +549,19 @@ export function extraNext(ex, value, oldId, id, xv) {
 }
 
 // defaults: values for a new row (Setup Defaults, I7: an employee's pay class).
-export function EditRow({ name, cfg, row, refs, onClose, onSaved, extra, defaults }) {
+// legacy: the old setting value for cfg.legacy; it fills a column that is still empty on this row.
+export function EditRow({ name, cfg, row, refs, onClose, onSaved, legacy, defaults }) {
   const isNew = !row.id;
-  const ex = extra && cfg.extra;
   const [v, setV] = useState(() => {
     const o = {};
-    for (const f of cfg.fields) o[f.k] = row[f.k] ?? (isNew ? defaults?.[f.k] : undefined) ?? (f.type === 'bool' ? (f.k === 'active' ? true : false) : '');
+    const old = !isNew && cfg.legacy && legacy ? extraInitial(cfg.legacy, legacy, row[cfg.legacy.id]) : {};
+    for (const f of cfg.fields) {
+      const cur = row[f.k] === '' ? null : row[f.k];
+      o[f.k] = cur ?? (old[f.k] || undefined) ?? (isNew ? defaults?.[f.k] : undefined) ?? (f.type === 'bool' ? (f.k === 'active' ? true : false) : '');
+    }
+    if (name === 'equipment' && typeof row.is_rental !== 'boolean' && !isNew) o.is_rental = isRental(row, refs);
     return o;
   });
-  const [xv, setXv] = useState(() => (ex ? extraInitial(ex, extra.value, row[ex.id]) : {}));
   const [err, setErr] = useState('');
 
   async function save() {
@@ -560,12 +578,6 @@ export function EditRow({ name, cfg, row, refs, onClose, onSaved, extra, default
     }
     const res = isNew ? await db.from(name).insert({ ...out, source: 'manual' }) : await db.from(name).update(out).eq('id', row.id);
     if (res.error) { setErr(friendly(res.error)); return; }
-    if (ex) {
-      const before = extraInitial(ex, extra.value, row[ex.id]);
-      const id = out[ex.id] ?? row[ex.id];
-      const changed = id !== row[ex.id] || ex.fields.some((f) => String(xv[f.k] ?? '').trim() !== before[f.k]);
-      if (id != null && changed) await putSetupValue(extra.putMany, ex.key, extraNext(ex, extra.value, row[ex.id], id, xv));
-    }
     onSaved();
   }
 
@@ -604,11 +616,6 @@ export function EditRow({ name, cfg, row, refs, onClose, onSaved, extra, default
               <input value={v[f.k] ?? ''} inputMode={f.type === 'num' ? 'decimal' : undefined} onChange={(e) => setV({ ...v, [f.k]: e.target.value })} />
             </label>
           )
-        ))}
-        {ex && ex.fields.map((f) => (
-          <label key={`x-${f.k}`}>{f.label}
-            <input aria-label={f.label} value={xv[f.k] ?? ''} onChange={(e) => setXv({ ...xv, [f.k]: e.target.value })} />
-          </label>
         ))}
         {!isNew && <p className="muted small">Source: {row.source}{row.external_id ? ` · external id ${row.external_id}` : ''}{row.synced_at ? ` · last synced ${new Date(row.synced_at).toLocaleString()}` : ''}</p>}
         {row.source === 'viewpoint' && <p className="small warn-text">This row comes from Viewpoint. Changes to fields Viewpoint owns are replaced at the next sync; change them in Viewpoint instead.</p>}

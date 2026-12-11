@@ -470,3 +470,8 @@ a.tc-wk-link:hover { text-decoration: underline; }
 }
 .tc-list-title, .tc-list-toolbar, .tc-list-links, .tc-list-foot { flex: none; }
 .tc-list-links { position: relative; z-index: 1; align-items: center; min-height: 30px; }
+
+/* Database Pass: OT / 2nd OT tag under an employee's day total, and the admin lock override note. */
+.tc-ot-tag { display: block; margin-top: 2px; font-size: 11px; font-weight: 600; color: var(--primary-dark); background: var(--primary-tint); border-radius: 8px; padding: 0 6px; white-space: nowrap; }
+.tc-ot-table input.hours-in { width: 64px; text-align: right; }
+.tc-lock-override { font-weight: 600; color: var(--primary-dark); }

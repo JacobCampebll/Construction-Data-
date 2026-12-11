@@ -1,4 +1,5 @@
 import { addDays, dow } from './dates.js';
+import { pushPref, pullPrefs } from './userPrefs.js';
 
 // Every day from..to inclusive (YYYY-MM-DD).
 export function dayRange(from, to, max = 400) {
@@ -296,14 +297,17 @@ export function groupPhases(rows = [], mode = 'none', { prefixLen = 1, tagsByCod
   }).sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
 }
 
-// The last job the user opened (a card or Quantities), so Quantities can start on it.
+// The last job the user opened (a card or Quantities), so Quantities can start on it. Kept in
+// this browser and in user_pref, so it follows the user to another device (lib/userPrefs.js).
 const LAST_JOB_KEY = 'hj:last-job';
 const local = () => (typeof localStorage === 'undefined' ? null : localStorage);
 export function rememberJob(jobNumber, storage = local()) {
   if (!jobNumber || !storage) return;
   try { storage.setItem(LAST_JOB_KEY, String(jobNumber)); } catch { /* private mode */ }
+  if (storage === local()) pushPref(LAST_JOB_KEY, String(jobNumber));
 }
 export function lastJob(storage = local()) {
   if (!storage) return '';
+  if (storage === local()) pullPrefs();
   try { return storage.getItem(LAST_JOB_KEY) || ''; } catch { return ''; }
 }
