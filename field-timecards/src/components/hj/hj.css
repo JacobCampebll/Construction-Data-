@@ -601,3 +601,48 @@ li.has-active > button.hj-nav-item .hj-nav-mark { color: var(--primary); }
 /* Setup index: Allen Admin last, quieter (A14). */
 .hj-index-group.allen h2 { color: var(--muted); }
 .hj-index-sub { margin: -.3rem 0 .3rem; }
+
+/* ---------------------------------------------------------------------------
+ * Setup Pass B (D, E, F): rate set pages, Workers' Comp, Equipment Rental,
+ * Library Materials. Allen palette only (tokens.css variables).
+ * ------------------------------------------------------------------------- */
+.hj-rate-set-detail { display: flex; flex-direction: column; gap: .6rem; }
+.hj-rs-tabhead { display: flex; align-items: center; gap: .5rem; margin-bottom: .6rem; }
+.hj-rs-tabhead .grow { flex: 1; }
+.hj-rate-input {
+  width: 6.5rem; text-align: right; padding: .15rem .35rem; font-size: var(--fs-grid);
+  border: 1px solid var(--line); border-radius: 3px; background: var(--card, #fff);
+}
+.hj-rate-input:focus { outline: 2px solid var(--primary-tint); border-color: var(--primary); }
+.hj-rate-grid td.num, .hj-rate-grid th.num { text-align: right; }
+.hj-pct-input { display: inline-flex; align-items: center; gap: .25rem; }
+.hj-shift-note { margin: .35rem .6rem; }
+.hj-shift-add { margin: .35rem 0 .8rem; }
+.hj-shift-add button:disabled { color: var(--muted); cursor: not-allowed; opacity: .6; }
+.hj-below-base { color: var(--bad); font-weight: 600; }
+.hj-below-mark { font-size: .78em; }
+.hj-check-cell { display: flex; justify-content: center; }
+.hj-check-cell input { accent-color: var(--primary); }
+.hj-use-filter { margin-left: auto; }
+.hj-use-filter[aria-pressed="true"] { background: var(--primary-tint); }
+.hj-job-assign-list { list-style: none; margin: 0; padding: 0; max-height: 14rem; overflow: auto; }
+.hj-job-assign-list li { display: flex; align-items: center; gap: .4rem; padding: .25rem 0; border-bottom: 1px dashed var(--line); }
+.hj-job-assign-list li .hj-link-btn { margin-left: auto; }
+.hj-chip-row { display: flex; flex-wrap: wrap; gap: .3rem; }
+.hj-markups { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: .6rem 1rem; align-items: end; }
+.hj-inline-add { display: inline-flex; align-items: center; gap: .4rem; }
+.hj-note-bar { background: var(--primary-tint); border-left: 3px solid var(--primary); padding: .35rem .6rem; }
+.hj-setup-datatables tr.editing td { background: var(--primary-tint); }
+/* Library Materials (F2): text export button, ⋯ menu, search with a magnifier, filter popover. */
+.hj-text-btn {
+  display: inline-flex; align-items: center; gap: .3rem; background: none; border: 0; padding: .35rem .5rem;
+  color: var(--primary); font-weight: 700; letter-spacing: .03em; cursor: pointer;
+}
+.hj-text-btn:hover { background: var(--primary-tint); border-radius: 3px; }
+.hj-library .hj-setup-head { display: flex; align-items: center; }
+.hj-overflow-menu { margin-left: auto; }
+.hj-strip-search { display: inline-flex; align-items: center; gap: .3rem; width: 100%; }
+.hj-strip-search .hj-strip-input { flex: 1; min-width: 0; }
+.hj-material-filters { min-width: 14rem; padding: .4rem; }
+.hj-material-filters fieldset { border: 0; padding: 0; margin: 0; }
+.hj-material-filters legend { font-weight: 600; margin-bottom: .2rem; }

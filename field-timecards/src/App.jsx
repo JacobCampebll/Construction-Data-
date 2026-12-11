@@ -103,6 +103,7 @@ function Shell() {
         <Route path="/setup" element={isAdmin ? <Setup /> : <Navigate to="/" />} />
         <Route path="/setup/:slug" element={isAdmin ? <Setup /> : <Navigate to="/" />} />
         <Route path="/setup/jobs/:job" element={isAdmin ? <Setup /> : <Navigate to="/" />} />
+        <Route path="/setup/:slug/set/:code" element={isAdmin ? <Setup /> : <Navigate to="/" />} />
         <Route path="/admin/*" element={isAdmin ? <Admin /> : <Navigate to="/" />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
