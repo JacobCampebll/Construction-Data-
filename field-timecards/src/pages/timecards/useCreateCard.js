@@ -50,20 +50,7 @@ export function useCreateCard(params) {
   }
 
   // Start from Scratch: a draft for the job and date, owned by the chosen foreman.
-  const create = ({ job, date }) => run(async () => {
-    if (!job) throw new Error('Pick a job.');
-    if (isLocked(lock, date)) throw new Error(LOCK_MESSAGE);
-    const card = must(await db.from('time_card').insert({
-      job_number: job.job_number, job_name: job.job_name, work_date: date, shift: 1,
-      foreman_email: owner.email, foreman_name: owner.name,
-    }).select('id').single());
-    // Put the foreman on their own crew when they are linked to an employee.
-    if (!picked && profile.employee_id) {
-      const { data: emp } = await db.from('employee').select('id,pay_class_id').eq('id', profile.employee_id).maybeSingle();
-      if (emp) await db.from('card_employee').insert({ card_id: card.id, employee_id: emp.id, pay_class_id: emp.pay_class_id });
-    }
-    return card.id;
-  });
+  const create = ({ job, date }) => run(() => createCardRow({ job, date, owner, linkSelf: !picked, profile, lock }));
 
   // Copy Previous: always to today, as the card's title says.
   const copy = ({ source, withHours }) => run(async () => {
@@ -73,6 +60,25 @@ export function useCreateCard(params) {
   });
 
   return { profile, isOffice, foreman, setForeman, foremen, picked, owner, meLabel, schedKey, busy, err, create, copy };
+}
+
+/*
+ * Start from Scratch's insert, shared with the Field App: a shift 1 draft for the job and date,
+ * owned by owner ({ email, name }); with linkSelf the foreman goes on their own crew when
+ * their login is linked to an employee. Returns the new card id.
+ */
+export async function createCardRow({ job, date, owner, linkSelf = true, profile, lock, shift = 1 }) {
+  if (!job) throw new Error('Pick a job.');
+  if (isLocked(lock, date)) throw new Error(LOCK_MESSAGE);
+  const card = must(await db.from('time_card').insert({
+    job_number: job.job_number, job_name: job.job_name, work_date: date, shift,
+    foreman_email: owner.email, foreman_name: owner.name,
+  }).select('id').single());
+  if (linkSelf && profile?.employee_id) {
+    const { data: emp } = await db.from('employee').select('id,pay_class_id').eq('id', profile.employee_id).maybeSingle();
+    if (emp) await db.from('card_employee').insert({ card_id: card.id, employee_id: emp.id, pay_class_id: emp.pay_class_id });
+  }
+  return card.id;
 }
 
 // The chosen foreman's cards from the last 60 days, newest first, for Copy Previous.

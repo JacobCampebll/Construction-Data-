@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Route, Routes, Navigate, useNavigate } from 'react-router-dom';
 import { configured } from './lib/supabase.js';
 import { SessionProvider, useSession } from './lib/session.jsx';
@@ -30,12 +30,35 @@ import Alerts from './pages/Alerts.jsx';
 import { APP_NAME } from './lib/brand.js';
 import { useMyCapabilities } from './lib/capabilities.js';
 import { takeReturn } from './lib/returnTo.js';
+import FieldApp from './pages/field/FieldApp.jsx';
+import { readFieldMode, writeFieldMode, isTouchTablet, shouldOfferField } from './lib/fieldMode.js';
 
 // Back to the page the user was on before signing in (the QR code's observation form).
 function ReturnAfterSignIn() {
   const nav = useNavigate();
   useEffect(() => { const p = takeReturn(); if (p && `${window.location.pathname}${window.location.search}` !== p) nav(p, { replace: true }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
+}
+
+// A foreman's home. With Field App mode on this device it opens the Work Plan; on a touch
+// tablet that has not chosen yet, a one-time banner offers it. Office users never get here.
+export function ForemanHome({ role = 'foreman' }) {
+  const [mode, setMode] = useState(readFieldMode);
+  const offer = shouldOfferField({ role, mode, touch: isTouchTablet() });
+  if (offer === 'redirect') return <Navigate to="/field" replace />;
+  const choose = (m) => { writeFieldMode(m); setMode(m); };
+  return (
+    <>
+      {offer === 'banner' && (
+        <div className="banner fa-offer" role="region" aria-label="Field App">
+          <span>Use the Field App on this iPad?</span>
+          <button type="button" className="btn primary" onClick={() => choose('field')}>Open Field App</button>
+          <button type="button" className="btn" onClick={() => choose('desktop')}>Keep this view</button>
+        </div>
+      )}
+      <TimeCards scope="mine" />
+    </>
+  );
 }
 
 export default function App() {
@@ -75,7 +98,7 @@ function Shell() {
     <AppShell profile={profile} isOffice={isOffice} isAdmin={isAdmin} isSafety={caps.isSafety} onSignOut={signOut}>
       <ReturnAfterSignIn />
       <Routes>
-        <Route path="/" element={isOffice ? <Dashboard /> : <TimeCards scope="mine" />} />
+        <Route path="/" element={isOffice ? <Dashboard /> : <ForemanHome role={profile.role} />} />
         <Route path="/mine" element={<TimeCards scope="mine" />} />
         <Route path="/digest" element={isOffice ? <Digest /> : <Navigate to="/" />} />
         <Route path="/files" element={<Files />} />
@@ -105,6 +128,7 @@ function Shell() {
         <Route path="/setup/jobs/:job" element={isAdmin ? <Setup /> : <Navigate to="/" />} />
         <Route path="/setup/:slug/set/:code" element={isAdmin ? <Setup /> : <Navigate to="/" />} />
         <Route path="/admin/*" element={isAdmin ? <Admin /> : <Navigate to="/" />} />
+        <Route path="/field/*" element={<FieldApp />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Routes>
     </AppShell>

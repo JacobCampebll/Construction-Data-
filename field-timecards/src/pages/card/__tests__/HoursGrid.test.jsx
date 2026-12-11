@@ -214,3 +214,28 @@ describe('Hours & Production grid', () => {
     expect(screen.getByRole('dialog', { name: 'Add employees' })).toBeTruthy();
   });
 });
+
+describe('Field App variant (B2)', () => {
+  it('variant="field" puts the date badge in the corner and drops the add links', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <HoursTab full={makeFull()} refs={refs} editable reload={vi.fn()} reloadHeader={vi.fn()} setErr={vi.fn()} variant="field" />
+      </MemoryRouter>,
+    );
+    const corner = container.querySelector('.tc-foreman-cell');
+    expect(corner.querySelector('.fa-date-badge')).toBeTruthy();
+    expect(corner.querySelector('.tc-foreman-avatar')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Add Employee/ })).toBeNull();
+    expect(container.querySelector('.tc-sheet').classList.contains('fa-sheet')).toBe(true);
+  });
+
+  it('default render keeps the add links', () => {
+    render(
+      <MemoryRouter>
+        <HoursTab full={makeFull()} refs={refs} editable reload={vi.fn()} reloadHeader={vi.fn()} setErr={vi.fn()} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('button', { name: /Add Employee/ })).toBeTruthy();
+    expect(document.querySelector('.fa-date-badge')).toBeNull();
+  });
+});

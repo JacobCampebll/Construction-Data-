@@ -4,7 +4,7 @@ import { niceTime } from '../../lib/dates.js';
 
 // Photos go through a Netlify Function so the storage bucket stays private and
 // the app needs no policies on Supabase Storage.
-async function call(method, query, body) {
+export async function photoCall(method, query, body) {
   const { data } = await db.auth.getSession();
   const res = await fetch(`/.netlify/functions/photos${query || ''}`, {
     method,
@@ -17,7 +17,7 @@ async function call(method, query, body) {
 }
 
 // Shrink phone photos before upload: long side 1600 px, JPEG.
-async function shrink(file) {
+export async function shrinkImage(file) {
   const bmp = await createImageBitmap(file);
   const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas');
@@ -37,7 +37,7 @@ export default function DiaryTab({ full, editable, setErr }) {
   const [caption, setCaption] = useState('');
   const [photoErr, setPhotoErr] = useState('');
 
-  const load = () => call('GET', `?card_id=${card.id}`).then((r) => setPhotos(r.photos || []), (e) => { setPhotos([]); setPhotoErr(e.message); });
+  const load = () => photoCall('GET', `?card_id=${card.id}`).then((r) => setPhotos(r.photos || []), (e) => { setPhotos([]); setPhotoErr(e.message); });
   useEffect(() => { load(); }, [card.id]);
 
   async function saveDiary(v) {
@@ -51,8 +51,8 @@ export default function DiaryTab({ full, editable, setErr }) {
     setBusy(true); setPhotoErr('');
     try {
       for (const f of files) {
-        const data = await shrink(f);
-        await call('POST', '', { card_id: card.id, data, content_type: 'image/jpeg', caption: caption.trim() || null });
+        const data = await shrinkImage(f);
+        await photoCall('POST', '', { card_id: card.id, data, content_type: 'image/jpeg', caption: caption.trim() || null });
       }
       setCaption('');
       await load();
@@ -62,7 +62,7 @@ export default function DiaryTab({ full, editable, setErr }) {
 
   async function remove(p) {
     if (!confirm('Delete this photo?')) return;
-    try { await call('DELETE', `?id=${p.id}`); await load(); } catch (e) { setPhotoErr(e.message); }
+    try { await photoCall('DELETE', `?id=${p.id}`); await load(); } catch (e) { setPhotoErr(e.message); }
   }
 
   return (

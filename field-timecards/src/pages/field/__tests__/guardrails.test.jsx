@@ -1,0 +1,133 @@
+// F2 and F3: no assistant features or wording anywhere in the Field App, Allen colors only in
+// field.css, and touch / accessibility basics on every field page.
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, waitFor, fireEvent, cleanup } from '@testing-library/react';
+import { readFileSync, readdirSync } from 'node:fs';
+import { resolve, join } from 'node:path';
+
+const state = vi.hoisted(() => ({ tables: {}, session: null }));
+vi.mock('../../../lib/supabase.js', async () => {
+  const { makeFakeDb } = await import('../../../test/fakeDb.js');
+  return { db: makeFakeDb(state.tables), must: ({ data, error }) => { if (error) throw error; return data; }, friendly: (e) => String(e?.message || e), rpc: async () => null, configured: true };
+});
+vi.mock('../../../lib/session.jsx', () => ({ useSession: () => state.session, SessionProvider: ({ children }) => children }));
+vi.mock('../../card/DiaryTab.jsx', () => ({ photoCall: async () => ({ photos: [] }), shrinkImage: async () => '', default: () => null }));
+
+const kit = await import('./kit.jsx');
+const { default: FieldApp } = await import('../FieldApp.jsx');
+
+export const FIELD_ROUTES = [
+  '/field', '/field/job-analysis', '/field/time-card-review', '/field/daily-digest', '/field/project-controls', '/field/project-controls/issues',
+  '/field/diary', '/field/photos', '/field/time-card', '/field/meetings', '/field/meetings/m1', '/field/forms', '/field/forms/new', '/field/forms/f1',
+  '/field/materials', '/field/materials/add', '/field/inspections', '/field/near-miss', '/field/incidents', '/field/incidents/new', '/field/incidents/i1',
+  '/field/observations', '/field/job-notes',
+];
+const BANNED = [/\bAI\b/, /ask anything/i, /assistant/i, /HCSS AI/i, /✦/];
+
+const ALLOWED_HEX = new Set(['#166534', '#14532d', '#0f3f22', '#15803d', '#e7f2ea', '#ff9900', '#e08600', '#f59e0b',
+  '#f2f2f2', '#f2f2f7', '#d1d1d6', '#e9e9e9', '#e5e5e5', '#c8c8c8', '#c7c7cc', '#fff', '#ffffff', '#000']);
+
+beforeEach(() => {
+  localStorage.clear(); sessionStorage.clear();
+  kit.resetTables(state, [kit.card()]);
+  kit.pickJob();
+});
+
+const settle = async () => { await waitFor(() => expect(document.querySelector('.fa-page')).toBeTruthy()); await new Promise((r) => setTimeout(r, 0)); };
+
+describe('no assistant wording on any Field page (F2)', () => {
+  for (const who of ['foreman', 'office']) {
+    it(`every /field route for ${who}`, async () => {
+      state.session = kit.session(who === 'office' ? kit.OFFICE : kit.ME);
+      for (const path of FIELD_ROUTES) {
+        await kit.renderField(path, FieldApp);
+        await settle();
+        const text = document.body.textContent;
+        const labels = [...document.querySelectorAll('[aria-label],[placeholder],[title]')].map((e) => `${e.getAttribute('aria-label') || ''} ${e.getAttribute('placeholder') || ''} ${e.getAttribute('title') || ''}`).join(' ');
+        for (const re of BANNED) {
+          expect(re.test(text), `${path} text matches ${re}`).toBe(false);
+          expect(re.test(labels), `${path} labels match ${re}`).toBe(false);
+        }
+        cleanup();
+      }
+    });
+  }
+
+  it('no assistant wording in the Field App source either', () => {
+    const dirs = ['src/components/field', 'src/pages/field'];
+    const files = dirs.flatMap((d) => readdirSync(resolve(process.cwd(), d)).filter((f) => /\.(jsx?|css)$/.test(f)).map((f) => join(d, f)));
+    files.push('src/lib/fieldApp.js', 'src/lib/fieldMode.js', 'src/lib/fieldQueue.js');
+    for (const f of files) {
+      const src = readFileSync(resolve(process.cwd(), f), 'utf8');
+      for (const re of [/\bAI\b/, /ask anything/i, /HCSS AI/i, /✦/]) expect(re.test(src), `${f} matches ${re}`).toBe(false);
+    }
+  });
+});
+
+describe('Allen palette only (F2)', () => {
+  const css = readFileSync(resolve(process.cwd(), 'src/components/field/field.css'), 'utf8');
+  it('field.css uses only the allowed hex colors', () => {
+    const hexes = (css.match(/#[0-9a-fA-F]{3,8}\b/g) || []).map((h) => h.toLowerCase());
+    expect(hexes.length).toBeGreaterThan(0);
+    for (const h of hexes) expect(ALLOWED_HEX.has(h), `${h} is not an Allen color`).toBe(true);
+  });
+  it('no off-brand color names', () => {
+    expect(/blue|navy|teal|purple/i.test(css)).toBe(false);
+  });
+  it('the field tokens keep Allen green and the orange badge', () => {
+    const tokens = readFileSync(resolve(process.cwd(), 'src/tokens.css'), 'utf8');
+    expect(tokens).toContain('--primary: #166534;');
+    expect(tokens).toContain('--accent: #ff9900;');
+    expect(tokens).toContain('--fa-badge-top: var(--accent)');
+    expect(tokens).toContain('--fa-seg-on: #0f3f22');
+  });
+  it('the Allen logo is on the Work Plan bar', async () => {
+    state.session = kit.session(kit.ME);
+    await kit.renderField('/field', FieldApp);
+    expect(document.querySelector('.fa-footer svg.allen-logo.fa-logo')).toBeTruthy();
+    expect(document.querySelector('.fa-footer').textContent).toContain('Construction');
+  });
+});
+
+describe('touch and accessibility (F3)', () => {
+  it('focus ring, 44 px taps and reduced motion in field.css', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/components/field/field.css'), 'utf8');
+    expect(css).toContain('outline: 2px solid var(--accent)');
+    expect(css).toContain('prefers-reduced-motion');
+    const tokens = readFileSync(resolve(process.cwd(), 'src/tokens.css'), 'utf8');
+    expect(tokens).toMatch(/\.fa-app \{[^}]*--tap: 44px/);
+  });
+
+  it('every button and link on the field pages has an accessible name', async () => {
+    state.session = kit.session(kit.OFFICE);
+    for (const path of ['/field', '/field/diary', '/field/photos', '/field/time-card', '/field/materials', '/field/materials/add']) {
+      await kit.renderField(path, FieldApp);
+      await settle();
+      for (const el of document.querySelectorAll('.fa-app button, .fa-app a, .fa-app label.fa-fab')) {
+        const name = (el.getAttribute('aria-label') || el.textContent || '').trim();
+        expect(name, `${path}: ${el.outerHTML.slice(0, 120)}`).not.toBe('');
+      }
+      cleanup();
+    }
+  });
+
+  it('Work Plan tiles and header buttons are named', async () => {
+    state.session = kit.session(kit.OFFICE);
+    await kit.renderField('/field', FieldApp);
+    for (const name of ['Sync', 'List view', 'Settings', 'Change Job', 'Send All Transactions(0)']) expect(screen.getByRole('button', { name })).toBeTruthy();
+    for (const name of ['Job Analysis', 'Time Card Review', 'Daily Digest', 'Project Controls', 'Diary', 'Photos', 'Time Card', 'Meetings', 'Forms', 'Materials & Subs', 'Inspections', 'Near Miss', 'Incidents', 'Observations']) {
+      expect(screen.getByRole('link', { name })).toBeTruthy();
+    }
+  });
+
+  it('segmented controls are tablists with aria-selected tabs; sheets are modal dialogs', async () => {
+    state.session = kit.session(kit.ME);
+    await kit.renderField('/field', FieldApp);
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const dialog = screen.getByRole('dialog', { name: 'Settings' });
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+});

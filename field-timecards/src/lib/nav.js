@@ -51,6 +51,8 @@ export function buildNav({ isOffice = false, isAdmin = false } = {}) {
     {
       key: 'tools', label: 'Tools', icon: 'wrench', role: 'all', children: [
         { key: 'files', label: 'Photos & Docs', to: '/files', role: 'all' },
+        // The iPad Field App (its own frame under /field).
+        { key: 'field-app', label: 'Field App', to: '/field', role: 'all' },
         {
           // Allen-only tools, kept together under HeavyJob's Photos & Docs.
           key: 'allen-tools', label: 'Allen Tools', role: 'all', flat: true, children: [

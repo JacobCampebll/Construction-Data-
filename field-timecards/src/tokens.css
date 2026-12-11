@@ -84,3 +84,17 @@
 @media (min-width: 1280px) {
   :root { --sidebar-w: 200px; }
 }
+
+/*
+ * Field App (iPad, /field). Scoped to .fa-app so the desktop is untouched. HeavyJob Field's
+ * dark tools map to Allen green; the date badge keeps the orange accent. Touch density at every
+ * width (overrides the compact desktop sizes above).
+ */
+.fa-app {
+  --fa-bar-h: 44px; --fa-head-h: 108px; --fa-foot-h: 38px;
+  --fa-master-w: 278px; --fa-rail-w: 56px;
+  --fa-circle-lg: 120px; --fa-circle-md: 96px; --fa-ring: 4px;
+  --fa-bg: #f2f2f2; --fa-group-bg: #f2f2f7; --fa-hair: #d1d1d6;
+  --fa-badge-top: var(--accent); --fa-seg-on: #0f3f22;
+  --fs-base: 16px; --tap: 44px;
+}

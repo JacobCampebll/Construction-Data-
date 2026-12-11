@@ -99,10 +99,10 @@ function LineCell({ row, col, editable, costCols, refs, onSave, list }) {
   );
 }
 
-function LineTable({ label, columns, rows, editable, costCols, refs, onSave, onRemove, firstList, badge }) {
+export function LineTable({ label, columns, rows, editable, costCols, refs, onSave, onRemove, firstList, badge, variant }) {
   if (!rows.length) return <p className="muted tc-empty-row">No matching records found.</p>;
   return (
-    <div className="hj-grid-scroll">
+    <div className={`hj-grid-scroll${variant === 'field' ? ' fa-lines' : ''}`}>
       <table className="hj-table tc-lines" aria-label={label}>
         <thead><tr>{columns.map(([f, l, t]) => <th key={f} className={NUMERIC.has(t) ? 'num' : ''}>{l}</th>)}{editable && <th aria-label="Remove" />}</tr></thead>
         <tbody>
@@ -122,7 +122,8 @@ function LineTable({ label, columns, rows, editable, costCols, refs, onSave, onR
 
 const SOURCE_TAG = { plant_ticket: 'plant tickets', aggregate_ticket: 'aggregate tickets' };
 
-export default function MaterialsTab({ full, refs, editable, reload, setErr }) {
+// variant 'field' (Field App): no add row on top (the page has Add Items) and touch-sized rows.
+export default function MaterialsTab({ full, refs, editable, reload, setErr, variant }) {
   const { card, cols, mats } = full;
   const [pull, setPull] = useState(false);
   const costCols = cols.filter((c) => !c.hour_code_id);
@@ -180,11 +181,11 @@ export default function MaterialsTab({ full, refs, editable, reload, setErr }) {
       <section className="tc-lines-section">
         {mats.length > 0 && (<>
           {both && <h3>Materials</h3>}
-          <LineTable label="Materials" columns={MAT_COLUMNS} rows={mats} editable={false} costCols={costCols} refs={refs} onSave={noop} onRemove={noop} badge={(m) => SOURCE_TAG[m.source]} />
+          <LineTable label="Materials" columns={MAT_COLUMNS} rows={mats} editable={false} costCols={costCols} refs={refs} onSave={noop} onRemove={noop} badge={(m) => SOURCE_TAG[m.source]} variant={variant} />
         </>)}
         {subs.length > 0 && (<>
           {both && <h3>Subcontractors</h3>}
-          <LineTable label="Subcontractors" columns={SUB_COLUMNS} rows={subs} editable={false} costCols={costCols} refs={refs} onSave={noop} onRemove={noop} />
+          <LineTable label="Subcontractors" columns={SUB_COLUMNS} rows={subs} editable={false} costCols={costCols} refs={refs} onSave={noop} onRemove={noop} variant={variant} />
         </>)}
       </section>
     );
@@ -192,7 +193,7 @@ export default function MaterialsTab({ full, refs, editable, reload, setErr }) {
 
   return (
     <section className="tc-lines-section">
-      {editable && (
+      {editable && variant !== 'field' && (
         <div className="actions compact">
           {refs.materials.length > 0 && (
             <select className="mini tc-pick" aria-label="Pick a material" value="" onChange={(e) => e.target.value && addLine(e.target.value)}>
@@ -208,15 +209,15 @@ export default function MaterialsTab({ full, refs, editable, reload, setErr }) {
       {editable && <datalist id={`mat-lib-${card.id}`}>{refs.materials.map((x) => <option key={x.id} value={x.description} />)}</datalist>}
       <LineTable
         label="Materials" columns={MAT_COLUMNS} rows={mats} editable={editable} costCols={costCols} refs={refs}
-        onSave={update} onRemove={remove} firstList={`mat-lib-${card.id}`} badge={(m) => SOURCE_TAG[m.source]}
+        onSave={update} onRemove={remove} firstList={`mat-lib-${card.id}`} badge={(m) => SOURCE_TAG[m.source]} variant={variant}
       />
-      <SubsSection full={full} refs={refs} editable={editable} reload={reload} setErr={setErr} costCols={costCols} />
+      <SubsSection full={full} refs={refs} editable={editable} reload={reload} setErr={setErr} costCols={costCols} variant={variant} />
       {pull && <PullTickets full={full} onClose={() => setPull(false)} onAdded={reload} />}
     </section>
   );
 }
 
-function SubsSection({ full, refs, editable, reload, setErr, costCols }) {
+function SubsSection({ full, refs, editable, reload, setErr, costCols, variant }) {
   const { card } = full;
   const subs = full.subs || [];
 
@@ -260,7 +261,7 @@ function SubsSection({ full, refs, editable, reload, setErr, costCols }) {
     <>
       <div className="sub-head">
         <h3>Subcontractors</h3>
-        {editable && (
+        {editable && variant !== 'field' && (
           <div className="actions compact">
             {refs.vendors.length > 0 && (
               <select className="mini tc-pick" aria-label="Pick a subcontractor" value="" onChange={(e) => e.target.value && addLine(e.target.value)}>
@@ -275,13 +276,13 @@ function SubsSection({ full, refs, editable, reload, setErr, costCols }) {
       {editable && <datalist id={`sub-vendors-${card.id}`}>{refs.vendors.map((v) => <option key={v.id} value={v.name} />)}</datalist>}
       <LineTable
         label="Subcontractors" columns={SUB_COLUMNS} rows={subs} editable={editable} costCols={costCols} refs={refs}
-        onSave={update} onRemove={remove} firstList={`sub-vendors-${card.id}`}
+        onSave={update} onRemove={remove} firstList={`sub-vendors-${card.id}`} variant={variant}
       />
     </>
   );
 }
 
-function PullTickets({ full, onClose, onAdded }) {
+export function PullTickets({ full, onClose, onAdded }) {
   const { card, mats } = full;
   const [date, setDate] = useState(card.work_date);
   const [plant, setPlant] = useState(null);

@@ -53,6 +53,11 @@ export function ModuleTabs({ className, label = 'Modules' }) {
   );
 }
 
+// Set when a Field App tile opens a desktop page; the header then offers the way back.
+const FROM_FIELD_KEY = 'taccon.field.from';
+const cameFromField = () => { try { return sessionStorage.getItem(FROM_FIELD_KEY) === '1'; } catch { return false; } };
+const leaveFieldFlag = () => { try { sessionStorage.removeItem(FROM_FIELD_KEY); } catch { /* private mode */ } };
+
 export function TopBar({ profile, onSignOut }) {
   const help = usePopover();
   const user = usePopover();
@@ -68,6 +73,11 @@ export function TopBar({ profile, onSignOut }) {
       </Link>
       <ModuleTabs className="hj-modules" />
       <div className="hj-topbar-right">
+        {cameFromField() ? (
+          <Link to="/field" className="hj-field-chip" aria-label="Back to Field App" onClick={leaveFieldFlag}><Icon name="mobile" size={16} /> Back to Field App</Link>
+        ) : (
+          <Link to="/field" className="hj-help hj-field-link" aria-label="Field App" title="Field App (iPad view)"><Icon name="mobile" size={18} /></Link>
+        )}
         <div className="hj-pop" ref={tools.ref}>
           <button type="button" className="hj-help" aria-label="Tools" aria-haspopup="menu" aria-expanded={tools.open} onClick={() => tools.setOpen(!tools.open)}>
             <Icon name="wrench" size={18} />
@@ -116,6 +126,7 @@ export function TopBar({ profile, onSignOut }) {
               <label className="hj-menu-item hj-menu-check">
                 <input type="checkbox" checked={hideTest} onChange={(e) => setHideTest(e.target.checked)} /> Hide test data
               </label>
+              <Link to="/field" className="hj-menu-item" role="menuitem" onClick={leaveFieldFlag}><Icon name="mobile" size={14} /> Field App (iPad view)</Link>
               <button type="button" className="hj-menu-item" role="menuitem" onClick={onSignOut}>
                 <Icon name="signout" size={14} /> Sign out
               </button>
@@ -251,6 +262,15 @@ export default function AppShell({ profile, isOffice, isAdmin, isSafety = false,
     try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch { return false; }
   });
   const setColl = (v) => { setCollapsed(v); try { localStorage.setItem(COLLAPSE_KEY, v ? '1' : '0'); } catch { /* private mode */ } };
+  // The Field App (/field) draws its own frame: no top bar, side menu or breadcrumb.
+  const field = loc.pathname === '/field' || loc.pathname.startsWith('/field/');
+  if (field) {
+    return (
+      <CrumbTailContext.Provider value={setTail}>
+        <div className="hj-app hj-field">{children}</div>
+      </CrumbTailContext.Provider>
+    );
+  }
 
   return (
     <CrumbTailContext.Provider value={setTail}>
