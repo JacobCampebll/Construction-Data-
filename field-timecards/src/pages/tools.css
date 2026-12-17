@@ -276,3 +276,15 @@
 .tc-warn-list { padding-left: 1rem; }
 .tc-warn-list li { display: flex; gap: .4rem; align-items: baseline; margin: .2rem 0; }
 .pay-earn { white-space: nowrap; }
+
+/* Live Allen Data: Crew Schedule, QC-Hub link, Fleet / Motive (Allen green, orange accent). */
+.live-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: .4rem 0 .6rem; }
+.live-loaded { margin: 0 0 .4rem; font-weight: 600; color: var(--primary-dark); }
+.live-sched-day h3 { margin: .6rem 0 .3rem; }
+.live-sched { width: 100%; }
+.live-sched tr.mine td { background: var(--primary-tint); }
+.live-sched-jobs { list-style: none; margin: 0; padding: 0; }
+.live-match { margin-left: .3rem; font-size: .8em; }
+.live-match.m-confirmed { background: var(--primary); color: #fff; }
+.live-match.m-suggested, .live-match.m-choose { background: var(--accent); color: #fff; }
+.live-motive-note { border-left: 4px solid var(--accent); margin-bottom: .6rem; }

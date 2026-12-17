@@ -114,13 +114,13 @@ describe('Live Allen data (read only)', () => {
 
 describe('Live Allen data shows no database names (P0-06)', () => {
   const RAW = /public\.|ils_app|qt_|\bv_[a-z_]+/;
-  for (const tab of ['ils', 'qc', 'po', 'weather']) {
+  for (const tab of ['ils', 'qc', 'schedule', 'po', 'weather', 'motive']) {
     it(`${tab} tab`, async () => {
       const { container } = show(`/live/${tab}?job=226436`, <LiveData />, '/live/:tab');
       await waitFor(() => expect(container.querySelector('.hj-spinner')).toBeNull());
       expect(container.textContent).not.toMatch(RAW);
       const tabs = screen.getAllByRole('tab');
-      expect(tabs.map((t) => t.textContent)).toEqual(['Live ILS', 'Live QC Data', 'Purchase Orders', 'Plant Weather']);
+      expect(tabs.map((t) => t.textContent)).toEqual(['Live ILS', 'Live QC Data', 'Crew Schedule', 'Purchase Orders', 'Plant Weather', 'Fleet / Motive']);
       expect(tabs.filter((t) => t.getAttribute('aria-selected') === 'true')).toHaveLength(1);
     });
   }

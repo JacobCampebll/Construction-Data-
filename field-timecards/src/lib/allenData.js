@@ -31,6 +31,9 @@ export const ALLEN_SOURCES = {
   plant_weather: { schema: 'public', table: 'plant_weather_daily', access: 'blocked', label: 'Plant weather (daily)', human: 'Weather recorded at the plants' },
   rainout: { schema: 'public', table: 'rainout', access: 'allen_staff', label: 'Rainouts', human: 'Rainouts logged by the crews', jobCol: 'job_number' },
   tw_vehicles: { schema: 'public', table: 'tw_vehicles', access: 'open', label: 'Fleet vehicles with Motive IDs', human: "From Allen's fleet list" },
+  crew_schedule: { schema: 'field', table: 'v_crew_schedule', access: 'open', label: 'Crew schedule (2026SCHDL)', human: "From Allen's crew schedule" },
+  crew_schedule_jobs: { schema: 'field', table: 'v_crew_schedule_jobs', access: 'open', label: 'Crew schedule', human: "From Allen's crew schedule (2026SCHDL), matched to TACCon jobs", jobCol: 'job_number' },
+  equipment: { schema: 'field', table: 'equipment', access: 'open', label: 'TACCon equipment', human: 'TACCon equipment list' },
 };
 
 /*

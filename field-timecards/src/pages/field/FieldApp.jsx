@@ -22,6 +22,9 @@ import FieldIncidentForm from './FieldIncidentForm.jsx';
 import FieldObservations from './FieldObservations.jsx';
 import FieldRepairRequests from './FieldRepairRequests.jsx';
 import FieldTruckOrders from './FieldTruckOrders.jsx';
+import FieldSchedule from './FieldSchedule.jsx';
+import FieldQc from './FieldQc.jsx';
+import FieldFleet from './FieldFleet.jsx';
 
 /*
  * The Field App (iPad), under /field. Its own frame (FieldShell): no sidebar, no breadcrumb.
@@ -54,6 +57,9 @@ export default function FieldApp() {
         <Route path="observations" element={<FieldObservations />} />
         <Route path="repair-requests/:id?" element={<FieldRepairRequests />} />
         <Route path="truck-orders/:id?" element={<FieldTruckOrders />} />
+        <Route path="schedule" element={<FieldSchedule />} />
+        <Route path="qc" element={<FieldQc />} />
+        <Route path="fleet" element={<FieldFleet />} />
         <Route path="*" element={<Navigate to="/field" replace />} />
       </Routes>
     </FieldShell>

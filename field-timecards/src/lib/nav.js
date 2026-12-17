@@ -59,8 +59,10 @@ export function buildNav({ isOffice = false, isAdmin = false } = {}) {
               key: 'live', label: 'Live Allen Data', role: 'all', children: [
                 { key: 'live-ils', label: 'Live ILS', to: '/live/ils', role: 'all' },
                 { key: 'live-qc', label: 'Live QC Data', to: '/live/qc', role: 'all' },
+                { key: 'live-schedule', label: 'Crew Schedule', to: '/live/schedule', role: 'all' },
                 { key: 'live-po', label: 'Purchase Orders', to: '/live/po', role: 'all' },
                 { key: 'live-weather', label: 'Plant Weather', to: '/live/weather', role: 'all' },
+                { key: 'live-motive', label: 'Fleet / Motive', to: '/live/motive', role: 'all' },
               ],
             },
             { key: 'repairs', label: 'Repair Requests', to: '/requests/repairs', role: 'all' },

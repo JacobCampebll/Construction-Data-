@@ -26,6 +26,8 @@ vi.mock('../../lib/session.jsx', () => ({
   useSession: () => ({ weekStart: 1, isOffice: true, isAdmin: sess.isAdmin, profile: { email: 'o@x.com', display_name: 'Office' }, settings: {}, reload() {} }),
 }));
 vi.mock('../../lib/cardLinks.jsx', async (orig) => ({ ...(await orig()), lookupCards: async () => ({}) }));
+// Pin the clock: the Safety Schedule check below looks for the week of December 6, 2026.
+vi.mock('../../lib/dates.js', async (orig) => ({ ...(await orig()), today: () => '2026-12-09' }));
 
 const { IntegrationsHub } = await import('../Integrations.jsx');
 const { default: ExportAccounting } = await import('../setup/ExportAccounting.jsx');

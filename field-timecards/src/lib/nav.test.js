@@ -24,7 +24,7 @@ describe('buildNav', () => {
     expect(JSON.stringify(tree)).not.toMatch(/"to":"\/field(\/|")/);
     const allen = node(tree[1].children, 'Allen Tools');
     expect(labels(allen.children)).toEqual(['Diary Notes', 'Live Allen Data', 'Repair Requests', 'Truck Orders', 'Field Links']);
-    expect(labels(node(allen.children, 'Live Allen Data').children)).toEqual(['Live ILS', 'Live QC Data', 'Purchase Orders', 'Plant Weather']);
+    expect(labels(node(allen.children, 'Live Allen Data').children)).toEqual(['Live ILS', 'Live QC Data', 'Crew Schedule', 'Purchase Orders', 'Plant Weather', 'Fleet / Motive']);
     const keys = JSON.stringify(tree[3]);
     expect(keys).not.toContain('r-schedule-vs-cards');
     expect(keys).not.toContain('r-costs-by-tag');
