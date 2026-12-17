@@ -610,3 +610,17 @@ button.fa-chip { min-height: 36px; padding: 0 16px; border: 0; font: inherit; fo
 .fa-req-chip.m-no_match, .fa-req-chip.m-not_a_job { background: #f2f2f2; color: var(--muted); }
 .fa-allen-note { padding: 10px 12px; border-left: 4px solid var(--accent); background: var(--primary-tint); color: var(--ink); }
 a.fa-qchub { min-height: var(--tap); display: inline-flex; align-items: center; text-decoration: none; }
+
+/* Fleet live GPS (Field App): status line, calm warning, location and last seen, 44 px Map and Refresh taps. */
+.fa-fleet-live { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 10px; }
+.fa-fleet-live .fa-allen-note { flex: 1 1 260px; margin: 0; }
+.fa-fleet-live .fa-btn { min-height: var(--tap); min-width: var(--tap); }
+.fa-allen-note.fa-live-ok { border-left-color: var(--primary); color: var(--primary-dark); font-weight: 600; }
+.fa-allen-note.fa-live-warn { border-left-color: var(--accent); background: var(--warn-tint); }
+.fa-fleet-loc { display: block; color: var(--ink); }
+.fa-fleet-seen { display: block; }
+.fa-fleet-row { align-items: center; }
+.fa-fleet-row .fa-req-main { flex: 1 1 auto; min-width: 0; }
+a.fa-fleet-map { flex: 0 0 auto; min-height: var(--tap); min-width: var(--tap); }
+.fa-fleet-toggle { display: flex; gap: 8px; margin: 8px 0; }
+.fa-fleet-toggle .fa-btn[aria-pressed="true"] { background: var(--primary); color: #fff; }

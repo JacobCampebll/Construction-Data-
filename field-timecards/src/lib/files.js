@@ -7,7 +7,7 @@ if (db) db.auth.onAuthStateChange((_e, s) => { token = s?.access_token || null; 
 
 const within = (ms, p, msg) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(msg)), ms))]);
 
-async function accessToken() {
+export async function accessToken() {
   if (token) return token;
   const { data } = await within(8000, db.auth.getSession(), 'Your sign-in could not be checked. Reload the page and try again.');
   token = data.session?.access_token || null;

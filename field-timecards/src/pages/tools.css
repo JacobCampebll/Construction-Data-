@@ -288,3 +288,13 @@
 .live-match.m-confirmed { background: var(--primary); color: #fff; }
 .live-match.m-suggested, .live-match.m-choose { background: var(--accent); color: #fff; }
 .live-motive-note { border-left: 4px solid var(--accent); margin-bottom: .6rem; }
+
+/* Fleet / Motive live GPS: status line, calm warning, Located only toggle, Map link. */
+.live-motive-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-bottom: .6rem; }
+.live-motive-bar .live-note { flex: 1 1 auto; }
+.live-motive-live { border-left: 4px solid var(--primary); background: var(--primary-tint); color: var(--primary-dark); font-weight: 600; }
+.live-motive-warn { border-left: 4px solid var(--accent); background: var(--warn-tint); color: var(--ink); }
+.live-motive-unchecked { margin: -.3rem 0 .6rem; }
+.live-located-toggle { border-bottom: 0; margin: 0; align-self: flex-end; }
+.live-loc { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; }
+.live-map { font-weight: 600; }
