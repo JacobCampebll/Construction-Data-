@@ -14,6 +14,9 @@ import {
   QC_HUB_URL, MOTIVE_NOT_LIVE, matchText, scheduleWeek, scheduleEntries, entriesForJob, groupSchedule, qcLotSummary,
   fleetRoster, filterRoster, rosterCounts, motiveLink,
 } from '../lib/allenLinks.js';
+import {
+  useMotiveLive, joinLive, mapUrl, locationText, lastSeen, liveStatusText, MOTIVE_LIVE_ERROR, MOTIVE_UNCHECKED,
+} from '../lib/motiveLive.js';
 
 export const LIVE_TABS = [
   ['ils', 'Live ILS'],
@@ -386,7 +389,7 @@ function ScheduleTab({ job }) {
 }
 
 // ---------------------------------------------------------------------------
-// Fleet / Motive: the fleet roster only. No live locations yet.
+// Fleet / Motive: the fleet roster, with live Motive GPS once the server has a Motive key.
 // ---------------------------------------------------------------------------
 const FLEET_COLS = [
   { key: 'unit', label: 'Unit' },
@@ -400,19 +403,66 @@ const FLEET_COLS = [
   { key: 'active', label: 'Active', render: (r) => (r.active ? 'Yes' : 'No'), get: (r) => (r.active ? 'Yes' : 'No') },
 ];
 
+// Location cell: Motive's description (or lat, lon) and a Map link that opens in a new tab.
+export function LiveLocation({ live, unit }) {
+  const text = locationText(live);
+  const href = mapUrl(live);
+  if (!text && !href) return <span className="muted">Not located</span>;
+  return (
+    <span className="live-loc">
+      {text && <span>{text}</span>}
+      {href && <a className="hj-link-btn live-map" href={href} target="_blank" rel="noopener noreferrer" aria-label={`Map for unit ${unit || live?.unit_no || ''}`.trim()}>Map</a>}
+    </span>
+  );
+}
+
+const LIVE_COLS = [
+  { key: 'unit', label: 'Unit' },
+  { key: 'description', label: 'Description' },
+  { key: 'location', label: 'Location', get: (r) => locationText(r.live), render: (r) => <LiveLocation live={r.live} unit={r.unit} />, csv: (r) => locationText(r.live) },
+  { key: 'last_seen', label: 'Last Seen', get: (r) => r.live?.located_at || '', render: (r) => lastSeen(r.live), csv: (r) => lastSeen(r.live) },
+  { key: 'category', label: 'Category' },
+  { key: 'make', label: 'Make' },
+  { key: 'model', label: 'Model' },
+  { key: 'division', label: 'Division' },
+  { key: 'motive', label: 'Motive ID', render: (r) => (r.motive ? 'Yes' : 'No'), get: (r) => (r.motive ? 'Yes' : 'No') },
+];
+
+// Status line above the roster: live GPS, a calm warning, or "roster only".
+export function MotiveLiveStatus({ live, rows, onRefresh, className = 'live-note', btnClass = 'btn' }) {
+  const refresh = <button type="button" className={btnClass} onClick={onRefresh} disabled={live.busy}>{live.busy ? 'Refreshing…' : 'Refresh'}</button>;
+  if (live.state === 'live') {
+    return <div className="live-motive-bar"><p className={`${className} live-motive-live`} role="status">{liveStatusText(rows, live.fetched_at)}</p>{refresh}</div>;
+  }
+  if (live.state === 'error') {
+    return <div className="live-motive-bar"><p className={`${className} live-motive-warn`} role="status">{MOTIVE_LIVE_ERROR}</p>{refresh}</div>;
+  }
+  return (
+    <>
+      <p className={`${className} live-motive-note`} role="note"><b>Roster only, not live GPS.</b> {MOTIVE_NOT_LIVE}</p>
+      {live.state === 'unknown' && <p className="small muted live-motive-unchecked">{MOTIVE_UNCHECKED}</p>}
+    </>
+  );
+}
+
 function MotiveTab() {
   const [q, setQ] = useState('');
+  const [onlyLocated, setOnlyLocated] = useState(false);
   const vehicles = useLoad(async () => readSourceAll(db, 'tw_vehicles', (x) => x
     .select('id,number,make,model,model_year,division,motive_vehicle_id,active').order('number')), []);
   const equipment = useLoad(async () => readSourceAll(db, 'equipment', (x) => x.select('equipment_no,description,category').order('equipment_no')), []);
   const links = useLoad(async () => (await db.from('setting').select('key,value').eq('key', 'field_links')).data?.[0]?.value || {}, []);
+  const [live, reloadLive] = useMotiveLive();
   const roster = useMemo(() => fleetRoster(vehicles.data?.rows || [], equipment.data?.rows || []), [vehicles.data, equipment.data]);
-  const shown = filterRoster(roster, q);
+  const joined = useMemo(() => joinLive(roster, live.locations || []), [roster, live.locations]);
+  const isLive = live.state === 'live';
+  const searched = filterRoster(joined, q);
+  const shown = isLive && onlyLocated ? searched.filter((r) => r.located) : searched;
   const c = rosterCounts(roster);
   const motive = motiveLink(links.data);
   return (
     <>
-      <p className="live-note live-motive-note" role="note"><b>Roster only, not live GPS.</b> {MOTIVE_NOT_LIVE}</p>
+      <MotiveLiveStatus live={live} rows={joined} onRefresh={reloadLive} />
       {motive && <div className="live-actions"><a className="btn" href={motive} target="_blank" rel="noopener noreferrer">Open Motive</a></div>}
       <ErrorNote error={vehicles.error || equipment.error} />
       <SourceBlock srcKey="tw_vehicles" result={vehicles.data} title="Fleet roster">
@@ -420,11 +470,19 @@ function MotiveTab() {
           <div className="stat"><b>{c.units}</b><span>Units</span></div>
           <div className="stat"><b>{c.motive}</b><span>With a Motive ID</span></div>
           <div className="stat"><b>{c.inTaccon}</b><span>In TACCon equipment</span></div>
+          {isLive && <div className="stat"><b>{joined.filter((r) => r.located).length}</b><span>Located now</span></div>}
         </div>
         <div className="live-bar"><label className="grow">Search
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Unit, make, model or division" />
-        </label></div>
-        <DataGrid columns={FLEET_COLS} rows={shown} rowKey="key" exportName="fleet_roster" emptyText="Nothing to display" />
+        </label>
+        {isLive && (
+          <div className="hj-tabs live-located-toggle" role="group" aria-label="Units shown">
+            <button type="button" className={onlyLocated ? '' : 'on'} aria-pressed={!onlyLocated} onClick={() => setOnlyLocated(false)}>All units</button>
+            <button type="button" className={onlyLocated ? 'on' : ''} aria-pressed={onlyLocated} onClick={() => setOnlyLocated(true)}>Located only</button>
+          </div>
+        )}
+        </div>
+        <DataGrid columns={isLive ? LIVE_COLS : FLEET_COLS} rows={shown} rowKey="key" exportName="fleet_roster" emptyText="Nothing to display" />
       </SourceBlock>
     </>
   );

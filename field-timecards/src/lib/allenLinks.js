@@ -124,7 +124,7 @@ export function fleetRoster(vehicles = [], equipment = []) {
     return {
       key: v.id ?? v.number, unit: String(v.number ?? ''), description: e?.description || '', category: e?.category || '',
       make: v.make || '', model: v.model || '', model_year: v.model_year || '', division: v.division || '',
-      motive: v.motive_vehicle_id != null, active: v.active !== false, in_taccon: Boolean(e),
+      motive: v.motive_vehicle_id != null, motive_vehicle_id: v.motive_vehicle_id ?? null, active: v.active !== false, in_taccon: Boolean(e),
     };
   }).sort((a, b) => a.unit.localeCompare(b.unit, undefined, { numeric: true }));
 }
