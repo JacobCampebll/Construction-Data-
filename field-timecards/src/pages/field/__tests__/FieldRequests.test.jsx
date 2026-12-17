@@ -49,6 +49,7 @@ describe('Work Plan Planning tiles', () => {
     const planning = within(await screen.findByRole('region', { name: 'Planning' })).getAllByRole('link');
     expect(planning.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
       ['Repair Requests', '/field/repair-requests'], ['Truck Orders', '/field/truck-orders'], ['Job Notes', '/field/job-notes'],
+      ['Crew Schedule', '/field/schedule'], ['QC Tests', '/field/qc'], ['Fleet', '/field/fleet'],
     ]);
     fireEvent.click(screen.getByRole('link', { name: 'Repair Requests' }));
     expect(await screen.findByRole('heading', { name: 'Repair Requests' })).toBeTruthy();

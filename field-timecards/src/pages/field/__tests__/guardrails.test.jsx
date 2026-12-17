@@ -25,7 +25,10 @@ export const FIELD_ROUTES = [
   '/field/repair-requests', '/field/repair-requests/new', '/field/repair-requests/r1', '/field/truck-orders', '/field/truck-orders/new', '/field/truck-orders/t1',
   // Pass C (Section D) screens and their sheets' starting points
   '/field/meetings/new', '/field/forms/new?inspect=1', '/field/forms/new?template=t1', '/field/incidents/new?tab=forms',
+  // Read-only Allen data: Crew Schedule, QC Tests, Fleet
+  '/field/schedule', '/field/qc', '/field/fleet',
 ];
+export const ALLEN_DATA_ROUTES = ['/field/schedule', '/field/qc', '/field/fleet'];
 export const REQUEST_ROUTES = ['/field/repair-requests', '/field/repair-requests/new', '/field/repair-requests/r1', '/field/truck-orders', '/field/truck-orders/new', '/field/truck-orders/t1'];
 export const PASS_C_ROUTES = ['/field/meetings', '/field/meetings/new', '/field/forms', '/field/forms/new', '/field/inspections', '/field/near-miss',
   '/field/incidents', '/field/incidents/new', '/field/observations'];
@@ -67,7 +70,7 @@ describe('no assistant wording on any Field page (F2)', () => {
   it('no assistant wording in the Field App source either', () => {
     const dirs = ['src/components/field', 'src/pages/field'];
     const files = dirs.flatMap((d) => readdirSync(resolve(process.cwd(), d)).filter((f) => /\.(jsx?|css)$/.test(f)).map((f) => join(d, f)));
-    files.push('src/lib/fieldApp.js', 'src/lib/fieldOps.js', 'src/lib/deviceMode.js', 'src/lib/fieldQueue.js', 'src/lib/projectControls.js', 'src/lib/fieldSafety.js', 'src/lib/qr.js',
+    files.push('src/lib/allenLinks.js', 'src/lib/allenData.js', 'src/pages/LiveData.jsx', 'src/lib/fieldApp.js', 'src/lib/fieldOps.js', 'src/lib/deviceMode.js', 'src/lib/fieldQueue.js', 'src/lib/projectControls.js', 'src/lib/fieldSafety.js', 'src/lib/qr.js',
       'src/lib/voiceLog.js', 'src/lib/voiceLogKeywords.js', 'src/lib/voiceDictation.js');
     for (const f of files) {
       const src = readFileSync(resolve(process.cwd(), f), 'utf8');
@@ -181,7 +184,7 @@ describe('touch and accessibility (F3)', () => {
   it('every button and link on the field pages has an accessible name', async () => {
     state.session = kit.session(kit.OFFICE);
     for (const path of ['/field', '/field/diary', '/field/photos', '/field/time-card', '/field/materials', '/field/materials/add',
-      '/field/job-analysis', '/field/time-card-review', '/field/daily-digest', '/field/project-controls', '/field/project-controls/pcos', ...PASS_C_ROUTES, ...REQUEST_ROUTES]) {
+      '/field/job-analysis', '/field/time-card-review', '/field/daily-digest', '/field/project-controls', '/field/project-controls/pcos', ...PASS_C_ROUTES, ...REQUEST_ROUTES, ...ALLEN_DATA_ROUTES]) {
       await kit.renderField(path, FieldApp);
       await settle();
       for (const el of document.querySelectorAll('.fa-app button, .fa-app a, .fa-app label.fa-fab')) {
@@ -196,7 +199,7 @@ describe('touch and accessibility (F3)', () => {
     state.session = kit.session(kit.OFFICE);
     await kit.renderField('/field', FieldApp);
     for (const name of ['Sync', 'List view', 'Settings', 'Change Job', 'Send All Transactions(0)']) expect(screen.getByRole('button', { name })).toBeTruthy();
-    for (const name of ['Job Analysis', 'Time Card Review', 'Daily Digest', 'Project Controls', 'Diary', 'Photos', 'Time Card', 'Meetings', 'Forms', 'Materials & Subs', 'Inspections', 'Near Miss', 'Incidents', 'Observations', 'Repair Requests', 'Truck Orders', 'Job Notes']) {
+    for (const name of ['Job Analysis', 'Time Card Review', 'Daily Digest', 'Project Controls', 'Diary', 'Photos', 'Time Card', 'Meetings', 'Forms', 'Materials & Subs', 'Inspections', 'Near Miss', 'Incidents', 'Observations', 'Repair Requests', 'Truck Orders', 'Job Notes', 'Crew Schedule', 'QC Tests', 'Fleet']) {
       expect(screen.getByRole('link', { name })).toBeTruthy();
     }
   });
@@ -309,5 +312,38 @@ describe('Repair Requests and Truck Orders screens (Section F guards)', () => {
     expect(rq).toMatch(/\.fa-req-row \{[^}]*var\(--primary\)/);
     expect(rq).toMatch(/\.fa-req-row\.rq-down \{[^}]*var\(--accent\)/);
     expect(rq).toMatch(/\.fa-req-chip\.p-down \{[^}]*background: var\(--accent\)/);
+  });
+});
+
+describe('Crew Schedule, QC Tests and Fleet screens (Section F guards)', () => {
+  it('each opens its own Field App screen with < Home back to /field', async () => {
+    state.session = kit.session(kit.ME);
+    for (const path of ALLEN_DATA_ROUTES) {
+      await kit.renderField(path, FieldApp);
+      await settle();
+      expect(document.querySelector('.fa-pagehead'), path).toBeTruthy();
+      expect(screen.getByTestId('where').textContent, path).toBe(path);
+      expect(screen.getByRole('link', { name: /Home/ }).getAttribute('href'), path).toBe('/field');
+      cleanup();
+    }
+  });
+
+  it('the sources use the Allen palette only and name no assistant features', () => {
+    for (const f of ['src/pages/field/FieldSchedule.jsx', 'src/pages/field/FieldQc.jsx', 'src/pages/field/FieldFleet.jsx', 'src/pages/field/FieldAllenCommon.jsx', 'src/lib/allenLinks.js']) {
+      const src = readFileSync(resolve(process.cwd(), f), 'utf8');
+      expect(/#[0-9a-fA-F]{3,8}\b/.test(src), `${f} has a hard-coded color`).toBe(false);
+      expect(/\b(blue|navy|teal|purple)\b/i.test(src), `${f} names an off-brand color`).toBe(false);
+      for (const re of [/\bAI\b/, /ask anything/i, /assistant/i, /HCSS AI/i, /smart/i, /artificial intelligence/i, /✦|✨|🤖/]) expect(re.test(src), `${f} matches ${re}`).toBe(false);
+    }
+  });
+
+  it('the styles keep Allen green rows, the orange accent and 44 px taps', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/components/field/field.css'), 'utf8');
+    const al = css.slice(css.indexOf('Allen data (Field App): Crew Schedule, QC Tests, Fleet'));
+    expect(al).toMatch(/\.fa-allen-list \.fa-allen-row \{[^}]*var\(--primary\)/);
+    expect(al).toMatch(/\.fa-allen-list \.fa-allen-row \{[^}]*min-height: var\(--tap\)/);
+    expect(al).toMatch(/\.fa-allen-row\.mine \{[^}]*var\(--accent\)/);
+    expect(al).toMatch(/\.fa-allen-note \{[^}]*var\(--accent\)/);
+    expect(al).toMatch(/a\.fa-qchub \{[^}]*min-height: var\(--tap\)/);
   });
 });

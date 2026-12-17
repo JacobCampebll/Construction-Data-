@@ -596,3 +596,17 @@ button.fa-chip { min-height: 36px; padding: 0 16px; border: 0; font: inherit; fo
 .fa-req-more { width: 100%; margin-top: 10px; }
 .fa-req-totals { margin: 0 0 8px; font-weight: 600; }
 .fa-req-note { font-size: 14px; margin-top: 16px; }
+
+/* Allen data (Field App): Crew Schedule, QC Tests, Fleet. Read only; Allen green, orange accent, 44 px taps. */
+.fa-allen-src { margin: 0 0 8px; }
+.fa-allen-day + .fa-allen-day { margin-top: 14px; }
+.fa-allen-dayhead { margin: 10px 0 6px; font-size: 17px; color: var(--primary-dark); }
+.fa-allen-list .fa-allen-row { display: flex; align-items: flex-start; gap: 12px; width: 100%; min-height: var(--tap); box-sizing: border-box; border-left: 4px solid var(--primary); }
+.fa-allen-row.mine { border-left-color: var(--accent); background: var(--primary-tint); }
+.fa-allen-entry { display: grid; gap: 4px; padding-top: 4px; }
+.fa-allen-job { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fa-req-chip.m-confirmed { background: var(--primary); color: #fff; }
+.fa-req-chip.m-suggested, .fa-req-chip.m-choose { background: var(--accent); color: #fff; }
+.fa-req-chip.m-no_match, .fa-req-chip.m-not_a_job { background: #f2f2f2; color: var(--muted); }
+.fa-allen-note { padding: 10px 12px; border-left: 4px solid var(--accent); background: var(--primary-tint); color: var(--ink); }
+a.fa-qchub { min-height: var(--tap); display: inline-flex; align-items: center; text-decoration: none; }

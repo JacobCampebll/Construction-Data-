@@ -141,6 +141,10 @@ export const PLANNING_TILES = [
   { key: 'repairs', label: 'Repair Requests', icon: 'wrench', to: '/field/repair-requests' },
   { key: 'trucks', label: 'Truck Orders', icon: 'equipment', to: '/field/truck-orders' },
   { key: 'job-notes', label: 'Job Notes', icon: 'editdoc', to: '/field/job-notes' },
+  // Read-only Allen data: the crew schedule, QC tests and the fleet roster.
+  { key: 'crew-schedule', label: 'Crew Schedule', icon: 'calendar', to: '/field/schedule' },
+  { key: 'qc-tests', label: 'QC Tests', icon: 'clipboard', to: '/field/qc' },
+  { key: 'fleet', label: 'Fleet', icon: 'equipment', to: '/field/fleet' },
 ];
 
 export const seesManagerRow = ({ isOffice = false, caps = [] } = {}) => isOffice || caps.includes('pm') || caps.includes('superintendent');
