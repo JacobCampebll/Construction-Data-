@@ -12,6 +12,7 @@ import {
   DIGEST_START_DAYS, DIGEST_MORE_DAYS, loadCcOptions, saveCcOptions,
 } from '../lib/digest.js';
 import { ErrorNote, PdfReady, Modal } from '../components/ui.jsx';
+import OwnerExportButton from '../components/OwnerExportButton.jsx';
 import Icon from '../components/hj/Icon.jsx';
 import MenuButton from '../components/hj/MenuButton.jsx';
 import MiniCalendar from '../components/hj/MiniCalendar.jsx';
@@ -320,6 +321,7 @@ export default function Digest() {
           { key: 'mail', label: 'Email summary', icon: 'mail', disabled: !startDay, onClick: mail },
         ]} />
       </div>
+      <OwnerExportButton key={`${start}|${jobNo}|${foreman}|${person}`} from={start} to={start} disabled={!startDay} getCards={async () => startDay.cards} />
       <ErrorNote error={err} />
       {person && (
         <section className="panel dg-person" aria-label="Person feed">

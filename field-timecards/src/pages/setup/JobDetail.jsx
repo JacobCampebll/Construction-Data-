@@ -16,6 +16,7 @@ import { activeJobNumbers, costByCode, costExpectations } from '../../lib/report
 import { getSetupValue, LOCAL_NOTE } from '../../lib/setupStore.js';
 import { TABLES, EditRow, ImportCsv, loadRefMaps, useSettings } from '../Admin.jsx';
 import { NotesTab, LocationsTab, CrewTab } from '../JobSetup.jsx';
+import KytcContract from '../kytc/KytcContract.jsx';
 import {
   tagGroup, TagGroups, AddTagGroupModal, TagGroupModal, tagsCsv, TAG_CSV_COLS,
 } from '../admin/Tags.jsx';
@@ -34,6 +35,7 @@ export const ALLEN_JOB_TABS = [
   ['notes', 'Notes & Safety'],
   ['locations', 'Locations'],
   ['crew', 'Budgeted Crew'],
+  ['bid-items', 'KYTC Bid Items & Specs'],
 ];
 const ALL_TABS = [...JOB_TABS, ...ALLEN_JOB_TABS].map(([k]) => k);
 
@@ -192,8 +194,8 @@ export function MainTab({ job }) {
             {warningTemplates.map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>
-        <label>HeavyBid Estimate Code
-          <input aria-label="HeavyBid Estimate Code" value={v.heavybid_code || ''} onChange={(e) => set('heavybid_code', e.target.value)} />
+        <label>Estimate Code
+          <input aria-label="Estimate Code" value={v.heavybid_code || ''} onChange={(e) => set('heavybid_code', e.target.value)} />
         </label>
       </Section>
       <Section icon="⌂" title="Address">
@@ -422,7 +424,7 @@ export function JobTagsTab({ job }) {
 // /setup/jobs/:job
 // ---------------------------------------------------------------------------
 const TAB_BODY = { main: MainTab, 'cost-codes': CostCodesTab, materials: MaterialsTab, tags: JobTagsTab };
-const ALLEN_BODY = { notes: NotesTab, locations: LocationsTab, crew: CrewTab };
+const ALLEN_BODY = { notes: NotesTab, locations: LocationsTab, crew: CrewTab, 'bid-items': KytcContract };
 
 export default function JobDetail({ job }) {
   const [params, setParams] = useSearchParams();

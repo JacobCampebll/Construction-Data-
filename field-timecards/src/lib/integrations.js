@@ -137,6 +137,7 @@ export const FIELD_LINKS = [
   { key: 'plans_specs', name: 'Plans & Specs', note: 'Job plans and specs are stored in Photos & Docs today. Add an outside plan room address here if there is one.', internal: '/files?t=docs' },
   { key: 'buildwitt', name: 'BuildWitt', note: 'Training. Grant to confirm whether this is a login page or a deep link.' },
   { key: 'motive', name: 'Motive', note: 'Fleet dashboard (Motive web app address).' },
+  { key: 'comdata', name: 'Comdata Fueling', note: "Allen's Comdata fueling portal. Once an address is set it also shows with the field references." },
   { key: 'pre_trip', name: 'Pre-Trip Inspections', note: 'Daily equipment and vehicle pre-trip inspections, on Allen\'s pre-trip QR app.', defaultUrl: 'https://pretripqr.netlify.app/' },
 ];
 

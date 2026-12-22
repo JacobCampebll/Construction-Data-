@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { db, friendly } from '../../lib/supabase.js';
 import { useSession } from '../../lib/session.jsx';
 import { today as todayFn, addDays } from '../../lib/dates.js';
@@ -6,6 +6,7 @@ import { parseDiary, formatDiary } from '../../lib/digest.js';
 import { WORD_LIMIT, diaryTagList, nearestLocation, appendLocation, placeText } from '../../lib/fieldApp.js';
 import * as queue from '../../lib/fieldQueue.js';
 import { ErrorNote } from '../../components/ui.jsx';
+import NoteTemplates from '../../components/NoteTemplates.jsx';
 import Icon from '../../components/hj/Icon.jsx';
 import { useField } from '../../components/field/context.js';
 import FieldPageHeader from '../../components/field/FieldPageHeader.jsx';
@@ -33,6 +34,7 @@ export default function FieldDiary() {
   const { settings } = useSession();
   const dc = useDayCard();
   const [v, setV] = useState(EMPTY);
+  const notesBox = useRef(null);
   const [saved, setSaved] = useState(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -140,6 +142,8 @@ export default function FieldDiary() {
         {mode === 'voice' ? (
           <FieldVoiceLog v={v} setV={setV} readOnly={readOnly} onSave={() => save({ quiet: true })} onOpenTags={() => setDialog('tags')} jobNo={jobNo} date={f.date} today={t} />
         ) : (
+        <>
+        {!readOnly && <NoteTemplates label="Diary note templates" inputRef={notesBox} onInsert={(notes) => setV((x) => ({ ...x, notes }))} />}
         <div className="fa-diary-split">
           <section className="fa-tags" aria-label="Tags">
             <div className="fa-tags-head"><span className="fa-field-label">Tags</span>
@@ -155,9 +159,10 @@ export default function FieldDiary() {
           </section>
           <label className="fa-notes">
             <span className="fa-field-label">Notes</span>
-            <textarea value={v.notes} readOnly={readOnly} placeholder="What else happened on the job today?" onChange={(e) => setV({ ...v, notes: e.target.value })} onBlur={() => save({ quiet: true })} />
+            <textarea ref={notesBox} value={v.notes} readOnly={readOnly} placeholder="What else happened on the job today?" onChange={(e) => setV({ ...v, notes: e.target.value })} onBlur={() => save({ quiet: true })} />
           </label>
         </div>
+        </>
         )}
       </div>
       )}

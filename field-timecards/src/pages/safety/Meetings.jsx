@@ -9,6 +9,7 @@ import Icon from '../../components/hj/Icon.jsx';
 import HistoryFilters, { useHistoryFilters, HISTORY_PRESETS } from '../../components/hj/HistoryFilters.jsx';
 import HistoryTable from '../../components/hj/HistoryTable.jsx';
 import { useCrumbTail } from '../../components/hj/Breadcrumb.jsx';
+import { loadTimecardCrew, crewToAdd, crewRows, crewMessage, PULL_CREW_LABEL } from '../../lib/meetingCrew.js';
 import { empName, parseTopic, joinTopic, meetingTypes } from '../../lib/safety.js';
 import { meetingAgenda, meetingState, attendeeSignatures } from '../../lib/fieldSafety.js';
 import {
@@ -320,6 +321,8 @@ export function MeetingDetail({ meeting, me, onBack, onChange }) {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState('');
   const [pdf, setPdf] = useState(null);
+  const [pulling, setPulling] = useState(false);
+  const [crewNote, setCrewNote] = useState('');
   const fileRef = useRef();
   const att = useLoad(async () => must(await db.from('safety_meeting_attendee').select('*').eq('meeting_id', meeting.id).order('name')), [meeting.id]);
   const docs = useLoad(async () => (docsByMeeting(await loadMeetingDocs([meeting.job_number]))[meeting.id] || []), [meeting.id]);
@@ -343,6 +346,21 @@ export function MeetingDetail({ meeting, me, onBack, onChange }) {
     run(db.from('safety_meeting_attendee').insert({
       meeting_id: meeting.id, employee_id: emp?.id || null, name: nm, signed_at: attended ? new Date().toISOString() : null,
     }));
+  }
+  // Reads the job's time cards for the meeting date and adds the people not listed yet, unsigned.
+  async function pullTimecard() {
+    if (pulling) return;
+    setErr(''); setCrewNote('');
+    if (!meeting.job_number) { setCrewNote('This meeting has no job, so there is no timecard to pull from.'); return; }
+    setPulling(true);
+    try {
+      const crew = await loadTimecardCrew(db, meeting.job_number, meeting.meeting_date);
+      const now = crew.length ? must(await db.from('safety_meeting_attendee').select('id,employee_id,name').eq('meeting_id', meeting.id)) : [];
+      const more = crewToAdd(now || [], crew);
+      if (more.length) { must(await db.from('safety_meeting_attendee').insert(crewRows(meeting.id, more))); att.reload(); }
+      setCrewNote(crewMessage({ found: crew.length, added: more.length, isToday: meeting.meeting_date === today() }));
+    } catch (e) { setErr(friendly(e)); }
+    setPulling(false);
   }
   async function removeMeeting() {
     if (!window.confirm('Delete this meeting and its sign-in list?')) return;
@@ -421,6 +439,12 @@ export function MeetingDetail({ meeting, me, onBack, onChange }) {
 
       <h3 className="sf-report-head">ATTENDANCE</h3>
       <p className="small">Employees: {a.pct == null ? '—' : `${a.pct}%`} ({a.employees} on site, {a.employeesSigned} attended) · Visitors: {a.visitors}</p>
+      {canEdit && (
+        <div className="sf-pull-crew">
+          <button type="button" className="btn hj-btn outline" disabled={pulling} onClick={pullTimecard}><Icon name="users" size={12} /> {PULL_CREW_LABEL}</button>
+          {crewNote && <span className="small" role="status">{crewNote}</span>}
+        </div>
+      )}
       {att.loading ? <Spinner /> : (
         <table className="sf-report-table">
           <thead><tr><th>Code</th><th>Name</th><th>On-site</th><th>Attended</th>{canEdit && <th aria-label="Actions" />}</tr></thead>

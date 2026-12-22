@@ -1,6 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { db, must, friendly } from '../../lib/supabase.js';
 import { qty } from '../../lib/csv.js';
+import NoteTemplates from '../../components/NoteTemplates.jsx';
+
+// One notes box with the note templates above it. Saves when the box is left.
+function PhaseNote({ label, name, value, editable, onSave }) {
+  const box = useRef(null);
+  return (
+    <div className="phase-note">
+      {editable && <NoteTemplates label={`${name} templates`} inputRef={box} onInsert={(t) => { box.current.value = t; }} />}
+      <label>{label}
+        <textarea ref={box} rows={2} defaultValue={value ?? ''} disabled={!editable} onBlur={(e) => onSave(e.target.value)} />
+      </label>
+    </div>
+  );
+}
 
 // Notes and budget progress per cost code. Quantity and unit are entered in the
 // grid's Quantity row.
@@ -42,12 +56,8 @@ export default function ProductionTab({ full, editable, setErr }) {
                 <div className="small muted">Budget {qty(p.budget_qty)} {c.unit} · to date {qty(p.qty_to_date)} · {p.pct_complete ?? 0}%</div>
               )}
             </div>
-            <label>Internal notes
-              <textarea rows={2} defaultValue={c.internal_note ?? ''} disabled={!editable} onBlur={(e) => save(c, 'internal_note', e.target.value)} />
-            </label>
-            <label>Inspector notes
-              <textarea rows={2} defaultValue={c.inspector_note ?? ''} disabled={!editable} onBlur={(e) => save(c, 'inspector_note', e.target.value)} />
-            </label>
+            <PhaseNote label="Internal notes" name={`Internal note ${c.code}`} value={c.internal_note} editable={editable} onSave={(t) => save(c, 'internal_note', t)} />
+            <PhaseNote label="Inspector notes" name={`Inspector note ${c.code}`} value={c.inspector_note} editable={editable} onSave={(t) => save(c, 'inspector_note', t)} />
           </div>
         );
       })}

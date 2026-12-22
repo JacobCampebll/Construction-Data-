@@ -145,6 +145,9 @@ export const PLANNING_TILES = [
   { key: 'crew-schedule', label: 'Crew Schedule', icon: 'calendar', to: '/field/schedule' },
   { key: 'qc-tests', label: 'QC Tests', icon: 'clipboard', to: '/field/qc' },
   { key: 'fleet', label: 'Fleet', icon: 'equipment', to: '/field/fleet' },
+  // KYTC contract data (read only) and the outside reference links.
+  { key: 'bid-items', label: 'Bid Items & Specs', icon: 'file', to: '/field/bid-items' },
+  { key: 'references', label: 'Field References', icon: 'info', to: '/field/references' },
 ];
 
 export const seesManagerRow = ({ isOffice = false, caps = [] } = {}) => isOffice || caps.includes('pm') || caps.includes('superintendent');

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { db, must } from '../../lib/supabase.js';
+import OwnerExportButton from '../../components/OwnerExportButton.jsx';
 import { useSession } from '../../lib/session.jsx';
 import { common, fetchAll, useRows, Loading, ResultTable, h2, sum } from './kit.jsx';
 import { fkey, useInactive } from './detail.jsx';
@@ -170,6 +171,10 @@ export function WeeklyReport({ title = 'Weekly Report' }) {
   const empLabel = (r) => (r.linkedTo ? `${r.no} - ${r.name || ''}` : personLabel(r.name, r.no, v.nameBy || 'last'));
   const eqLabel = (r) => `${r.no} - ${r.name || ''}`;
 
+  // The cards themselves: a card can hold quantities and notes before any hours are entered.
+  const ownerCards = () => fetchAll(() => common(db.from('v_card_summary').select('id,job_number,job_name,work_date,status'), f)
+    .neq('status', 'rejected').order('work_date').order('id'));
+
   return (
     <ReportPage
       title={title} value={v} onApply={setV} templates={false} printTab summary={false}
@@ -185,6 +190,7 @@ export function WeeklyReport({ title = 'Weekly Report' }) {
         <span className="hj-week-range">{mdy(f.from)} - {mdy(f.to)}</span>
         <h2 className="hj-week-title">Weekly Time Card Report</h2>
       </div>
+      <OwnerExportButton key={fkey(f)} kind="weekly" from={f.from} to={f.to} getCards={ownerCards} disabled={st.loading} />
       <Loading st={st}>
         {v.emps !== 'none' && <WeekSheetTable kind="employee" rows={empRows} days={days} label={empLabel} />}
         {v.eqs !== 'none' && <WeekSheetTable kind="equipment" rows={eqRows} days={days} label={eqLabel} />}

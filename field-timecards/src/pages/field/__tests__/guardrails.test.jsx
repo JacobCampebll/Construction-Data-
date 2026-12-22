@@ -27,6 +27,8 @@ export const FIELD_ROUTES = [
   '/field/meetings/new', '/field/forms/new?inspect=1', '/field/forms/new?template=t1', '/field/incidents/new?tab=forms',
   // Read-only Allen data: Crew Schedule, QC Tests, Fleet
   '/field/schedule', '/field/qc', '/field/fleet',
+  // KYTC bid items and proposal pages, reference links
+  '/field/bid-items', '/field/references',
 ];
 export const ALLEN_DATA_ROUTES = ['/field/schedule', '/field/qc', '/field/fleet'];
 export const REQUEST_ROUTES = ['/field/repair-requests', '/field/repair-requests/new', '/field/repair-requests/r1', '/field/truck-orders', '/field/truck-orders/new', '/field/truck-orders/t1'];
@@ -199,7 +201,7 @@ describe('touch and accessibility (F3)', () => {
     state.session = kit.session(kit.OFFICE);
     await kit.renderField('/field', FieldApp);
     for (const name of ['Sync', 'List view', 'Settings', 'Change Job', 'Send All Transactions(0)']) expect(screen.getByRole('button', { name })).toBeTruthy();
-    for (const name of ['Job Analysis', 'Time Card Review', 'Daily Digest', 'Project Controls', 'Diary', 'Photos', 'Time Card', 'Meetings', 'Forms', 'Materials & Subs', 'Inspections', 'Near Miss', 'Incidents', 'Observations', 'Repair Requests', 'Truck Orders', 'Job Notes', 'Crew Schedule', 'QC Tests', 'Fleet']) {
+    for (const name of ['Job Analysis', 'Time Card Review', 'Daily Digest', 'Project Controls', 'Diary', 'Photos', 'Time Card', 'Meetings', 'Forms', 'Materials & Subs', 'Inspections', 'Near Miss', 'Incidents', 'Observations', 'Repair Requests', 'Truck Orders', 'Job Notes', 'Crew Schedule', 'QC Tests', 'Fleet', 'Bid Items & Specs', 'Field References']) {
       expect(screen.getByRole('link', { name })).toBeTruthy();
     }
   });

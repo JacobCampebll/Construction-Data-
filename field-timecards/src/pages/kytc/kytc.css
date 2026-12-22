@@ -1,0 +1,31 @@
+/* KYTC bid items and proposal pages (Job Detail and the Field App). */
+.kx { display: grid; gap: .6rem; min-width: 0; }
+.kx p { margin: 0; }
+.kx-contract, .kx-count { color: var(--muted); font-size: var(--fs-small); }
+.kx-none { padding: 1rem 0; color: var(--muted); }
+.kx-note { padding: .6rem .8rem; border-left: 4px solid var(--accent); background: var(--primary-tint); }
+.kx-tabs { display: flex; flex-wrap: wrap; gap: .4rem; }
+.kx-tabs button, .kx-read, .kx-more { min-height: var(--tap); padding: 0 .9rem; border: 1px solid var(--primary); border-radius: var(--radius); background: var(--panel-bg); color: var(--primary); font: inherit; font-weight: 600; cursor: pointer; }
+.kx-tabs button.on { background: var(--primary); color: var(--panel-bg); }
+.kx-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; }
+.kx-tools .kx-search { flex: 1 1 18rem; }
+.kx-search { max-width: 40rem; }
+.kx-scroll { overflow-x: auto; }
+.kx-table { width: 100%; border-collapse: collapse; background: var(--panel-bg); font-size: var(--fs-grid); }
+.kx-table th { text-align: left; background: var(--primary); color: var(--panel-bg); font-weight: 600; white-space: nowrap; }
+.kx-table th, .kx-table td { padding: .4rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.kx-table tbody tr:nth-child(even) { background: var(--primary-tint); }
+.kx-table.big { font-size: 1rem; }
+.kx-table .kx-num { text-align: right; white-space: nowrap; }
+.kx-body { white-space: pre-wrap; }
+.kx mark { background: var(--accent); color: var(--ink-strong); border-radius: 2px; }
+.kx-pages { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+.kx-pages > li { padding: .6rem .8rem; border: 1px solid var(--line); border-left: 4px solid var(--primary); border-radius: var(--radius); background: var(--panel-bg); min-width: 0; }
+.kx-pages > li.old { border-left-color: var(--accent); }
+.kx-page-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.kx-page-head .kx-read { margin-left: auto; }
+.kx-tag { padding: .1rem .5rem; border-radius: 999px; background: var(--primary-tint); color: var(--primary-dark); font-size: var(--fs-small); font-weight: 600; }
+.kx-tag.old { background: var(--accent); color: var(--ink-strong); }
+.kx .kx-preview { margin-top: .4rem; overflow-wrap: anywhere; }
+.kx-full { margin-top: .5rem; padding-top: .5rem; border-top: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.kx-more { justify-self: start; }

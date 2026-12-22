@@ -127,10 +127,11 @@ describe('sources, nav and Planning tiles', () => {
     }
   });
 
-  it('Planning holds Crew Schedule, QC Tests and Fleet, all inside /field', () => {
-    expect(PLANNING_TILES.slice(3).map((t) => [t.label, t.to])).toEqual([['Crew Schedule', '/field/schedule'], ['QC Tests', '/field/qc'], ['Fleet', '/field/fleet']]);
+  it('Planning holds Crew Schedule, QC Tests, Fleet, Bid Items and References, all inside /field', () => {
+    expect(PLANNING_TILES.slice(3).map((t) => [t.label, t.to])).toEqual([['Crew Schedule', '/field/schedule'], ['QC Tests', '/field/qc'], ['Fleet', '/field/fleet'],
+      ['Bid Items & Specs', '/field/bid-items'], ['Field References', '/field/references']]);
     for (const s of workPlanSections({ isOffice: true })) for (const t of s.tiles) expect(t.to).toMatch(/^\/field\//);
-    expect(workPlanSections({}).find((s) => s.key === 'planning').tiles).toHaveLength(6);
+    expect(workPlanSections({}).find((s) => s.key === 'planning').tiles).toHaveLength(8);
   });
 
   it('no Motive function, env var or schema object was added', () => {

@@ -624,3 +624,5 @@ a.fa-qchub { min-height: var(--tap); display: inline-flex; align-items: center; 
 a.fa-fleet-map { flex: 0 0 auto; min-height: var(--tap); min-width: var(--tap); }
 .fa-fleet-toggle { display: flex; gap: 8px; margin: 8px 0; }
 .fa-fleet-toggle .fa-btn[aria-pressed="true"] { background: var(--primary); color: #fff; }
+.fa-pull-crew { margin: 0 12px 10px; }
+.fa-ref-open { color: var(--primary); font-weight: 700; }

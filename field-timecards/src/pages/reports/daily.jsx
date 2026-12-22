@@ -13,9 +13,10 @@ import {
 } from '../../lib/reportCalc.js';
 import { coColumnLabel, coNumberMap } from '../../lib/coColumns.js';
 import { ErrorNote, PdfReady } from '../../components/ui.jsx';
+import OwnerExportButton from '../../components/OwnerExportButton.jsx';
 import StatusIcon from '../../components/hj/StatusIcon.jsx';
 import Icon from '../../components/hj/Icon.jsx';
-import { useRows, Loading, n2, common, PENDING } from './kit.jsx';
+import { useRows, Loading, n2, common, fetchAll, PENDING } from './kit.jsx';
 import { fkey } from './detail.jsx';
 import { inBatches, loadForemanCodes, loadJobToDate } from './data.js';
 import { ReportPage, useReportFilter, useForemen, useKit, sec } from './panel.jsx';
@@ -464,6 +465,9 @@ export default function DailyReport({ title = 'Daily Report' }) {
       setPdf(showPdf(doc, `daily_report_${f.job ? `${f.job.job_number}_` : ''}${f.from}${f.to !== f.from ? `_${f.to}` : ''}.pdf`));
     } catch (e) { setErr(friendly(e)); }
   }
+  // Every card the filters match (not only the ones shown), less the ones unticked under "In PDF".
+  const ownerCards = async () => (await fetchAll(() => common(db.from('v_card_summary').select('id,job_number,job_name,work_date,status'), f, { scope: false })
+    .neq('status', 'rejected').order('work_date').order('id'))).filter((c) => !off.has(c.id));
   const toggle = (id) => setOff((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
   return (
@@ -471,6 +475,7 @@ export default function DailyReport({ title = 'Daily Report' }) {
       title={title} value={v} onApply={setV} onPrintPdf={printPdf} firstVisit="daily-report" templates={false} printTab
       sections={[sec.date(), sec.jobs(), sec.foremen(foremen), dailyOptionsSection(isOffice)]}
     >
+      <OwnerExportButton key={fkey(f)} from={f.from} to={f.to} getCards={ownerCards} disabled={st.loading} />
       <ErrorNote error={err} />
       <PdfReady pdf={pdf} onClose={() => setPdf(null)} />
       <Loading st={st}>

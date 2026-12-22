@@ -7,6 +7,7 @@ import { callFn } from '../../lib/files.js';
 import { MEETING_TYPES, empName } from '../../lib/safety.js';
 import { meetingAttendance, MEETING_DOC_CATEGORY, meetingDocNote, docMeetingId } from '../../lib/safetyData.js';
 import { meetingRow, meetingAgenda, attendeeSignatures, legacySignatureUpdates, sendStatus, newAttendees, longDate } from '../../lib/fieldSafety.js';
+import { loadTimecardCrew, crewToAdd, crewRows, crewMessage, PULL_CREW_LABEL } from '../../lib/meetingCrew.js';
 import * as queue from '../../lib/fieldQueue.js';
 import { ErrorNote } from '../../components/ui.jsx';
 import Icon from '../../components/hj/Icon.jsx';
@@ -161,6 +162,24 @@ export default function FieldMeetingDetail() {
     if (!crew.length) { f.notify('No crew on this job\'s time cards for the day'); return; }
     await addPeople(crew);
   }
+  // Pull Crew from Today's Timecard: reads the crew, then adds only the people not listed yet.
+  async function pullTimecard() {
+    if (busy) return;
+    if (!job) { f.notify('Pick a job for this meeting first.'); return; }
+    setBusy(true); setErr('');
+    try {
+      const crew = await loadTimecardCrew(db, job, date);
+      const isToday = date === today;
+      if (!crew.length) { f.notify(crewMessage({ found: 0 })); return; }
+      const id = await persist();
+      if (!id) return;
+      const now = must(await db.from('safety_meeting_attendee').select('id,employee_id,name').eq('meeting_id', id));
+      const add = crewToAdd(now || [], crew);
+      if (add.length) must(await db.from('safety_meeting_attendee').insert(crewRows(id, add)));
+      f.notify(crewMessage({ found: crew.length, added: add.length, isToday }));
+      await loadAtt(id);
+    } catch (e) { setErr(friendly(e)); } finally { setBusy(false); }
+  }
   async function addVisitor() {
     const name = (window.prompt('Visitor name') || '').trim();
     if (!name) return;
@@ -265,6 +284,7 @@ export default function FieldMeetingDetail() {
                 <span className="fa-grow" />
                 <span className="fa-muted">{att.length} attendee{att.length === 1 ? '' : 's'}</span>
               </div>
+              {canEdit && <button type="button" className="fa-btn fa-pull-crew" disabled={busy} onClick={pullTimecard}><Icon name="users" size={18} /> {PULL_CREW_LABEL}</button>}
               {!att.length ? <p className="fa-muted">No attendees yet</p> : (
                 <ul className="fa-list" aria-label="Attendees">
                   {att.map((x) => (
