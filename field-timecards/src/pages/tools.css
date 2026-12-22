@@ -298,3 +298,13 @@
 .live-located-toggle { border-bottom: 0; margin: 0; align-self: flex-end; }
 .live-loc { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; }
 .live-map { font-weight: 600; }
+
+/* Reference links, note template chips and the Customer / Owner export. */
+.fl-refs h3 { margin: 1rem 0 .5rem; color: var(--primary-dark); }
+.note-templates { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .3rem 0; }
+.note-templates-label { color: var(--muted); font-size: var(--fs-small); }
+.note-template-chip { min-height: var(--tap); padding: 0 .8rem; border: 1px solid var(--primary); border-radius: 999px; background: var(--primary-tint); color: var(--primary-dark); font: inherit; font-size: var(--fs-small); font-weight: 600; cursor: pointer; }
+.note-template-chip:hover, .note-template-chip:active { background: var(--primary); color: var(--panel-bg); }
+.note-templates-msg { flex-basis: 100%; color: var(--bad); font-size: var(--fs-small); }
+.owner-export { display: grid; gap: .5rem; justify-items: start; margin: 0 0 .6rem; }
+.owner-export-pick { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; }

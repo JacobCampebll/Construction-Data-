@@ -369,3 +369,4 @@
   body:not(.sf-print-poster) .sf-analytics .sf-car-nav, body:not(.sf-print-poster) .sf-analytics .sf-dots,
   body:not(.sf-print-poster) .sf-print-tab, body:not(.sf-print-poster) .sf-analytics .sf-an-grid-tools { display: none; }
 }
+.sf-pull-crew { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: .3rem 0 .6rem; }

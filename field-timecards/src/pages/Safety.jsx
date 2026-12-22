@@ -16,6 +16,7 @@ import MeetingDetails from './safety/reports/MeetingDetails.jsx';
 import ReportsHome from './safety/reports/ReportsHome.jsx';
 import SafetyAlerts from './safety/setup/Alerts.jsx';
 import InspectionForms from './safety/setup/Forms.jsx';
+import References from './safety/References.jsx';
 import { CertsPage, SdsPage, BonusPage } from './safety/Allen.jsx';
 
 const REPORTS = { 'employee-metrics': EmployeeMetrics, analytics: Analytics, 'meeting-details': MeetingDetails };
@@ -59,6 +60,7 @@ export default function Safety() {
       <Route path="setup/forms" element={forms ? <InspectionForms /> : <Navigate to={HOME} replace />} />
       <Route path="certs" element={<CertsPage me={me} />} />
       <Route path="sds" element={<SdsPage me={me} />} />
+      <Route path="references" element={<References />} />
       <Route path="bonus" element={office ? <BonusPage me={me} /> : <Navigate to={HOME} replace />} />
       <Route path="*" element={<Navigate to={HOME} replace />} />
     </Routes>

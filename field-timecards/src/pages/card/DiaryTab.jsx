@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { db, must, friendly } from '../../lib/supabase.js';
 import { niceTime } from '../../lib/dates.js';
+import { insertIntoDiary } from '../../lib/noteTemplates.js';
+import NoteTemplates from '../../components/NoteTemplates.jsx';
 
 // Photos go through a Netlify Function so the storage bucket stays private and
 // the app needs no policies on Supabase Storage.
@@ -32,6 +34,7 @@ export async function shrinkImage(file) {
 
 export default function DiaryTab({ full, editable, setErr }) {
   const { card } = full;
+  const box = useRef(null);
   const [photos, setPhotos] = useState(null);
   const [busy, setBusy] = useState(false);
   const [caption, setCaption] = useState('');
@@ -67,9 +70,10 @@ export default function DiaryTab({ full, editable, setErr }) {
 
   return (
     <section className="panel stack">
+      {editable && <NoteTemplates label="Diary note templates" inputRef={box} insert={insertIntoDiary} onInsert={(t) => { box.current.value = t; }} />}
       {editable ? (
         <label>Daily diary
-          <textarea rows={8} defaultValue={card.diary ?? ''} placeholder="Weather, delays, visitors, what got done, anything the office should know."
+          <textarea ref={box} rows={8} defaultValue={card.diary ?? ''} placeholder="Weather, delays, visitors, what got done, anything the office should know."
             onBlur={(e) => saveDiary(e.target.value)} />
         </label>
       ) : (

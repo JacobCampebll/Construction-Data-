@@ -230,6 +230,7 @@ export function buildSafetyNav({ isOffice = false, isAdmin = false, isSafety = f
       key: 'sf-allen', label: 'Allen Tools', icon: 'wrench', role: 'all', flat: true, children: [
         { key: 'sf-certs', label: 'Certifications', to: '/safety/certs', role: 'all' },
         { key: 'sf-sds', label: 'SDS Library', to: '/safety/sds', role: 'all' },
+        { key: 'sf-references', label: 'Field References', to: '/safety/references', role: 'all' },
         { key: 'sf-bonus', label: 'Safety Bonus', to: '/safety/bonus', role: 'office' },
       ],
     },

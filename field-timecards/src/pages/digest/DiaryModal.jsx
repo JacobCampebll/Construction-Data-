@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { db, must, friendly } from '../../lib/supabase.js';
 import { useSession } from '../../lib/session.jsx';
 import { today } from '../../lib/dates.js';
 import { parseDiary, formatDiary } from '../../lib/digest.js';
+import NoteTemplates from '../../components/NoteTemplates.jsx';
 import Icon from '../../components/hj/Icon.jsx';
 import { Spinner } from '../../components/hj/Feedback.jsx';
 import { PickModal } from '../../components/hj/HistoryFilters.jsx';
@@ -41,6 +42,7 @@ export default function DiaryModal({ mode: startMode = 'add', card: editCard = n
   const [cardId, setCardId] = useState(locked ? editCard.id : '');
   const [conditions, setConditions] = useState('');
   const [notes, setNotes] = useState('');
+  const notesBox = useRef(null);
   const [tags, setTags] = useState([]);
   const [tagRows, setTagRows] = useState(null);
   const [pick, setPick] = useState('');
@@ -154,7 +156,8 @@ export default function DiaryModal({ mode: startMode = 'add', card: editCard = n
             <span className="dm-count">{conditions.length}/{COND_MAX} characters</span>
           </Field>
           <Field label="NOTES" className="dm-wide">
-            <textarea rows={4} aria-label="Notes" maxLength={NOTES_MAX} value={notes} disabled={loadingDiary}
+            <NoteTemplates label="Diary note templates" inputRef={notesBox} max={NOTES_MAX} onInsert={setNotes} />
+            <textarea ref={notesBox} rows={4} aria-label="Notes" maxLength={NOTES_MAX} value={notes} disabled={loadingDiary}
               onChange={(e) => setNotes(e.target.value.slice(0, NOTES_MAX))} />
             <span className="dm-count">{notes.length}/{NOTES_MAX} characters</span>
           </Field>

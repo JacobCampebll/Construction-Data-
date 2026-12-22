@@ -25,6 +25,8 @@ import FieldTruckOrders from './FieldTruckOrders.jsx';
 import FieldSchedule from './FieldSchedule.jsx';
 import FieldQc from './FieldQc.jsx';
 import FieldFleet from './FieldFleet.jsx';
+import FieldBidItems from './FieldBidItems.jsx';
+import FieldReferences from './FieldReferences.jsx';
 
 /*
  * The Field App (iPad), under /field. Its own frame (FieldShell): no sidebar, no breadcrumb.
@@ -60,6 +62,8 @@ export default function FieldApp() {
         <Route path="schedule" element={<FieldSchedule />} />
         <Route path="qc" element={<FieldQc />} />
         <Route path="fleet" element={<FieldFleet />} />
+        <Route path="bid-items" element={<FieldBidItems />} />
+        <Route path="references" element={<FieldReferences />} />
         <Route path="*" element={<Navigate to="/field" replace />} />
       </Routes>
     </FieldShell>

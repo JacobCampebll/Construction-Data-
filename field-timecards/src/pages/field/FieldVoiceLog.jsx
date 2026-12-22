@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import NoteTemplates from '../../components/NoteTemplates.jsx';
+import { filledNote } from '../../lib/noteTemplates.js';
 import Icon from '../../components/hj/Icon.jsx';
 import { createDictation, appendDictation, dictationSupported } from '../../lib/voiceDictation.js';
 import { highlightSegments, detectKeywords, suggestTags } from '../../lib/voiceLogKeywords.js';
@@ -16,14 +18,17 @@ export const NO_DICTATION = "Voice dictation isn't available in this browser —
  * photos with labels, and the 12AM / 6AM / 12PM / 6PM weather.
  */
 export default function FieldVoiceLog({ v, setV, readOnly, onSave, onOpenTags, jobNo, date, today }) {
+  const notesBox = useRef(null);
   return (
     <div className="fa-voicelog">
       {!readOnly && <DictationBar onFinal={(said) => setV((x) => ({ ...x, notes: appendDictation(x.notes, said) }))} onStop={onSave} />}
+      {!readOnly && <NoteTemplates label="Diary note templates" inputRef={notesBox} onInsert={(notes) => setV((x) => ({ ...x, notes }))} />}
       <label className="fa-notes fa-vl-notes">
         <span className="fa-field-label">Notes</span>
-        <textarea value={v.notes} readOnly={readOnly} placeholder="What else happened on the job today?" onChange={(e) => setV({ ...v, notes: e.target.value })} onBlur={onSave} />
+        <textarea ref={notesBox} value={v.notes} readOnly={readOnly} placeholder="What else happened on the job today?" onChange={(e) => setV({ ...v, notes: e.target.value })} onBlur={onSave} />
       </label>
-      <KeywordPreview text={v.notes} />
+      {/* Template headings still blank are not job words. */}
+      <KeywordPreview text={filledNote(v.notes)} />
       <TagSuggestions v={v} setV={setV} readOnly={readOnly} onOpenTags={onOpenTags} />
       <PhotoStrip jobNo={jobNo} date={date} readOnly={readOnly} />
       <DayWeather jobNo={jobNo} date={date} today={today} />
@@ -96,7 +101,7 @@ export function KeywordPreview({ text }) {
 
 // Diary tags with one-tap suggestions from the words in the notes.
 export function TagSuggestions({ v, setV, readOnly, onOpenTags }) {
-  const ideas = readOnly ? [] : suggestTags(v.notes, v.tags);
+  const ideas = readOnly ? [] : suggestTags(filledNote(v.notes), v.tags);
   return (
     <section className="fa-vl-tags" aria-label="Tags">
       <div className="fa-tags-head"><span className="fa-field-label">Tags</span>

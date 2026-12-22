@@ -211,7 +211,7 @@ describe('Setup routes', () => {
     expect(screen.getByRole('textbox', { name: 'Search materials' }).placeholder).toBe('Search potential library materials...');
     await screen.findByText('Surface asphalt');
     expect(screen.queryByText('#57 stone')).toBeNull();
-    expect(heads(container.querySelector('.hj-setup-grid table'))).toEqual(['CODE', 'DESCRIPTION', 'COST TYPE', 'HEAVYBID CODE']);
+    expect(heads(container.querySelector('.hj-setup-grid table'))).toEqual(['CODE', 'DESCRIPTION', 'COST TYPE', 'ESTIMATE CODE']);
     // Sorted by code: AGG-57 (hidden, inactive) then ASP-1.
     fireEvent.click(screen.getByLabelText('Select ASP-1'));
     expect(screen.getByText('1 selected')).toBeTruthy();

@@ -33,6 +33,9 @@ export const ALLEN_SOURCES = {
   tw_vehicles: { schema: 'public', table: 'tw_vehicles', access: 'open', label: 'Fleet vehicles with Motive IDs', human: "From Allen's fleet list" },
   crew_schedule: { schema: 'field', table: 'v_crew_schedule', access: 'open', label: 'Crew schedule (2026SCHDL)', human: "From Allen's crew schedule" },
   crew_schedule_jobs: { schema: 'field', table: 'v_crew_schedule_jobs', access: 'open', label: 'Crew schedule', human: "From Allen's crew schedule (2026SCHDL), matched to TACCon jobs", jobCol: 'job_number' },
+  kytc_bid_items: { schema: 'public', table: 'contract_bid_items', access: 'open', label: 'KYTC bid items', human: 'From the KYTC proposal' },
+  kytc_pages: { schema: 'public', table: 'proposal_pages', access: 'open', label: 'KYTC proposal pages', human: 'From the KYTC proposal' },
+  kytc_addenda: { schema: 'public', table: 'proposal_addenda', access: 'open', label: 'KYTC addenda', human: 'From the KYTC proposal' },
   equipment: { schema: 'field', table: 'equipment', access: 'open', label: 'TACCon equipment', human: 'TACCon equipment list' },
 };
 

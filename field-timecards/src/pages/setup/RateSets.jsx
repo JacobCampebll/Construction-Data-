@@ -28,7 +28,7 @@ export default function RateSets() {
   return (
     <div className="rs-page">
       <p className="small hj-note-bar">
-        HeavyJob layout: <Link to="/setup/employee-rates">Setup › Employees › Rates</Link> and <Link to="/setup/equipment-rates">Setup › Equipment › Rates</Link>.
+        Standard rates: <Link to="/setup/employee-rates">Setup › Employees › Rates</Link> and <Link to="/setup/equipment-rates">Setup › Equipment › Rates</Link>.
       </p>
       <p className="small muted">A rate set holds its own pay class and equipment rates, for example a prevailing-wage schedule. Assign it to jobs from a date. Office can see rate sets; admins change them.</p>
       <form className="actions compact" onSubmit={add} aria-label="New rate set">

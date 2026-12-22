@@ -4,6 +4,7 @@ import Papa from 'papaparse';
 import { db, must, friendly } from '../lib/supabase.js';
 import { useSession } from '../lib/session.jsx';
 import { useLoad, ErrorNote } from '../components/ui.jsx';
+import ReferenceLinks from '../components/ReferenceLinks.jsx';
 import { Spinner } from '../components/hj/Feedback.jsx';
 import { download } from '../lib/csv.js';
 import { readSource } from '../lib/allenData.js';
@@ -84,6 +85,12 @@ export function FieldLinks() {
             setEdit(null);
           }}>Save</button>
           <button className="btn" onClick={() => setEdit(null)}>Cancel</button>
+        </div>
+      )}
+      {!edit && (
+        <div className="fl-reference-pack">
+          <h2>Field References</h2>
+          <ReferenceLinks />
         </div>
       )}
     </div>

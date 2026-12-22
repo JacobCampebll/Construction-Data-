@@ -73,13 +73,13 @@ export function LibraryMaterials() {
     { key: 'code', label: 'CODE', render: (r) => <button type="button" className="hj-link-btn" onClick={() => setEdit(r)}>{r.code}</button> },
     { key: 'description', label: 'DESCRIPTION' },
     { key: 'cost_type', label: 'COST TYPE' },
-    { key: 'heavybid', label: 'HEAVYBID CODE', get: materialHeavyBid },
+    { key: 'heavybid', label: 'ESTIMATE CODE', get: materialHeavyBid },
   ];
   function exportExcel() {
     const out = sel.size ? all.filter((r) => sel.has(r.id)) : rows;
     download('library_materials.csv', toCsv(out, [
       { label: 'Code', key: 'code' }, { label: 'Description', key: 'description' }, { label: 'Cost type', key: 'cost_type' },
-      { label: 'HeavyBid code', get: materialHeavyBid }, { label: 'Unit', key: 'unit' }, { label: 'Active', get: (r) => (r.active ? 'Yes' : 'No') },
+      { label: 'Estimate code', get: materialHeavyBid }, { label: 'Unit', key: 'unit' }, { label: 'Active', get: (r) => (r.active ? 'Yes' : 'No') },
     ]));
   }
   function template() {

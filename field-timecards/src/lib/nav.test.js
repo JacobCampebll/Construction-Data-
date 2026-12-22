@@ -219,7 +219,7 @@ describe('Safety module menu (A1, A9, A10)', () => {
     ]);
     expect(labels(node(admin, 'Reports').children)).toEqual(['Employee Metrics', 'Analytics', 'Meeting Details']);
     expect(labels(node(admin, 'Setup').children)).toEqual(['Alerts', 'Inspection Forms']);
-    expect(labels(node(admin, 'Allen Tools').children)).toEqual(['Certifications', 'SDS Library', 'Safety Bonus']);
+    expect(labels(node(admin, 'Allen Tools').children)).toEqual(['Certifications', 'SDS Library', 'Field References', 'Safety Bonus']);
     expect(admin.map((n) => n.icon)).toEqual(['gauge', 'bell', 'users', 'clipboard', 'cone', 'eye', 'scan', 'calendar', 'chart', 'setup', 'wrench']);
     expect(node(admin, 'Meetings').to).toBe('/safety/meetings');
   });
@@ -227,7 +227,7 @@ describe('Safety module menu (A1, A9, A10)', () => {
   it('trims Setup and the bonus by role', () => {
     const foreman = buildSafetyNav({});
     expect(labels(foreman)).not.toContain('Setup');
-    expect(labels(node(foreman, 'Allen Tools').children)).toEqual(['Certifications', 'SDS Library']);
+    expect(labels(node(foreman, 'Allen Tools').children)).toEqual(['Certifications', 'SDS Library', 'Field References']);
     expect(labels(node(buildSafetyNav({ isSafety: true }), 'Setup').children)).toEqual(['Inspection Forms']);
     expect(labels(node(buildSafetyNav({ isOffice: true }), 'Setup').children)).toEqual(['Inspection Forms']);
   });
@@ -259,7 +259,7 @@ describe('Safety module menu (A1, A9, A10)', () => {
     const links = safetyMobileLinks(admin);
     expect(links.map((l) => l.label)).toEqual([
       'Dashboard', 'Outstanding Items', 'Meetings', 'Inspections', 'Incidents', 'Observations', 'Observations Web Link',
-      'Schedule', 'Reports', 'Setup', 'Certifications', 'SDS Library', 'Safety Bonus',
+      'Schedule', 'Reports', 'Setup', 'Certifications', 'SDS Library', 'Field References', 'Safety Bonus',
     ]);
     expect(links.find((l) => l.label === 'Reports').to).toBe('/safety/reports/employee-metrics');
     expect(safetyMobileLinks(buildSafetyNav({})).map((l) => l.label)).not.toContain('Setup');

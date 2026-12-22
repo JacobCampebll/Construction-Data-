@@ -201,13 +201,13 @@ describe('Job List (B1, C4)', () => {
 });
 
 describe('Job detail (B2–B7)', () => {
-  it('title, seven tabs in order, Open in Maps link, no embedded map', async () => {
+  it('title, eight tabs in order, Open in Maps link, no embedded map', async () => {
     const { container } = open('/setup/jobs/100100');
     expect(await screen.findByRole('heading', { name: '100100: Boonesboro Quarry' })).toBeTruthy();
     const tabs = screen.getByRole('tablist', { name: 'Job' });
     expect(tabs.className).toContain('folder');
     expect(within(tabs).getAllByRole('tab').map((t) => t.textContent)).toEqual([
-      'Main', 'Cost Codes', 'Materials and Subs', 'Transaction Tags', 'Notes & Safety', 'Locations', 'Budgeted Crew',
+      'Main', 'Cost Codes', 'Materials and Subs', 'Transaction Tags', 'Notes & Safety', 'Locations', 'Budgeted Crew', 'KYTC Bid Items & Specs',
     ]);
     const link = await screen.findByRole('link', { name: /Open in Maps/ });
     expect(link.getAttribute('href')).toBe('https://www.google.com/maps?q=37.9055,-84.2712');
@@ -241,7 +241,7 @@ describe('Job detail (B2–B7)', () => {
   it('Main: a refused job_setup write is kept on this computer', async () => {
     data.job_setup = (ops) => (ops.some(([o]) => o === 'upsert') ? new Error('new row violates row-level security policy for table "job_setup"') : []);
     open('/setup/jobs/100100');
-    fireEvent.change(await screen.findByRole('textbox', { name: 'HeavyBid Estimate Code' }), { target: { value: 'EST-9' } });
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Estimate Code' }), { target: { value: 'EST-9' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Saved on this computer only')).toBeTruthy();
     expect(JSON.parse(localStorage.getItem('taccon.setup.job.100100')).heavybid_code).toBe('EST-9');
